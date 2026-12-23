@@ -1,0 +1,413 @@
+<script>
+  import { onMount } from 'svelte';
+  import { loadImage, ImageError } from './lib/image.js';
+  import { createRenderer, maxTextureSize, ADJUSTMENTS, NEUTRAL, PRESETS } from './lib/renderer.js';
+  import { FULL, sourceMap, orientedSize, outputSize, rotateCW, rotateCCW, flipH, flipV } from './lib/geometry.js';
+  import { FORMATS, exportImage, download } from './lib/exporter.js';
+  import Slider from './lib/Slider.svelte';
+  import Crop from './lib/Crop.svelte';
+
+  const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp,image/heic,image/heif';
+  const ASPECTS = [['Free', null], ['Original', 'orig'], ['1:1', 1], ['4:5', 4 / 5], ['3:2', 3 / 2], ['16:9', 16 / 9], ['9:16', 9 / 16]];
+  const SCALES = [1, 0.75, 0.5, 0.25];
+  const freshGeo = () => ({ rot: 0, fh: false, fv: false, crop: { ...FULL } });
+
+  let img = $state.raw(null); // { bitmap, name, format, downscaled, original }
+  let adj = $state({ ...NEUTRAL });
+  let geo = $state(freshGeo());
+
+  let mode = $state('adjust'); // 'adjust' | 'crop'
+  let cropDraft = $state({ ...FULL });
+  let aspect = $state(null);
+  let comparing = $state(false);
+
+  let past = $state.raw([]);
+  let future = $state.raw([]);
+  let committed = snapshot();
+
+  let format = $state('jpeg');
+  let quality = $state(90);
+  let scale = $state(1);
+
+  let busy = $state(false);
+  let error = $state('');
+  let notice = $state('');
+  let dragging = $state(false);
+
+  let canvas = $state();
+  let fileInput;
+  let stageW = $state(0);
+  let stageH = $state(0);
+  let renderer = null;
+  let maxTex = 0;
+  let glError = $state('');
+
+  onMount(() => {
+    maxTex = maxTextureSize();
+    if (!maxTex) glError = 'This browser has no WebGL 2, which Pandora needs. Try a current Safari, Firefox or Chrome.';
+    return () => { renderer?.destroy(); img?.bitmap.close(); };
+  });
+
+  // ---- history -------------------------------------------------------------
+
+  function snapshot() {
+    return JSON.stringify({ adj: $state.snapshot(adj), geo: $state.snapshot(geo) });
+  }
+  function restore(s) {
+    const v = JSON.parse(s);
+    adj = v.adj;
+    geo = v.geo;
+    committed = s;
+  }
+  function commit() {
+    const now = snapshot();
+    if (now === committed) return;
+    past = [...past.slice(-99), committed];
+    future = [];
+    committed = now;
+  }
+  function undo() {
+    if (!past.length || mode === 'crop') return;
+    future = [snapshot(), ...future];
+    restore(past.at(-1));
+    past = past.slice(0, -1);
+  }
+  function redo() {
+    if (!future.length || mode === 'crop') return;
+    past = [...past, snapshot()];
+    restore(future[0]);
+    future = future.slice(1);
+  }
+
+  // ---- loading -------------------------------------------------------------
+
+  async function open(file) {
+    if (!file || busy) return;
+    if (glError) return;
+    error = notice = '';
+    busy = true;
+    try {
+      const loaded = await loadImage(file, maxTex);
+      img?.bitmap.close();
+      img = loaded;
+      adj = { ...NEUTRAL };
+      geo = freshGeo();
+      mode = 'adjust';
+      past = [];
+      future = [];
+      committed = snapshot();
+      if (loaded.downscaled) {
+        notice = `Large image (${loaded.original.w}×${loaded.original.h}) scaled to ${loaded.bitmap.width}×${loaded.bitmap.height} to fit this device.`;
+      }
+    } catch (e) {
+      error = e instanceof ImageError ? e.message : 'The image could not be opened.';
+    } finally {
+      busy = false;
+    }
+  }
+
+  function onPick(e) {
+    open(e.currentTarget.files?.[0]);
+    e.currentTarget.value = '';
+  }
+
+  function onDrop(e) {
+    e.preventDefault();
+    dragging = false;
+    const file = [...(e.dataTransfer?.files ?? [])][0];
+    if (file) open(file);
+  }
+
+  function onPaste(e) {
+    const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
+    if (file) { e.preventDefault(); open(file); }
+  }
+
+  // ---- preview -------------------------------------------------------------
+
+  const size = $derived(img ? outputSize(geo, img.bitmap.width, img.bitmap.height, mode === 'crop' ? FULL : geo.crop) : null);
+
+  const fit = $derived.by(() => {
+    if (!size || !stageW || !stageH) return null;
+    const pad = 32;
+    const s = Math.min((stageW - pad * 2) / size.w, (stageH - pad * 2) / size.h, 1);
+    return { w: Math.max(1, Math.floor(size.w * s)), h: Math.max(1, Math.floor(size.h * s)) };
+  });
+
+  let frame = 0;
+  $effect(() => {
+    if (!img || !canvas || !fit || !size) return;
+    const a = comparing ? NEUTRAL : $state.snapshot(adj);
+    const g = $state.snapshot(geo);
+    const map = sourceMap(g, mode === 'crop' ? FULL : g.crop);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.min(size.w, Math.round(fit.w * dpr));
+    const h = Math.min(size.h, Math.round(fit.h * dpr));
+    const bitmap = img.bitmap;
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      try {
+        if (renderer && renderer.canvas !== canvas) { renderer.destroy(); renderer = null; }
+        if (!renderer) { renderer = createRenderer(canvas); renderer.canvas = canvas; }
+        if (renderer.bitmap !== bitmap) { renderer.upload(bitmap); renderer.bitmap = bitmap; }
+        renderer.draw(w, h, map, a);
+      } catch (e) {
+        glError = 'The preview could not be drawn: ' + (e?.message ?? 'WebGL error');
+      }
+    });
+  });
+
+  // ---- actions -------------------------------------------------------------
+
+  function applyPreset(p) {
+    adj = { ...NEUTRAL, ...p };
+    commit();
+  }
+  const presetActive = (p) => Object.keys(NEUTRAL).every((k) => adj[k] === (p[k] ?? 0));
+
+  function transform(fn) {
+    geo = fn($state.snapshot(geo));
+    commit();
+  }
+
+  function resetAll() {
+    adj = { ...NEUTRAL };
+    geo = freshGeo();
+    commit();
+  }
+
+  function enterCrop() {
+    cropDraft = { ...geo.crop };
+    mode = 'crop';
+  }
+  function applyCrop() {
+    geo = { ...$state.snapshot(geo), crop: { ...cropDraft } };
+    mode = 'adjust';
+    commit();
+  }
+  function cancelCrop() { mode = 'adjust'; }
+
+  // Aspect in normalised units for the crop box.
+  const ratio = $derived.by(() => {
+    if (!img || aspect === null) return null;
+    const o = orientedSize(geo, img.bitmap.width, img.bitmap.height);
+    const px = aspect === 'orig' ? o.w / o.h : aspect;
+    return px * (o.h / o.w);
+  });
+
+  function setAspect(a) {
+    aspect = a;
+    if (!img || a === null) return;
+    const o = orientedSize(geo, img.bitmap.width, img.bitmap.height);
+    const r = (a === 'orig' ? o.w / o.h : a) * (o.h / o.w);
+    // Largest box of that ratio, centred on the current draft.
+    let w = 1, h = 1 / r;
+    if (h > 1) { h = 1; w = r; }
+    const cx = cropDraft.x + cropDraft.w / 2, cy = cropDraft.y + cropDraft.h / 2;
+    cropDraft = {
+      x: Math.min(1 - w, Math.max(0, cx - w / 2)),
+      y: Math.min(1 - h, Math.max(0, cy - h / 2)),
+      w, h,
+    };
+  }
+
+  const exportSize = $derived(img ? outputSize(geo, img.bitmap.width, img.bitmap.height) : null);
+
+  async function save() {
+    if (!img || busy) return;
+    if (mode === 'crop') applyCrop();
+    busy = true;
+    error = '';
+    try {
+      const g = $state.snapshot(geo);
+      const { blob, ext } = await exportImage({
+        bitmap: img.bitmap,
+        map: sourceMap(g),
+        size: outputSize(g, img.bitmap.width, img.bitmap.height),
+        adj: $state.snapshot(adj),
+        format,
+        quality: quality / 100,
+        scale,
+      });
+      download(blob, `${img.name}-pandora.${ext}`);
+    } catch (e) {
+      error = e?.message || 'Export failed.';
+    } finally {
+      busy = false;
+    }
+  }
+
+  function onKey(e) {
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+    else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+    else if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); fileInput?.click(); }
+    else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+    else if (!mod && e.key === '\\' && img) comparing = true;
+    else if (mode === 'crop' && e.key === 'Enter') applyCrop();
+    else if (mode === 'crop' && e.key === 'Escape') cancelCrop();
+  }
+  function onKeyUp(e) { if (e.key === '\\') comparing = false; }
+</script>
+
+<svelte:window
+  onkeydown={onKey}
+  onkeyup={onKeyUp}
+  onpaste={onPaste}
+  ondragover={(e) => { e.preventDefault(); dragging = true; }}
+  ondragleave={(e) => { if (!e.relatedTarget) dragging = false; }}
+  ondrop={onDrop}
+  onblur={() => (comparing = false)}
+/>
+
+<input bind:this={fileInput} class="visually-hidden" type="file" accept={ACCEPT} onchange={onPick} tabindex="-1" aria-hidden="true" />
+
+<div class="app">
+  <header>
+    <div class="brand">
+      <span class="wordmark">Pandora</span>
+      <span class="kicker">Photo editor &middot; nothing leaves this device</span>
+    </div>
+    <nav aria-label="File">
+      <button class="pill" onclick={() => fileInput.click()} disabled={busy}>Open</button>
+      <button class="pill ghost" onclick={undo} disabled={!past.length || mode === 'crop'} title="Undo (Cmd/Ctrl+Z)">Undo</button>
+      <button class="pill ghost" onclick={redo} disabled={!future.length || mode === 'crop'} title="Redo (Shift+Cmd/Ctrl+Z)">Redo</button>
+      <button class="pill solid" onclick={save} disabled={!img || busy} title="Export (Cmd/Ctrl+S)">Export</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="stage" bind:clientWidth={stageW} bind:clientHeight={stageH} aria-label="Preview">
+      {#if glError}
+        <div class="empty"><p class="lede">{glError}</p></div>
+      {:else if !img}
+        <div class="empty">
+          <p class="kicker">Drop, paste or choose</p>
+          <h1>Open the box.<br />Nothing gets out.</h1>
+          <p class="lede">Edit photos right in your browser. Your image is never uploaded: there is no server to send it to, and the page is not allowed to make network requests.</p>
+          <button class="pill solid big" onclick={() => fileInput.click()} disabled={busy}>{busy ? 'Opening…' : 'Choose an image'}</button>
+          <p class="fine">JPEG, PNG, WebP, AVIF, GIF, BMP, HEIC (Safari). Location and camera metadata are removed when you export.</p>
+        </div>
+      {:else}
+        <div class="frame" style:width={`${fit?.w ?? 0}px`} style:height={`${fit?.h ?? 0}px`}>
+          <canvas bind:this={canvas} aria-label="Edited image"></canvas>
+          {#if mode === 'crop'}
+            <Crop bind:rect={cropDraft} {ratio} />
+          {/if}
+          {#if comparing}<span class="badge">Original</span>{/if}
+        </div>
+      {/if}
+      {#if dragging && !glError}<div class="drop" aria-hidden="true"><span>Drop to open</span></div>{/if}
+    </section>
+
+    <aside class="panel" aria-label="Edit controls">
+      {#if !img}
+        <div class="block muted-block">
+          <p class="kicker">How it works</p>
+          <ol class="howto">
+            <li>Open a photo. It is decoded by your browser, on this device.</li>
+            <li>Adjust light and colour, crop, rotate.</li>
+            <li>Export. The new file is made here and saved to your downloads.</li>
+          </ol>
+        </div>
+      {:else if mode === 'crop'}
+        <div class="block">
+          <p class="kicker">Crop</p>
+          <div class="chips">
+            {#each ASPECTS as [label, a] (label)}
+              <button class={['chip', { on: aspect === a }]} onclick={() => setAspect(a)}>{label}</button>
+            {/each}
+          </div>
+          <p class="fine">Drag the box or its corners. Arrow keys move it. Enter applies, Esc cancels.</p>
+          <div class="row">
+            <button class="pill ghost" onclick={() => { cropDraft = { ...FULL }; aspect = null; }}>Reset</button>
+            <button class="pill ghost" onclick={cancelCrop}>Cancel</button>
+            <button class="pill solid" onclick={applyCrop}>Apply</button>
+          </div>
+        </div>
+      {:else}
+        <div class="block">
+          <p class="kicker">Presets</p>
+          <div class="chips">
+            {#each PRESETS as [label, p] (label)}
+              <button class={['chip', { on: presetActive(p) }]} onclick={() => applyPreset(p)}>{label}</button>
+            {/each}
+          </div>
+        </div>
+
+        <div class="block">
+          <p class="kicker">Transform</p>
+          <div class="tools">
+            <button class="tool" onclick={() => transform(rotateCCW)} aria-label="Rotate left" title="Rotate left">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6" /><path d="M4.5 10A8 8 0 1 1 6 16" /></svg>
+            </button>
+            <button class="tool" onclick={() => transform(rotateCW)} aria-label="Rotate right" title="Rotate right">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6" /><path d="M19.5 10A8 8 0 1 0 18 16" /></svg>
+            </button>
+            <button class="tool" onclick={() => transform(flipH)} aria-label="Flip horizontal" title="Flip horizontal">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18" /><path d="M9 7 3 17h6z" /><path d="m15 7 6 10h-6z" class="fill" /></svg>
+            </button>
+            <button class="tool" onclick={() => transform(flipV)} aria-label="Flip vertical" title="Flip vertical">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18" /><path d="M7 9 17 3v6z" /><path d="m7 15 10 6v-6z" class="fill" /></svg>
+            </button>
+            <button class="pill ghost" onclick={enterCrop}>Crop</button>
+          </div>
+        </div>
+
+        {#each ADJUSTMENTS as group (group.group)}
+          <div class="block">
+            <p class="kicker">{group.group}</p>
+            <div class="sliders">
+              {#each group.items as [key, label, min = -100, max = 100] (key)}
+                <Slider id={key} {label} {min} {max} bind:value={adj[key]} oncommit={commit} />
+              {/each}
+            </div>
+          </div>
+        {/each}
+
+        <div class="block">
+          <div class="row">
+            <button
+              class="pill ghost"
+              onpointerdown={() => (comparing = true)}
+              onpointerup={() => (comparing = false)}
+              onpointerleave={() => (comparing = false)}
+              onpointercancel={() => (comparing = false)}
+              title="Hold to see the original. Or hold the \ key."
+            >Hold to compare</button>
+            <button class="pill ghost" onclick={resetAll}>Reset all</button>
+          </div>
+        </div>
+
+        <div class="block">
+          <p class="kicker">Export</p>
+          <div class="chips">
+            {#each Object.entries(FORMATS) as [key, f] (key)}
+              <button class={['chip', { on: format === key }]} onclick={() => (format = key)}>{f.label}</button>
+            {/each}
+          </div>
+          {#if FORMATS[format].lossy}
+            <Slider id="quality" label="Quality" min={40} max={100} bind:value={quality} />
+          {/if}
+          <div class="chips">
+            {#each SCALES as s (s)}
+              <button class={['chip', { on: scale === s }]} onclick={() => (scale = s)}>{s * 100}%</button>
+            {/each}
+          </div>
+          {#if exportSize}
+            <p class="fine mono">{Math.round(exportSize.w * scale)} × {Math.round(exportSize.h * scale)} px</p>
+          {/if}
+          <button class="pill solid wide" onclick={save} disabled={busy}>{busy ? 'Working…' : 'Export image'}</button>
+        </div>
+      {/if}
+    </aside>
+  </main>
+
+  <footer>
+    <span class="mono">
+      {#if img}{img.name}.{img.format} &middot; {img.bitmap.width}×{img.bitmap.height}{:else}No image{/if}
+    </span>
+    <span role="status" aria-live="polite" class={{ err: error }}>{error || notice}</span>
+    <span class="fine">Runs offline in your browser. No uploads, no tracking.</span>
+  </footer>
+</div>

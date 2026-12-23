@@ -1,0 +1,195 @@
+// WebGL2 renderer: one fragment shader does geometry (via an affine UV map)
+// and every adjustment, so slider changes stay fast on large photos.
+
+const VERT = `#version 300 es
+in vec2 a_pos;
+out vec2 v_uv;
+void main() {
+  v_uv = vec2(a_pos.x * 0.5 + 0.5, 0.5 - a_pos.y * 0.5); // y down
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}`;
+
+const FRAG = `#version 300 es
+precision highp float;
+uniform sampler2D u_img;
+uniform vec2 u_origin, u_ax, u_ay, u_texel, u_size;
+uniform float u_exposure, u_brightness, u_contrast, u_highlights, u_shadows,
+  u_saturation, u_vibrance, u_temperature, u_tint, u_hue, u_fade,
+  u_vignette, u_grain, u_sharpen;
+in vec2 v_uv;
+out vec4 o;
+
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+
+vec3 hueRotate(vec3 c, float a) {
+  const vec3 k = vec3(0.57735);
+  float ca = cos(a);
+  return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca);
+}
+
+float hash(vec2 p) {
+  p = fract(p * vec2(443.897, 441.423));
+  p += dot(p, p.yx + 19.19);
+  return fract((p.x + p.y) * p.x);
+}
+
+void main() {
+  vec2 uv = u_origin + u_ax * v_uv.x + u_ay * v_uv.y;
+  vec4 s = texture(u_img, uv);
+  vec3 c = s.rgb;
+
+  if (u_sharpen > 0.0) {
+    vec2 dx = vec2(u_texel.x, 0.0), dy = vec2(0.0, u_texel.y);
+    vec3 blur = (texture(u_img, uv + dx).rgb + texture(u_img, uv - dx).rgb +
+                 texture(u_img, uv + dy).rgb + texture(u_img, uv - dy).rgb) * 0.25;
+    c = clamp(c + (c - blur) * u_sharpen * 3.0, 0.0, 1.0);
+  }
+
+  // Exposure and white balance in linear light.
+  c = pow(c, vec3(2.2));
+  c *= exp2(u_exposure * 2.0);
+  c *= vec3(1.0 + u_temperature * 0.3 + u_tint * 0.1, 1.0 - u_tint * 0.2, 1.0 - u_temperature * 0.3 + u_tint * 0.1);
+  c = pow(max(c, 0.0), vec3(1.0 / 2.2));
+
+  // Tone.
+  c = pow(clamp(c, 0.0, 1.0), vec3(1.0 - u_brightness * 0.5));
+  float L = dot(c, LUMA);
+  c += u_shadows * 0.45 * pow(1.0 - L, 3.0) * (u_shadows > 0.0 ? vec3(1.0) : c * 2.0);
+  c += u_highlights * 0.45 * pow(L, 3.0) * (u_highlights < 0.0 ? max(c, 0.0) * 2.0 : vec3(1.0));
+  float k = u_contrast > 0.0 ? 1.0 + u_contrast * 1.5 : 1.0 + u_contrast;
+  c = (c - 0.5) * k + 0.5;
+  c = mix(c, c * 0.82 + 0.12, u_fade);
+  c = clamp(c, 0.0, 1.0);
+
+  // Colour.
+  L = dot(c, LUMA);
+  c = mix(vec3(L), c, 1.0 + u_saturation);
+  float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+  c = mix(vec3(L), c, 1.0 + u_vibrance * (1.0 - clamp(sat, 0.0, 1.0)));
+  if (u_hue != 0.0) c = hueRotate(c, u_hue * 3.14159265);
+
+  // Effects.
+  if (u_vignette != 0.0) {
+    vec2 p = (v_uv - 0.5) * vec2(u_size.x / max(u_size.x, u_size.y), u_size.y / max(u_size.x, u_size.y)) * 2.0;
+    float m = smoothstep(0.35, 1.25, length(p));
+    c = u_vignette > 0.0 ? c * (1.0 - m * u_vignette) : mix(c, vec3(1.0), m * -u_vignette);
+  }
+  if (u_grain > 0.0) c += (hash(v_uv * u_size) - 0.5) * u_grain * 0.25;
+
+  o = vec4(clamp(c, 0.0, 1.0), s.a);
+}`;
+
+export const ADJUSTMENTS = [
+  { group: 'Light', items: [
+    ['exposure', 'Exposure'], ['brightness', 'Brightness'], ['contrast', 'Contrast'],
+    ['highlights', 'Highlights'], ['shadows', 'Shadows'], ['fade', 'Fade', 0, 100],
+  ] },
+  { group: 'Colour', items: [
+    ['temperature', 'Temperature'], ['tint', 'Tint'], ['saturation', 'Saturation'],
+    ['vibrance', 'Vibrance'], ['hue', 'Hue'],
+  ] },
+  { group: 'Detail', items: [
+    ['sharpen', 'Sharpen', 0, 100], ['vignette', 'Vignette'], ['grain', 'Grain', 0, 100],
+  ] },
+];
+
+export const NEUTRAL = Object.freeze(Object.fromEntries(
+  ADJUSTMENTS.flatMap((g) => g.items.map(([k]) => [k, 0])),
+));
+
+export const PRESETS = [
+  ['Original', {}],
+  ['Vivid', { contrast: 18, vibrance: 40, saturation: 10, sharpen: 15 }],
+  ['Warm', { temperature: 35, tint: 6, vibrance: 10, highlights: -10 }],
+  ['Cool', { temperature: -30, tint: -4, contrast: 8 }],
+  ['Matte', { fade: 45, contrast: -12, saturation: -15, shadows: 15 }],
+  ['Mono', { saturation: -100, contrast: 15 }],
+  ['Noir', { saturation: -100, contrast: 55, shadows: -25, vignette: 40, grain: 20 }],
+  ['Film', { fade: 25, temperature: 12, saturation: -12, grain: 30, vignette: 20 }],
+];
+
+function compile(gl, type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+
+export function maxTextureSize() {
+  const c = document.createElement('canvas');
+  const gl = c.getContext('webgl2');
+  if (!gl) return 0;
+  const n = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return n;
+}
+
+export function createRenderer(canvas, { preserve = false } = {}) {
+  const gl = canvas.getContext('webgl2', {
+    alpha: true, premultipliedAlpha: false, antialias: false, preserveDrawingBuffer: preserve,
+  });
+  if (!gl) throw new Error('WebGL 2 is not available in this browser.');
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERT));
+  gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, FRAG));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a_pos');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  const uniforms = {};
+  const u = (name) => (uniforms[name] ??= gl.getUniformLocation(prog, name));
+
+  const tex = gl.createTexture();
+  let texSize = [1, 1];
+
+  return {
+    gl,
+    upload(bitmap) {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      texSize = [bitmap.width, bitmap.height];
+    },
+    /** Draw at width×height using a geometry map and adjustment values (-100..100). */
+    draw(width, height, map, adj) {
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+      gl.viewport(0, 0, width, height);
+      gl.uniform1i(u('u_img'), 0);
+      gl.uniform2f(u('u_origin'), map.origin[0], map.origin[1]);
+      gl.uniform2f(u('u_ax'), map.ax[0], map.ax[1]);
+      gl.uniform2f(u('u_ay'), map.ay[0], map.ay[1]);
+      gl.uniform2f(u('u_texel'), 1 / texSize[0], 1 / texSize[1]);
+      gl.uniform2f(u('u_size'), width, height);
+      for (const [k, v] of Object.entries(NEUTRAL)) {
+        const n = Number(adj[k] ?? v);
+        gl.uniform1f(u('u_' + k), Number.isFinite(n) ? Math.max(-100, Math.min(100, n)) / 100 : 0);
+      }
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    },
+    destroy() {
+      gl.deleteTexture(tex);
+      gl.deleteBuffer(buf);
+      gl.deleteProgram(prog);
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    },
+  };
+}

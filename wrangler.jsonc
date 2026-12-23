@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pandora-site",
+  // Set explicitly so CI deploys don't need account-listing permissions.
+  "account_id": "91281a0ead04712425d78027b91e76b4",
+  "compatibility_date": "2026-11-01",
+  // Static assets only: there is no server code at all.
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [{ "pattern": "pandora.frandika.com", "custom_domain": true }],
+  "workers_dev": false
+}
