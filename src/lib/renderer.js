@@ -11,6 +11,9 @@ void main() {
 
 const FRAG = `#version 300 es
 precision highp float;
+// The grain hash needs full 32-bit integers. Fragment-shader ints default to
+// mediump, which phone GPUs may run as 16-bit, collapsing the hash to 0.
+precision highp int;
 uniform sampler2D u_img;
 uniform vec2 u_origin, u_ax, u_ay, u_texel, u_size;
 uniform float u_exposure, u_brightness, u_contrast, u_highlights, u_shadows,

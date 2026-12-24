@@ -19,6 +19,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 npm ci --ignore-scripts
 npm run dev        # http://localhost:5173
 npm test
+npm run test:browser   # exports through the real renderer in Brave (macOS) and checks grain is in the file
 npm run build && npx wrangler dev   # serves dist/ with the production headers
 ```
 
