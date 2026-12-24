@@ -213,11 +213,46 @@
 
   const exportSize = $derived(img ? outputSize(geo, img.bitmap.width, img.bitmap.height) : null);
 
-  async function save() {
+  // Web Share with a file opens the system share sheet. On iPhone and iPad
+  // that offers "Save Image" (to Photos); a download only reaches Files.
+  const canShareFiles = typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' &&
+    navigator.canShare({ files: [new File([new Uint8Array(1)], 'x.jpg', { type: 'image/jpeg' })] });
+  let pendingShare = $state.raw(null); // encoded File waiting for a second tap
+
+  // Any edit makes a prepared share file stale.
+  $effect(() => {
+    $state.snapshot(adj); $state.snapshot(geo); format; quality; scale; img;
+    pendingShare = null;
+  });
+
+  async function shareFile(file) {
+    try {
+      await navigator.share({ files: [file] });
+      pendingShare = null;
+    } catch (e) {
+      if (e?.name === 'AbortError') { pendingShare = null; return; } // closed the sheet
+      if (e?.name === 'NotAllowedError') {
+        // Encoding took long enough that the tap no longer counts. Keep the
+        // file ready; the next tap shares it straight away.
+        pendingShare = file;
+        notice = 'Image ready. Tap "Share" once more.';
+        return;
+      }
+      error = 'Sharing failed. Use Export instead.';
+    }
+  }
+
+  async function share() {
+    if (pendingShare) return shareFile(pendingShare);
+    const out = await save({ share: true });
+    if (out) await shareFile(out);
+  }
+
+  async function save({ share = false } = {}) {
     if (!img || busy) return;
     if (mode === 'crop') applyCrop();
     busy = true;
-    error = '';
+    error = notice = '';
     try {
       const g = $state.snapshot(geo);
       const { blob, ext } = await exportImage({
@@ -229,7 +264,9 @@
         quality: quality / 100,
         scale,
       });
-      download(blob, `${img.name}-pandora.${ext}`);
+      const filename = `${img.name}-pandora.${ext}`;
+      if (share) return new File([blob], filename, { type: blob.type });
+      download(blob, filename);
     } catch (e) {
       error = e?.message || 'Export failed.';
     } finally {
@@ -272,7 +309,7 @@
       <button class="pill" onclick={() => fileInput.click()} disabled={busy}>Open</button>
       <button class="pill ghost" onclick={undo} disabled={!past.length || mode === 'crop'} title="Undo (Cmd/Ctrl+Z)">Undo</button>
       <button class="pill ghost" onclick={redo} disabled={!future.length || mode === 'crop'} title="Redo (Shift+Cmd/Ctrl+Z)">Redo</button>
-      <button class="pill solid" onclick={save} disabled={!img || busy} title="Export (Cmd/Ctrl+S)">Export</button>
+      <button class="pill solid" onclick={() => save()} disabled={!img || busy} title="Export (Cmd/Ctrl+S)">Export</button>
     </nav>
   </header>
 
@@ -397,7 +434,10 @@
           {#if exportSize}
             <p class="fine mono">{Math.round(exportSize.w * scale)} × {Math.round(exportSize.h * scale)} px</p>
           {/if}
-          <button class="pill solid wide" onclick={save} disabled={busy}>{busy ? 'Working…' : 'Export image'}</button>
+          <button class="pill solid wide" onclick={() => save()} disabled={busy}>{busy ? 'Working…' : 'Export image'}</button>
+          {#if canShareFiles}
+            <button class="pill wide" onclick={share} disabled={busy}>{pendingShare ? 'Share (ready)' : 'Share or save to Photos'}</button>
+          {/if}
         </div>
       {/if}
     </aside>

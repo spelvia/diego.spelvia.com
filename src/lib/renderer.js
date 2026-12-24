@@ -27,10 +27,22 @@ vec3 hueRotate(vec3 c, float a) {
   return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca);
 }
 
-float hash(vec2 p) {
-  p = fract(p * vec2(443.897, 441.423));
-  p += dot(p, p.yx + 19.19);
-  return fract((p.x + p.y) * p.x);
+// Integer hash: stable for any coordinate size (a float hash loses precision
+// on large exports).
+float hash(uvec2 p) {
+  uint h = p.x * 1664525u + p.y * 1013904223u;
+  h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
+  return float(h) / 4294967295.0;
+}
+
+// Smooth value noise. Grain cells are tied to the image, not to output
+// pixels, so the preview and a full-resolution export get the same grain.
+float grainNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  uvec2 u = uvec2(ivec2(i) + 65536);
+  float a = hash(u), b = hash(u + uvec2(1, 0)), c = hash(u + uvec2(0, 1)), d = hash(u + uvec2(1, 1));
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
 void main() {
@@ -74,7 +86,11 @@ void main() {
     float m = smoothstep(0.35, 1.25, length(p));
     c = u_vignette > 0.0 ? c * (1.0 - m * u_vignette) : mix(c, vec3(1.0), m * -u_vignette);
   }
-  if (u_grain > 0.0) c += (hash(v_uv * u_size) - 0.5) * u_grain * 0.25;
+  if (u_grain > 0.0) {
+    // About 1000 grains across the long side, whatever the output size.
+    vec2 p = v_uv * u_size / max(u_size.x, u_size.y) * 1000.0;
+    c += (grainNoise(p) - 0.5) * u_grain * 0.4;
+  }
 
   o = vec4(clamp(c, 0.0, 1.0), s.a);
 }`;
