@@ -4,14 +4,26 @@ A photo editor that runs entirely in the browser. Images never leave the device.
 
 Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (no server code).
 
+## Features
+
+- Light, colour and detail sliders, RGB and per-channel curves, crop, rotate, flip, undo.
+- Presets with an amount slider. Your own are kept in this browser (`localStorage`) and can be exported and imported as JSON. Lightroom `.xmp` presets import too: basic sliders, curves, grain and vignette map across; colour mixer, colour grading, whites/blacks, texture, clarity and dehaze do not, and the app says so.
+- Camera RAW (LibRaw): decoded at 16 bits, edited at 10 bits per channel with the sensor's highlight headroom. Sensors over 40 MP are decoded at half size. Unsupported formats open the JPEG preview inside the file.
+- Export as JPEG, PNG or WebP with your own file name.
+- Works offline after the first visit.
+
 ## Security model
 
-- **No network.** CSP `connect-src 'none'` (and `default-src 'none'`): the page cannot send image data anywhere, even if a dependency were compromised. Scripts, styles and fonts are `'self'` only; no inline script or style, no `eval`.
-- **No third parties.** No analytics, CDNs or remote fonts. Fonts are self-hosted.
-- **Isolation.** COOP/COEP/CORP same-origin, `frame-ancestors 'none'`, `X-Frame-Options: DENY`, a deny-all Permissions-Policy, HSTS, `Referrer-Policy: no-referrer`. See `public/_headers`.
-- **Untrusted input.** Files are identified by magic bytes, capped at 200 MB and ~16.7 MP, and decoded by the browser's own decoder (`createImageBitmap`). SVG and other scriptable formats are rejected. Download names are sanitised.
-- **Privacy on export.** Re-encoding through a canvas drops EXIF, GPS and camera metadata.
-- **Supply chain.** Dev-only dependencies, exact versions, `ignore-scripts`, `npm audit` in CI, GitHub Actions pinned by commit SHA, Dependabot.
+- **The page has no network.** CSP `default-src 'none'; connect-src 'none'`: the page cannot make requests, even if a dependency were compromised. Scripts, styles and fonts are `'self'` only; no inline code, no `eval`, no WebAssembly.
+- **Two workers have their own, narrower-purpose CSP** (`public/_headers`):
+  - `/raw/*` decodes RAW. It is the only place WebAssembly may run. It can load files from this site only, and is terminated after each photo.
+  - `/sw.js` saves the app's own files for offline use. It never sees photos.
+- **LibRaw without `eval`.** Its loader generates bindings with `new Function`. `build/plugins.js` replaces both uses with plain closures, and the build fails if the package no longer matches.
+- **No third parties.** No analytics, CDNs or remote fonts.
+- **Isolation.** COOP/COEP/CORP same-origin, `frame-ancestors 'none'`, a deny-all Permissions-Policy, HSTS, `Referrer-Policy: no-referrer`.
+- **Untrusted input.** Files are identified by magic bytes, capped at 200 MB, and scaled to ~16.7 MP. SVG is rejected. Preset files are validated field by field. File names are cleaned.
+- **Metadata is removed on export by default.** Keeping it is a choice, with or without location. It is rebuilt from an allow-list of EXIF tags, never copied: maker notes, thumbnails, XMP and IPTC are always dropped.
+- **Supply chain.** Exact versions, `ignore-scripts`, `npm audit` in CI, GitHub Actions pinned by commit SHA, Dependabot.
 
 ## Develop
 
@@ -19,6 +31,8 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 npm ci --ignore-scripts
 npm run dev        # http://localhost:5173
 npm test
+npm run test:app       # drives the built site in Brave, with production headers and then offline
+                       # RAW_SAMPLES=dir decodes your own RAW files (raw.pixls.us has CC0 ones)
 npm run test:browser   # exports through the real renderer in Brave (macOS) and checks grain is in the file
 npm run build && npx wrangler dev   # serves dist/ with the production headers
 ```

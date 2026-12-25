@@ -3,9 +3,14 @@
 // size-limited, and decoded by the browser's own image decoder into an
 // ImageBitmap. Nothing is sent anywhere; the page's CSP forbids network access.
 
+import { readMetadata } from './metadata.js';
+
 export const MAX_FILE_BYTES = 200 * 1024 * 1024; // 200 MB
 // iOS Safari caps canvases at ~16.7 MP; keep every canvas under that.
 export const MAX_PIXELS = 16_777_216;
+
+// Extensions for the file picker; the bytes decide what a file really is.
+export const RAW_EXTENSIONS = ['dng', 'cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'sr2', 'srf', 'raf', 'orf', 'rw2', 'raw', 'pef', 'srw', 'x3f', 'iiq', '3fr', 'fff', 'erf', 'rwl', 'mos', 'kdc', 'dcr', 'mef', 'gpr'];
 
 const startsWith = (b, sig, at = 0) => sig.every((v, i) => b[at + i] === v);
 const ascii = (b, from, to) => String.fromCharCode(...b.subarray(from, to));
@@ -20,8 +25,14 @@ export function sniff(bytes) {
   if (ascii(bytes, 4, 8) === 'ftyp') {
     const brand = ascii(bytes, 8, 12);
     if (brand === 'avif' || brand === 'avis') return 'avif';
+    if (brand === 'crx ') return 'raw'; // Canon CR3
     if (['heic', 'heix', 'hevc', 'heim', 'heis', 'mif1', 'msf1'].includes(brand)) return 'heic';
   }
+  // Camera RAW. Most are TIFF inside; LibRaw decides whether it can read them.
+  if (ascii(bytes, 0, 8) === 'FUJIFILM') return 'raw';
+  if (ascii(bytes, 0, 4) === 'FOVb') return 'raw';
+  if (['II*\0', 'MM\0*', 'IIU\0', 'IIRO', 'IIRS', 'MMOR'].includes(ascii(bytes, 0, 4))) return 'raw';
+  if (ascii(bytes, 6, 14) === 'HEAPCCDR') return 'raw';
   return null;
 }
 
@@ -29,7 +40,8 @@ export class ImageError extends Error {}
 
 /**
  * Decode a user-supplied File into an ImageBitmap no larger than the limits.
- * Returns { bitmap, name, format, downscaled, original: {w, h} }.
+ * Returns { bitmap, name, format, meta, downscaled, original: {w, h}, note }.
+ * For RAW files `bitmap` is decoded 10-bit data that the renderer also takes.
  */
 export async function loadImage(file, maxTexture) {
   if (!(file instanceof Blob)) throw new ImageError('That is not a file.');
@@ -38,7 +50,10 @@ export async function loadImage(file, maxTexture) {
 
   const head = new Uint8Array(await file.slice(0, 32).arrayBuffer());
   const format = sniff(head);
-  if (!format) throw new ImageError('Not a supported image. Use JPEG, PNG, WebP, AVIF, GIF, BMP or HEIC (Safari).');
+  if (!format) throw new ImageError('Not a supported image. Use JPEG, PNG, WebP, AVIF, GIF, BMP, HEIC (Safari) or camera RAW.');
+
+  const meta = readMetadata(new Uint8Array(await file.arrayBuffer()), format);
+  if (format === 'raw') return loadRaw(file, maxTexture, meta);
 
   let bitmap;
   try {
@@ -61,7 +76,7 @@ export async function loadImage(file, maxTexture) {
     bitmap = smaller;
   }
 
-  return { bitmap, name: safeBaseName(file.name), format, downscaled: scale < 1, original };
+  return { bitmap, name: safeBaseName(file.name), format, meta, downscaled: scale < 1, original };
 }
 
 /** A filename stem that is safe to offer as a download name. */
@@ -69,4 +84,50 @@ export function safeBaseName(name) {
   const stem = String(name || 'image').replace(/\.[^.]*$/, '');
   const clean = stem.normalize('NFKC').replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-');
   return clean.slice(0, 80) || 'image';
+}
+
+/**
+ * Clean a typed file name, without its extension. Letters of any script,
+ * spaces and dots are fine; path separators, control and invisible characters
+ * are not. Returns '' when nothing usable is left.
+ */
+export function outputName(name) {
+  return String(name ?? '').normalize('NFC')
+    .replace(/[\p{C}\\/:*?"<>|]/gu, '')
+    .trim()
+    .replace(/\.(jpe?g|png|webp)$/i, '')
+    .replace(/^[. ]+|[. ]+$/g, '')
+    .slice(0, 120);
+}
+
+const RAW_TIMEOUT = 120_000;
+
+/** Run the RAW worker once. It is terminated afterwards, which frees its memory. */
+function decodeRaw(buffer, maxTexture) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(__RAW_WORKER__, { type: 'module' });
+    const timer = setTimeout(() => finish(reject, new ImageError('Decoding this RAW file took too long.')), RAW_TIMEOUT);
+    const finish = (fn, value) => { clearTimeout(timer); worker.terminate(); fn(value); };
+    worker.onerror = (e) => { e.preventDefault(); finish(reject, new ImageError('The RAW decoder could not start. Reload the page and try again.')); };
+    worker.onmessage = ({ data }) => {
+      if (data.ready) worker.postMessage({ buffer, maxTexture, maxPixels: MAX_PIXELS }, [buffer]);
+      else if (data.out) finish(resolve, data.out);
+      else finish(reject, new ImageError('This RAW file could not be decoded. It may be damaged, or from a camera that is not supported.'));
+    };
+  });
+}
+
+async function loadRaw(file, maxTexture, meta) {
+  const out = await decodeRaw(await file.arrayBuffer(), maxTexture);
+  if (out.preview) {
+    // The sensor data is in a format LibRaw cannot read; use the camera's JPEG.
+    const loaded = await loadImage(new File([out.preview], file.name), maxTexture);
+    return { ...loaded, meta: meta ?? loaded.meta, note: 'This RAW format is not supported, so the preview JPEG inside it was opened instead.' };
+  }
+  const { width, height, data, base, original } = out;
+  return {
+    bitmap: { width, height, data, base, close() {} },
+    name: safeBaseName(file.name), format: 'raw', ext: file.name.match(/\.(\w{2,4})$/)?.[1].toLowerCase(), meta, original,
+    downscaled: width * height < original.w * original.h * 0.98,
+  };
 }

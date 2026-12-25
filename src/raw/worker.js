@@ -1,0 +1,104 @@
+// Decodes one RAW file, then the page terminates this worker. It runs under its
+// own CSP (see /raw/* in public/_headers): wasm is allowed here and only here.
+import createLibRaw from './libraw.js';
+
+const HALF_ABOVE = 40e6; // sensor pixels; above this, decode at half size
+
+// 16-bit linear RGB, camera white balance, sRGB primaries, no auto-brightening:
+// 65535 is where the sensor clips, so highlight headroom survives.
+const SETTINGS = { outputBps: 16, gamm: [1, 1], noAutoBright: true, useCameraWb: true, outputColor: 1, userQual: 3 };
+
+/** Area-averaged downscale in linear light. Returns Uint16 RGB. */
+function shrink(src, w, h, dw, dh) {
+  const out = new Uint16Array(dw * dh * 3);
+  const sx = w / dw, sy = h / dh;
+  const row = new Float64Array(dw * 3);
+  for (let y = 0; y < dh; y++) {
+    row.fill(0);
+    const y0 = y * sy, y1 = Math.min(h, (y + 1) * sy);
+    for (let j = Math.floor(y0); j < y1; j++) {
+      const wy = Math.min(j + 1, y1) - Math.max(j, y0);
+      if (wy <= 0) continue;
+      for (let x = 0; x < dw; x++) {
+        const x0 = x * sx, x1 = Math.min(w, (x + 1) * sx);
+        for (let i = Math.floor(x0); i < x1; i++) {
+          const k = (Math.min(i + 1, x1) - Math.max(i, x0)) * wy, p = (j * w + i) * 3;
+          if (k <= 0) continue;
+          row[x * 3] += src[p] * k; row[x * 3 + 1] += src[p + 1] * k; row[x * 3 + 2] += src[p + 2] * k;
+        }
+      }
+    }
+    const area = sx * sy, o = y * dw * 3;
+    for (let i = 0; i < row.length; i++) out[o + i] = Math.min(65535, row[i] / area + 0.5);
+  }
+  return out;
+}
+
+/** Pack to 10 bits per channel, gamma 2.2, and find the default exposure gain. */
+function pack(rgb, n) {
+  const lut = new Uint16Array(65536);
+  for (let i = 0; i < 65536; i++) lut[i] = Math.round((i / 65535) ** (1 / 2.2) * 1023);
+  const out = new Uint32Array(n), hist = new Uint32Array(1024);
+  for (let i = 0, p = 0; i < n; i++, p += 3) {
+    const r = lut[rgb[p]], g = lut[rgb[p + 1]], b = lut[rgb[p + 2]];
+    hist[Math.max(r, g, b)]++;
+    out[i] = (3 << 30 | b << 20 | g << 10 | r) >>> 0;
+  }
+  let v = 1023;
+  for (let left = n * 0.01; v > 1 && left > 0; v--) left -= hist[v];
+  return { data: out, base: Math.min(8, Math.max(1, (1023 / v) ** 2.2)) };
+}
+
+async function decode({ buffer, maxPixels, maxTexture }) {
+  const lib = await createLibRaw({ print() {}, printErr() {} });
+  const raw = new lib.LibRaw();
+  const bytes = new Uint8Array(buffer);
+  let preview = null;
+  try {
+    raw.open(bytes, SETTINGS);
+    const meta = raw.metadata(true); // the full set includes the sensor pattern
+    const original = { w: meta.width, h: meta.height };
+    const halfSize = meta.width * meta.height > HALF_ABOVE;
+    // Fuji X-Trans (pattern 9): one pass instead of three, over twice as fast.
+    const xtrans = /"filters":9\b/.test(JSON.stringify(meta));
+    if (halfSize || xtrans) raw.open(bytes, { ...SETTINGS, halfSize, userQual: xtrans ? 2 : SETTINGS.userQual });
+    try {
+      const t = raw.thumbnailData();
+      if (t?.data && t.data[0] === 0xff && t.data[1] === 0xd8) preview = t.data.slice().buffer;
+    } catch { /* no preview */ }
+
+    const img = raw.imageData();
+    if (!img?.data || img.bits !== 16 || !(img.width > 0 && img.height > 0)) throw new Error('no image');
+    let { width: w, height: h } = img, rgb = img.data;
+    if (!(rgb instanceof Uint16Array)) rgb = new Uint16Array(rgb.slice().buffer);
+    if (img.colors === 1) {
+      const g = rgb; rgb = new Uint16Array(w * h * 3);
+      for (let i = 0; i < w * h; i++) rgb[i * 3] = rgb[i * 3 + 1] = rgb[i * 3 + 2] = g[i];
+    } else if (img.colors !== 3) throw new Error('unsupported colour layout');
+    if (rgb.length < w * h * 3) throw new Error('short image');
+
+    // LibRaw has turned the picture upright; match the reported size to it.
+    if ((w > h) !== (original.w > original.h)) [original.w, original.h] = [original.h, original.w];
+    const s = Math.min(1, maxTexture / w, maxTexture / h, Math.sqrt(maxPixels / (w * h)));
+    if (s < 1) {
+      const dw = Math.max(1, Math.floor(w * s)), dh = Math.max(1, Math.floor(h * s));
+      rgb = shrink(rgb, w, h, dw, dh); w = dw; h = dh;
+    }
+    const { data, base } = pack(rgb, w * h);
+    return { width: w, height: h, data, base, original };
+  } catch (err) {
+    if (preview) return { preview };
+    throw err;
+  }
+}
+
+self.onmessage = async ({ data }) => {
+  try {
+    const out = await decode(data);
+    self.postMessage({ out }, [out.data?.buffer ?? out.preview]);
+  } catch (err) {
+    self.postMessage({ error: String(err?.message ?? err) });
+  }
+};
+// Tells the page the script and its CSP loaded.
+self.postMessage({ ready: true });
