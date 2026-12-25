@@ -1,14 +1,14 @@
 <script>
-  let { id, label, value = $bindable(0), min = -100, max = 100, oncommit } = $props();
-  const reset = () => { value = 0; oncommit?.(); };
+  let { id, label, value = $bindable(0), min = -100, max = 100, zero = 0, oncommit } = $props();
+  const reset = () => { value = zero; oncommit?.(); };
 </script>
 
-<div class={['slider', { changed: value !== 0 }]}>
+<div class={['slider', { changed: value !== zero }]}>
   <label for={id} ondblclick={reset} title="Double-click to reset">{label}</label>
   <output for={id}>{value > 0 && min < 0 ? '+' : ''}{value}</output>
   <input {id} type="range" {min} {max} step="1" bind:value onchange={() => oncommit?.()}
     style:--fill={`${((value - min) / (max - min)) * 100}%`}
-    style:--zero={`${((0 - min) / (max - min)) * 100}%`} />
+    style:--zero={`${((zero - min) / (max - min)) * 100}%`} />
 </div>
 
 <style>

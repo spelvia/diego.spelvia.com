@@ -1,3 +1,5 @@
+import { buildLUT, LUT_SIZE } from './curves.js';
+
 // WebGL2 renderer: one fragment shader does geometry (via an affine UV map)
 // and every adjustment, so slider changes stay fast on large photos.
 
@@ -14,7 +16,9 @@ precision highp float;
 // The grain hash needs full 32-bit integers. Fragment-shader ints default to
 // mediump, which phone GPUs may run as 16-bit, collapsing the hash to 0.
 precision highp int;
-uniform sampler2D u_img;
+uniform sampler2D u_img, u_curve;
+uniform float u_base;   // default exposure gain; above 1 only for RAW
+uniform bool u_raw, u_curved;
 uniform vec2 u_origin, u_ax, u_ay, u_texel, u_size;
 uniform float u_exposure, u_brightness, u_contrast, u_highlights, u_shadows,
   u_saturation, u_vibrance, u_temperature, u_tint, u_hue, u_fade,
@@ -62,9 +66,22 @@ void main() {
 
   // Exposure and white balance in linear light.
   c = pow(c, vec3(2.2));
-  c *= exp2(u_exposure * 2.0);
+  c *= u_base * exp2(u_exposure * 2.0);
   c *= vec3(1.0 + u_temperature * 0.3 + u_tint * 0.1, 1.0 - u_tint * 0.2, 1.0 - u_temperature * 0.3 + u_tint * 0.1);
   c = pow(max(c, 0.0), vec3(1.0 / 2.2));
+
+  // RAW keeps highlights above white. Highlights < 0 pulls them back into range.
+  if (u_base > 1.0 && u_highlights < 0.0) {
+    float top = pow(u_base, 1.0 / 2.2), m = max(c.r, max(c.g, c.b));
+    if (m > 0.6) c *= mix(1.0, (0.6 + 0.4 * (min(m, top) - 0.6) / (top - 0.6)) / m, -u_highlights);
+  }
+
+  // Default RAW contrast. Sensor data is flat; this curve was fitted to how
+  // macOS renders files from seven cameras.
+  if (u_raw) {
+    c = pow(clamp(c, 0.0, 1.0), vec3(1.75));
+    c += 0.35 * c * c * (1.0 - c);
+  }
 
   // Tone.
   c = pow(clamp(c, 0.0, 1.0), vec3(1.0 - u_brightness * 0.5));
@@ -75,6 +92,11 @@ void main() {
   c = (c - 0.5) * k + 0.5;
   c = mix(c, c * 0.82 + 0.12, u_fade);
   c = clamp(c, 0.0, 1.0);
+
+  if (u_curved) {
+    vec3 t = (c * float(1023) + 0.5) / float(1024);
+    c = vec3(texture(u_curve, vec2(t.r, 0.5)).r, texture(u_curve, vec2(t.g, 0.5)).g, texture(u_curve, vec2(t.b, 0.5)).b);
+  }
 
   // Colour.
   L = dot(c, LUMA);
@@ -116,16 +138,10 @@ export const NEUTRAL = Object.freeze(Object.fromEntries(
   ADJUSTMENTS.flatMap((g) => g.items.map(([k]) => [k, 0])),
 ));
 
-export const PRESETS = [
-  ['Original', {}],
-  ['Vivid', { contrast: 18, vibrance: 40, saturation: 10, sharpen: 15 }],
-  ['Warm', { temperature: 35, tint: 6, vibrance: 10, highlights: -10 }],
-  ['Cool', { temperature: -30, tint: -4, contrast: 8 }],
-  ['Matte', { fade: 45, contrast: -12, saturation: -15, shadows: 15 }],
-  ['Mono', { saturation: -100, contrast: 15 }],
-  ['Noir', { saturation: -100, contrast: 55, shadows: -25, vignette: 40, grain: 20 }],
-  ['Film', { fade: 25, temperature: 12, saturation: -12, grain: 30, vignette: 20 }],
-];
+/** Allowed [min, max] of each slider. */
+export const RANGES = Object.freeze(Object.fromEntries(
+  ADJUSTMENTS.flatMap((g) => g.items.map(([k, , min = -100, max = 100]) => [k, [min, max]])),
+));
 
 function compile(gl, type, src) {
   const s = gl.createShader(type);
@@ -169,15 +185,40 @@ export function createRenderer(canvas, { preserve = false } = {}) {
 
   const tex = gl.createTexture();
   let texSize = [1, 1];
+  let base = 1, raw = false;
+
+  // Curves are a 1-pixel-high half-float texture on unit 1.
+  const curveTex = gl.createTexture();
+  let curveKey = null;
+  function setCurves(curves) {
+    const key = JSON.stringify(curves ?? null);
+    gl.uniform1i(u('u_curve'), 1);
+    gl.uniform1i(u('u_curved'), curves ? 1 : 0);
+    if (key === curveKey) return;
+    curveKey = key;
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, curveTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, LUT_SIZE, 1, 0, gl.RGBA, gl.FLOAT, buildLUT(curves));
+    for (const [p, val] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+      [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, p, val);
+    gl.activeTexture(gl.TEXTURE0);
+  }
 
   return {
     gl,
+    /** An ImageBitmap, or decoded RAW: { width, height, data: Uint32Array (10-bit), base }. */
     upload(bitmap) {
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+      if (bitmap.data) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB10_A2, bitmap.width, bitmap.height, 0, gl.RGBA, gl.UNSIGNED_INT_2_10_10_10_REV, bitmap.data);
+      } else {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+      }
+      base = bitmap.base ?? 1;
+      raw = !!bitmap.data;
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -191,6 +232,9 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       if (canvas.height !== height) canvas.height = height;
       gl.viewport(0, 0, width, height);
       gl.uniform1i(u('u_img'), 0);
+      gl.uniform1f(u('u_base'), base);
+      gl.uniform1i(u('u_raw'), raw ? 1 : 0);
+      setCurves(adj.curves);
       gl.uniform2f(u('u_origin'), map.origin[0], map.origin[1]);
       gl.uniform2f(u('u_ax'), map.ax[0], map.ax[1]);
       gl.uniform2f(u('u_ay'), map.ay[0], map.ay[1]);
@@ -206,6 +250,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     },
     destroy() {
       gl.deleteTexture(tex);
+      gl.deleteTexture(curveTex);
       gl.deleteBuffer(buf);
       gl.deleteProgram(prog);
       gl.getExtension('WEBGL_lose_context')?.loseContext();

@@ -1,19 +1,27 @@
 <script>
   import { onMount } from 'svelte';
-  import { loadImage, ImageError } from './lib/image.js';
-  import { createRenderer, maxTextureSize, ADJUSTMENTS, NEUTRAL, PRESETS } from './lib/renderer.js';
+  import { loadImage, outputName, ImageError, RAW_EXTENSIONS } from './lib/image.js';
+  import { createRenderer, maxTextureSize, ADJUSTMENTS } from './lib/renderer.js';
+  import { NEUTRAL_LOOK, sameLook, scaleLook } from './lib/presets.js';
+  import { buildExif, describe, embedExif } from './lib/metadata.js';
   import { FULL, sourceMap, orientedSize, outputSize, rotateCW, rotateCCW, flipH, flipV } from './lib/geometry.js';
   import { FORMATS, exportImage, download } from './lib/exporter.js';
   import Slider from './lib/Slider.svelte';
   import Crop from './lib/Crop.svelte';
+  import Curves from './lib/Curves.svelte';
+  import Presets from './lib/Presets.svelte';
 
-  const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp,image/heic,image/heif';
+  const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp,image/heic,image/heif,' +
+    RAW_EXTENSIONS.map((e) => '.' + e).join(',');
   const ASPECTS = [['Free', null], ['Original', 'orig'], ['1:1', 1], ['4:5', 4 / 5], ['3:2', 3 / 2], ['16:9', 16 / 9], ['9:16', 9 / 16]];
+  const META = [['strip', 'Remove'], ['noloc', 'Keep, no location'], ['all', 'Keep all']];
   const SCALES = [1, 0.75, 0.5, 0.25];
   const freshGeo = () => ({ rot: 0, fh: false, fv: false, crop: { ...FULL } });
 
-  let img = $state.raw(null); // { bitmap, name, format, downscaled, original }
-  let adj = $state({ ...NEUTRAL });
+  let img = $state.raw(null); // see loadImage()
+  let adj = $state({ ...NEUTRAL_LOOK }); // sliders and curves
+  let applied = $state.raw(null); // { id, look, amount } of the preset in use
+  let hovered = $state.raw(null); // preset look under the mouse
   let geo = $state(freshGeo());
 
   let mode = $state('adjust'); // 'adjust' | 'crop'
@@ -28,6 +36,9 @@
   let format = $state('jpeg');
   let quality = $state(90);
   let scale = $state(1);
+  let metaMode = $state('strip'); // 'strip' | 'noloc' | 'all'
+  let outName = $state('');
+  let offline = $state(false);
 
   let busy = $state(false);
   let error = $state('');
@@ -44,6 +55,12 @@
 
   onMount(() => {
     maxTex = maxTextureSize();
+    try {
+      const m = localStorage.getItem('pandora.metadata');
+      if (META.some(([k]) => k === m)) metaMode = m;
+    } catch { /* storage blocked */ }
+    // Resolves once the offline copy is saved (see main.js).
+    navigator.serviceWorker?.ready.then(() => (offline = true));
     if (!maxTex) glError = 'This browser has no WebGL 2, which Pandora needs. Try a current Safari, Firefox or Chrome.';
     return () => { renderer?.destroy(); img?.bitmap.close(); };
   });
@@ -51,15 +68,18 @@
   // ---- history -------------------------------------------------------------
 
   function snapshot() {
-    return JSON.stringify({ adj: $state.snapshot(adj), geo: $state.snapshot(geo) });
+    return JSON.stringify({ adj: $state.snapshot(adj), geo: $state.snapshot(geo), applied });
   }
   function restore(s) {
     const v = JSON.parse(s);
     adj = v.adj;
     geo = v.geo;
+    applied = v.applied;
     committed = s;
   }
   function commit() {
+    // Once edited by hand, the picture is no longer "that preset".
+    if (applied && !sameLook(adj, scaleLook(applied.look, applied.amount / 100))) applied = null;
     const now = snapshot();
     if (now === committed) return;
     past = [...past.slice(-99), committed];
@@ -84,22 +104,27 @@
   async function open(file) {
     if (!file || busy) return;
     if (glError) return;
-    error = notice = '';
+    error = '';
+    notice = `Opening ${file.name}…`;
     busy = true;
     try {
       const loaded = await loadImage(file, maxTex);
       img?.bitmap.close();
       img = loaded;
-      adj = { ...NEUTRAL };
+      outName = `${loaded.name}-pandora`;
+      applied = hovered = null;
+      adj = { ...NEUTRAL_LOOK };
       geo = freshGeo();
       mode = 'adjust';
       past = [];
       future = [];
       committed = snapshot();
+      notice = loaded.note ?? '';
       if (loaded.downscaled) {
-        notice = `Large image (${loaded.original.w}×${loaded.original.h}) scaled to ${loaded.bitmap.width}×${loaded.bitmap.height} to fit this device.`;
+        notice += `${notice && ' '}Large image (${loaded.original.w}×${loaded.original.h}) scaled to ${loaded.bitmap.width}×${loaded.bitmap.height} to fit this device.`;
       }
     } catch (e) {
+      notice = '';
       error = e instanceof ImageError ? e.message : 'The image could not be opened.';
     } finally {
       busy = false;
@@ -137,7 +162,7 @@
   let frame = 0;
   $effect(() => {
     if (!img || !canvas || !fit || !size) return;
-    const a = comparing ? NEUTRAL : $state.snapshot(adj);
+    const a = comparing ? NEUTRAL_LOOK : hovered ?? $state.snapshot(adj);
     const g = $state.snapshot(geo);
     const map = sourceMap(g, mode === 'crop' ? FULL : g.crop);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -160,10 +185,20 @@
   // ---- actions -------------------------------------------------------------
 
   function applyPreset(p) {
-    adj = { ...NEUTRAL, ...p };
+    applied = p && { id: p.id, look: p.look, amount: 100 };
+    adj = p ? scaleLook(p.look, 1) : { ...NEUTRAL_LOOK };
     commit();
   }
-  const presetActive = (p) => Object.keys(NEUTRAL).every((k) => adj[k] === (p[k] ?? 0));
+  function setAmount(amount) {
+    if (!applied) return;
+    applied = { ...applied, amount };
+    adj = scaleLook(applied.look, amount / 100);
+  }
+
+  function setMetaMode(m) {
+    metaMode = m;
+    try { localStorage.setItem('pandora.metadata', m); } catch { /* storage blocked */ }
+  }
 
   function transform(fn) {
     geo = fn($state.snapshot(geo));
@@ -171,7 +206,8 @@
   }
 
   function resetAll() {
-    adj = { ...NEUTRAL };
+    applied = null;
+    adj = { ...NEUTRAL_LOOK };
     geo = freshGeo();
     commit();
   }
@@ -213,6 +249,16 @@
 
   const exportSize = $derived(img ? outputSize(geo, img.bitmap.width, img.bitmap.height) : null);
 
+  const metaNote = $derived.by(() => {
+    if (!img) return '';
+    if (!img.meta) return 'This photo has no metadata.';
+    const d = describe(img.meta);
+    const has = [d.camera, d.date].filter(Boolean).join(', ');
+    if (metaMode === 'strip') return `The export carries no camera, date or location details.${d.location ? ' The original has a location.' : ''}`;
+    const place = !d.location ? '' : metaMode === 'all' ? 'The file will show where this was taken.' : 'Location removed.';
+    return `Keeps ${has || 'camera settings'}. ${place}`;
+  });
+
   // Web Share with a file opens the system share sheet. On iPhone and iPad
   // that offers "Save Image" (to Photos); a download only reaches Files.
   const canShareFiles = typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' &&
@@ -221,7 +267,7 @@
 
   // Any edit makes a prepared share file stale.
   $effect(() => {
-    $state.snapshot(adj); $state.snapshot(geo); format; quality; scale; img;
+    $state.snapshot(adj); $state.snapshot(geo); format; quality; scale; img; metaMode; outName;
     pendingShare = null;
   });
 
@@ -255,7 +301,7 @@
     error = notice = '';
     try {
       const g = $state.snapshot(geo);
-      const { blob, ext } = await exportImage({
+      const { blob: encoded, ext, w, h } = await exportImage({
         bitmap: img.bitmap,
         map: sourceMap(g),
         size: outputSize(g, img.bitmap.width, img.bitmap.height),
@@ -264,9 +310,17 @@
         quality: quality / 100,
         scale,
       });
-      const filename = `${img.name}-pandora.${ext}`;
+      let blob = encoded, kept = '';
+      if (metaMode !== 'strip') {
+        const exif = buildExif(img.meta, { location: metaMode === 'all', w, h });
+        if (exif && metaMode === 'all' && describe(img.meta).location) kept = ' It includes the location.';
+        if (exif) blob = new Blob([embedExif(new Uint8Array(await encoded.arrayBuffer()), ext, exif, w, h)], { type: encoded.type });
+        else kept = ' This photo had no metadata to keep.';
+      }
+      const filename = `${outputName(outName) || `${img.name}-pandora`}.${ext}`;
       if (share) return new File([blob], filename, { type: blob.type });
       download(blob, filename);
+      notice = `Saved ${filename}.${kept}`;
     } catch (e) {
       error = e?.message || 'Export failed.';
     } finally {
@@ -276,6 +330,8 @@
 
   function onKey(e) {
     const mod = e.metaKey || e.ctrlKey;
+    // Text fields keep their own undo and typing keys.
+    if (e.target instanceof HTMLInputElement && e.target.type === 'text' && !(mod && ['s', 'o'].includes(e.key.toLowerCase()))) return;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
     else if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); fileInput?.click(); }
@@ -314,7 +370,7 @@
   </header>
 
   <main>
-    <section class="stage" bind:clientWidth={stageW} bind:clientHeight={stageH} aria-label="Preview">
+    <section class={['stage', { open: img }]} bind:clientWidth={stageW} bind:clientHeight={stageH} aria-label="Preview">
       {#if glError}
         <div class="empty"><p class="lede">{glError}</p></div>
       {:else if !img}
@@ -323,7 +379,7 @@
           <h1>Open the box.<br />Nothing gets out.</h1>
           <p class="lede">Edit photos right in your browser. Your image is never uploaded: there is no server to send it to, and the page is not allowed to make network requests.</p>
           <button class="pill solid big" onclick={() => fileInput.click()} disabled={busy}>{busy ? 'Opening…' : 'Choose an image'}</button>
-          <p class="fine">JPEG, PNG, WebP, AVIF, GIF, BMP, HEIC (Safari). Location and camera metadata are removed when you export.</p>
+          <p class="fine">JPEG, PNG, WebP, AVIF, GIF, BMP, HEIC (Safari) and camera RAW. Location and camera details are removed on export unless you choose to keep them.</p>
         </div>
       {:else}
         <div class="frame" style:width={`${fit?.w ?? 0}px`} style:height={`${fit?.h ?? 0}px`}>
@@ -346,6 +402,7 @@
             <li>Adjust light and colour, crop, rotate.</li>
             <li>Export. The new file is made here and saved to your downloads.</li>
           </ol>
+          <p class="fine"><a href="/licenses.txt">Open-source licences</a></p>
         </div>
       {:else if mode === 'crop'}
         <div class="block">
@@ -365,11 +422,12 @@
       {:else}
         <div class="block">
           <p class="kicker">Presets</p>
-          <div class="chips">
-            {#each PRESETS as [label, p] (label)}
-              <button class={['chip', { on: presetActive(p) }]} onclick={() => applyPreset(p)}>{label}</button>
-            {/each}
-          </div>
+          <Presets
+            look={adj} {applied}
+            onapply={applyPreset} onamount={setAmount} oncommit={commit}
+            onhover={(look) => (hovered = look)}
+            onnotice={(m) => { notice = m; error = ''; }} onerror={(m) => (error = m)}
+          />
         </div>
 
         <div class="block">
@@ -400,6 +458,12 @@
               {/each}
             </div>
           </div>
+          {#if group.group === 'Light'}
+            <div class="block">
+              <p class="kicker">Curves</p>
+              <Curves curves={adj.curves} onchange={(c) => (adj.curves = c)} oncommit={commit} />
+            </div>
+          {/if}
         {/each}
 
         <div class="block">
@@ -418,6 +482,13 @@
 
         <div class="block">
           <p class="kicker">Export</p>
+          <label class="field">
+            <span>File name</span>
+            <span class="suffixed">
+              <input type="text" bind:value={outName} maxlength="120" placeholder={`${img.name}-pandora`} autocomplete="off" autocapitalize="off" spellcheck="false" />
+              <span class="mono">.{FORMATS[format].ext}</span>
+            </span>
+          </label>
           <div class="chips">
             {#each Object.entries(FORMATS) as [key, f] (key)}
               <button class={['chip', { on: format === key }]} onclick={() => (format = key)}>{f.label}</button>
@@ -434,6 +505,15 @@
           {#if exportSize}
             <p class="fine mono">{Math.round(exportSize.w * scale)} × {Math.round(exportSize.h * scale)} px</p>
           {/if}
+          <div class="field">
+            <span>Metadata</span>
+            <div class="chips">
+              {#each META as [k, label] (k)}
+                <button class={['chip', { on: metaMode === k }]} aria-pressed={metaMode === k} disabled={!img.meta && k !== 'strip'} onclick={() => setMetaMode(k)}>{label}</button>
+              {/each}
+            </div>
+            <p class="fine">{metaNote}</p>
+          </div>
           <button class="pill solid wide" onclick={() => save()} disabled={busy}>{busy ? 'Working…' : 'Export image'}</button>
           {#if canShareFiles}
             <button class="pill wide" onclick={share} disabled={busy}>{pendingShare ? 'Share (ready)' : 'Share or save to Photos'}</button>
@@ -445,9 +525,9 @@
 
   <footer>
     <span class="mono">
-      {#if img}{img.name}.{img.format} &middot; {img.bitmap.width}×{img.bitmap.height}{:else}No image{/if}
+      {#if img}{img.name}.{img.ext ?? img.format} &middot; {img.bitmap.width}×{img.bitmap.height}{:else}No image{/if}
     </span>
     <span role="status" aria-live="polite" class={{ err: error }}>{error || notice}</span>
-    <span class="fine">Runs offline in your browser. No uploads, no tracking.</span>
+    <span class="fine">{offline ? 'Ready offline. ' : ''}No uploads, no tracking.</span>
   </footer>
 </div>
