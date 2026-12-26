@@ -162,8 +162,9 @@ await run(async ({ page, tmp, step, status, open, save, colours, setText, slide,
     const bad = [];
     for (const width of [0, 390]) {
       if (width) { await page.send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 2, mobile: true }); await sleep(300); }
-      for (const tab of ['Presets', 'Edit', 'Crop', 'Export']) {
+      for (const tab of ['Presets', 'Edit', 'Masks', 'Crop', 'Export']) {
         await page.click(tab); await sleep(100);
+        if (tab === 'Masks') for (const m of ['brush', 'linear', 'radial']) await page.click(`Add ${m} mask`);
         if (tab === 'Edit' && !width) for (const s of ['Mixer', 'Grading']) await page.click(s, '.head').catch(() => {});
         bad.push(...await page.eval(`(() => { const out = []; for (const e of document.querySelectorAll('button, input, select, textarea, [role=slider], [role=application], [role=img]')) { if (e.closest('[aria-hidden=true]')) continue; if (!(e.getAttribute('aria-label') || e.placeholder || e.textContent.trim() || [...(e.labels ?? [])].some((l) => l.textContent.trim()))) out.push('${tab} ${width}: ' + e.outerHTML.slice(0, 120)); }
           const ids = [...document.querySelectorAll('[id]')].map((e) => e.id); out.push(...ids.filter((v, i) => ids.indexOf(v) !== i).map((v) => 'duplicate id ' + v)); return out; })()`));

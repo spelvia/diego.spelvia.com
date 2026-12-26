@@ -7,6 +7,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 ## Features
 
 - Texture, clarity, dehaze and noise reduction.
+- Masks: brush, linear and radial, each with its own sliders.
 - Colour mixer (hue, saturation and brightness for eight colours) and colour grading (shadows, midtones, highlights, all).
 - Light, colour and detail sliders (type a value or double-click to reset), RGB and per-channel curves, crop, straighten, rotate, flip, undo.
 - Zoom up to 800% (pinch, Ctrl + wheel, double-click), press and hold to see the original, before/after divider.
