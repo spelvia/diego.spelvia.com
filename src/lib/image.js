@@ -4,6 +4,7 @@
 // ImageBitmap. Nothing is sent anywhere; the page's CSP forbids network access.
 
 import { readMetadata } from './metadata.js';
+import { findPreview } from './preview.js';
 
 export const MAX_FILE_BYTES = 200 * 1024 * 1024; // 200 MB
 // iOS Safari caps canvases at ~16.7 MP; keep every canvas under that.
@@ -118,11 +119,16 @@ function decodeRaw(buffer, maxTexture) {
 }
 
 async function loadRaw(file, maxTexture, meta) {
-  const out = await decodeRaw(await file.arrayBuffer(), maxTexture);
+  const out = await decodeRaw(await file.arrayBuffer(), maxTexture).catch(async (error) => {
+    // Many cameras' newest formats fail before LibRaw gets to their preview.
+    const preview = findPreview(new Uint8Array(await file.arrayBuffer()));
+    if (!preview) throw error;
+    return { preview };
+  });
   if (out.preview) {
-    // The sensor data is in a format LibRaw cannot read; use the camera's JPEG.
+    // The sensor data cannot be read; use the camera's JPEG.
     const loaded = await loadImage(new File([out.preview], file.name), maxTexture);
-    return { ...loaded, meta: meta ?? loaded.meta, note: 'This RAW format is not supported, so the preview JPEG inside it was opened instead.' };
+    return { ...loaded, meta: meta ?? loaded.meta, note: 'This RAW file could not be decoded, so the preview JPEG inside it was opened instead.' };
   }
   const { width, height, data, base, original } = out;
   return {

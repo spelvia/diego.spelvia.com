@@ -29,7 +29,9 @@
 
   function keep(list) {
     mine = list;
-    if (!storePresets(localStorage, list)) onerror('This browser would not save the preset. It lasts until you close the page.');
+    const stored = storePresets(localStorage, list);
+    if (!stored) onerror('This browser would not save the preset. It lasts until you close the page.');
+    return stored;
   }
 
   function save(e) {
@@ -38,10 +40,10 @@
     if (!n) return;
     const l = cleanLook($state.snapshot(look));
     const replaced = mine.some((p) => p.name === n);
-    keep(mergePresets(mine, [{ name: n, look: l }]));
+    const stored = keep(mergePresets(mine, [{ name: n, look: l }]));
     naming = false; name = ''; group = 'Yours';
     onapply({ id: `Yours/${n}`, look: l });
-    onnotice(replaced ? `Preset "${n}" updated.` : `Preset "${n}" saved on this device.`);
+    if (stored) onnotice(replaced ? `Preset "${n}" updated.` : `Preset "${n}" saved on this device.`);
   }
 
   function remove() {
@@ -61,9 +63,9 @@
       } catch (err) { failed.push(`${f.name}: ${err.message}`); }
     }
     if (added.length) {
-      keep(mergePresets(mine, added));
+      const stored = keep(mergePresets(mine, added));
       group = 'Yours';
-      onnotice(`Added ${added.length} preset${added.length === 1 ? '' : 's'}.${skipped.size ? ` Not supported here, so left out: ${[...skipped].join(', ')}.` : ''}`);
+      if (stored) onnotice(`Added ${added.length} preset${added.length === 1 ? '' : 's'}.${skipped.size ? ` Not supported here, so left out: ${[...skipped].join(', ')}.` : ''}`);
     }
     if (failed.length) onerror(failed.join(' '));
   }

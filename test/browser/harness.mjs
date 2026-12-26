@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const browserPath = process.env.BROWSER ?? '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// SLOW=3 waits three times as long: CI has no GPU.
+const SLOW = +(process.env.SLOW ?? 1);
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms * SLOW));
 
 export async function launch({ port, size = '1280,900' }) {
   const profile = mkdtempSync(join(tmpdir(), 'pandora-test-'));
@@ -52,7 +54,7 @@ export async function launch({ port, size = '1280,900' }) {
       return r.result.value;
     },
     async wait(expression, what = expression, ms = 30_000) {
-      for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) {
+      for (const end = Date.now() + ms * SLOW; Date.now() < end; await sleep(100)) {
         if (await page.eval(expression).catch(() => false)) return;
       }
       throw new Error(`timed out waiting for ${what}. Status: ${await page.eval("document.querySelector('[role=status]')?.textContent").catch(() => '?')}\n${log.join('\n')}`);

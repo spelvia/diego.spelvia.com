@@ -1,82 +1,19 @@
-// End to end, on the built site with its production headers (wrangler dev):
-// edit, curves, presets, metadata, file name, RAW, CSP, and offline with the
-// server stopped. Run `npm run build` first.
+// The main flows, end to end on the built site with its production headers:
+// edit, presets, autosave, crop, zoom, colour, export, CSP, and offline with the
+// server stopped. Run `npm run build` first, or use `npm run test:app`.
+//   PART=1|2         run one half of the independent steps
 //   RAW_SAMPLES=dir  only decode every file in dir, then go offline
-//   PORT=n PART=1|2  run halves at once on different ports
-//   SHOTS=dir        save screenshots
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
-import { buildExif, describe, embedExif, readMetadata } from '../../src/lib/metadata.js';
-import { launch, sleep } from './harness.mjs';
+import { readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, readMetadata } from '../../src/lib/metadata.js';
+import { sleep } from './harness.mjs';
+import { run } from './kit.mjs';
 
-const PORT = +(process.env.PORT ?? 8831), URL_ = `http://localhost:${PORT}/`;
-const tmp = mkdtempSync(join(tmpdir(), 'pandora-app-')), shots = process.env.SHOTS;
-const server = spawn('npx', ['wrangler', 'dev', '--port', String(PORT), '--inspector-port', '0',
-  '--persist-to', join(tmp, 'wrangler')] // own state, so runs can overlap
-  , { stdio: 'ignore', detached: true });
-const stopServer = async () => {
-  try { process.kill(-server.pid); } catch { /* already stopped */ }
-  for (let i = 0; i < 50; i++) { if (!await fetch(URL_).catch(() => null)) return; await sleep(200); }
-  throw new Error('server did not stop');
-};
-// PART=1 or PART=2 runs half of the independent steps (marked 1 and 2).
 const PART = +(process.env.PART ?? 0);
-const step = async (name, fn, part = 0) => {
-  if (PART && part && part !== PART) return;
-  const t = Date.now(); await fn(); console.log(`ok  ${name} (${((Date.now() - t) / 1000).toFixed(1)}s)`); };
-let page;
 
-try {
-  for (let i = 0; !(await fetch(URL_).catch(() => null))?.ok; i++) {
-    if (i > 100) throw new Error('wrangler dev did not start');
-    await sleep(300);
-  }
-  page = await launch({ port: PORT + 500 });
-  await page.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: tmp });
-  const shot = (n) => shots && page.screenshot(join(shots, `${n}.png`));
-  const status = () => page.eval("document.querySelector('[role=status]').textContent.trim()");
-  const open = async (path, ms) => {
-    await page.wait("!document.querySelector('nav button').disabled", 'idle');
-    await page.eval("window.__before = document.querySelector('footer .mono').textContent");
-    await page.files('input[accept*=".dng"]', [path]);
-    await page.wait("!document.querySelector('nav button').disabled && document.querySelector('footer .mono').textContent !== window.__before", `opening ${basename(path)}`, ms);
-    await sleep(300);
-  };
-  const save = async (name) => {
-    await page.click('Export'); await page.click('Export image');
-    const path = join(tmp, name);
-    for (let i = 0; i < 100 && !existsSync(path); i++) await sleep(100);
-    assert.ok(existsSync(path), `${name} was not saved; have ${readdirSync(tmp)}`);
-    await sleep(200);
-    return new Uint8Array(readFileSync(path));
-  };
-  const setText = (sel, v) => page.eval(`(() => { const i = document.querySelector(${JSON.stringify(sel)}); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-  const slide = (id, v) => page.eval(`(() => { const s = document.getElementById('${id}'); s.value = ${v}; for (const t of ['input', 'change']) s.dispatchEvent(new Event(t, { bubbles: true })); })()`);
-  // Mean colour of the preview, read from a screenshot-free redraw.
-  const mean = async () => {
-    const box = await page.eval("(() => { const r = document.querySelector('.frame canvas').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()");
-    const { data } = await page.send('Page.captureScreenshot', { format: 'png', clip: { ...box, scale: 1 } });
-    return page.eval(`(async () => { const b = Uint8Array.from(atob(${JSON.stringify(data)}), (c) => c.charCodeAt(0));
-      const i = await createImageBitmap(new Blob([b])), c = new OffscreenCanvas(64, 64).getContext('2d'); c.drawImage(i, 0, 0, 64, 64);
-      const d = c.getImageData(0, 0, 64, 64).data, s = [0, 0, 0]; for (let k = 0; k < d.length; k++) if (k % 4 < 3) s[k % 4] += d[k] / 4096; return s; })()`);
-  };
-
-  await page.goto(URL_);
-  // A gradient JPEG made in the page, given EXIF with a location.
-  const b64 = await page.eval(`(() => { const c = document.createElement('canvas'); c.width = 1200; c.height = 800; const x = c.getContext('2d');
-    const g = x.createLinearGradient(0, 0, 1200, 800); g.addColorStop(0, '#102040'); g.addColorStop(1, '#f0c090'); x.fillStyle = g; x.fillRect(0, 0, 1200, 800);
-    return c.toDataURL('image/jpeg', 0.95).split(',')[1]; })()`);
-  const txt = (s) => ({ type: 2, count: s.length + 1, data: new TextEncoder().encode(s + '\0') });
-  const deg = (d) => ({ type: 5, count: 3, data: new Uint8Array(new Uint32Array([d, 1, 30, 1, 0, 1]).buffer) });
-  const exif = buildExif({
-    ifd0: new Map([[0x010f, txt('Testcam')], [0x0110, txt('T-1')]]), exif: new Map([[0x9003, txt('2026:12:25 10:00:00')]]),
-    gps: new Map([[1, txt('S')], [2, deg(8)], [3, txt('E')], [4, deg(115)]]),
-  }, { location: true, w: 1200, h: 800 });
-  const photo = join(tmp, 'my photo.jpg');
-  writeFileSync(photo, embedExif(new Uint8Array(Buffer.from(b64, 'base64')), 'jpg', exif, 1200, 800));
+await run(async ({ page, tmp, URL_, step: always, shot, status, open, save, setText, slide, mean, photo, stopServer, noErrors }) => {
+  const step = async (name, fn, part = 0) => { if (!PART || !part || part === PART) await always(name, fn); };
 
   await step('opens a JPEG', async () => { await open(photo); assert.match(await page.eval("document.querySelector('footer .mono').textContent"), /1200×800/); });
   const plain = await mean();
@@ -373,9 +310,7 @@ try {
     assert.equal(await page.eval("fetch('https://example.com/').then(() => 'open', () => 'blocked')"), 'blocked');
     assert.equal(await page.eval("WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])).then(() => 'open', () => 'blocked')"), 'blocked');
   });
-  // The requests blocked just above, and one-browser permission names.
-  const expected = /Content Security Policy|Unrecognized feature/i;
-  assert.deepEqual(page.log.filter((l) => !expected.test(l)), [], 'console errors');
+  noErrors();
 
   await step('works with the server stopped', async () => {
     await page.wait("navigator.serviceWorker.ready.then(() => !!navigator.serviceWorker.controller)", 'offline copy');
@@ -391,12 +326,4 @@ try {
     if (raws.length) await open(join(dir, raws[0]), 90_000);
     if (!dir) await shot('offline');
   });
-  console.log('PASS');
-} catch (e) {
-  console.error('FAIL', e, page?.log.slice(-15));
-  process.exitCode = 1;
-} finally {
-  await page?.close();
-  await stopServer().catch(() => {});
-  rmSync(tmp, { recursive: true, force: true });
-}
+});
