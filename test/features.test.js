@@ -8,7 +8,7 @@ import { cleanEdits } from '../src/lib/session.js';
 import { neutralise } from '../src/lib/white.js';
 import { countPixels } from '../src/lib/histogram.js';
 import { gradingValues, hueRgb } from '../src/lib/colour.js';
-import { shrinkRaw } from '../src/lib/proxy.js';
+import { shrinkRaw } from '../src/lib/pixels.js';
 import { patchLibraw } from '../build/plugins.js';
 
 const enc = (s) => new TextEncoder().encode(s);
@@ -68,13 +68,14 @@ test('presets: amount scales, values are clamped, storage round-trips', () => {
 
 test('Lightroom settings map to ours and report what was left out', () => {
   const { look, skipped } = fromLightroom({
-    Exposure2012: '+0.50', Contrast2012: '+20', PostCropVignetteAmount: '-30', ClarityX: '3', Clarity2012: '+10', Whites2012: '+12', Blacks2012: '-7',
+    Exposure2012: '+0.50', Contrast2012: '+20', PostCropVignetteAmount: '-30', ClarityX: '3', Clarity2012: '+10', Dehaze: '-5', RedHue: '+4', Whites2012: '+12', Blacks2012: '-7',
     HueAdjustmentRed: '0', ToneCurvePV2012: ['0, 26', '128, 128', '255, 255'], ConvertToGrayscale: 'True',
   });
   assert.equal(look.exposure, 25); assert.equal(look.contrast, 20); assert.equal(look.vignette, 30);
   assert.equal(look.saturation, -100); assert.equal(look.whites, 12); assert.equal(look.blacks, -7);
   assert.ok(Math.abs(look.curves.rgb[0][1] - 26 / 255) < 1e-9);
-  assert.deepEqual(skipped, ['texture, clarity and dehaze']);
+  assert.equal(look.clarity, 10); assert.equal(look.dehaze, -5);
+  assert.deepEqual(skipped, ['camera calibration']);
 });
 
 // A big-endian TIFF with camera, date, maker note, serial and GPS.

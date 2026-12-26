@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { sleep } from './harness.mjs';
 import { run } from './kit.mjs';
 
-await run(async ({ page, tmp, step, status, open, setText, slide, mean, box, read, drag, press, has, value, photo, noErrors }) => {
+await run(async ({ page, tmp, step, status, open, save, colours, setText, slide, mean, box, read, drag, press, has, value, photo, noErrors }) => {
   const HUES = [0, 30, 60, 120, 180, 240, 280, 320];
   // Top: eight colours. Bottom: greys from nearly black to nearly white.
   const chart = join(tmp, 'chart.png');
@@ -61,7 +61,7 @@ await run(async ({ page, tmp, step, status, open, setText, slide, mean, box, rea
     await slide('vignette', -100); v = await read(ends); assert.ok(lum(v[0]) > lum(flat[0]) + 40, `light corners ${v}`); await slide('vignette', 0);
     const field = Array.from({ length: 40 }, (_, i) => [0.51 + i * 0.0025, 0.7]), spread = (a) => Math.max(...a.map(lum)) - Math.min(...a.map(lum));
     assert.ok(spread(await read(field)) <= 2); await slide('grain', 100); assert.ok(spread(await read(field)) > 15, 'grain');
-    await page.click('Reset Detail'); assert.ok(same(await read(spots), base));
+    await page.click('Reset Effects'); assert.ok(same(await read(spots), base));
   });
 
   await step('curves: each channel, keyboard, removing a point, reset', async () => {
@@ -170,6 +170,34 @@ await run(async ({ page, tmp, step, status, open, setText, slide, mean, box, rea
       }
     }
     await page.send('Emulation.clearDeviceMetricsOverride'); assert.deepEqual(bad, []);
+  });
+
+  await step('texture, clarity, dehaze and noise reduction, and the export matches', async () => {
+    // Left: a veiled checkerboard. Middle: grey with light and colour noise. Right: dark, past a hard edge.
+    const file = join(tmp, 'detail.png');
+    writeFileSync(file, Buffer.from(await page.eval(`(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 400; const x = c.getContext('2d'), d = x.createImageData(800, 400);
+      let seed = 7; const rnd = () => ((seed = (seed * 48271) % 2147483647) / 2147483647 - 0.5);
+      for (let j = 0; j < 400; j++) for (let i = 0; i < 800; i++) { const k = (j * 800 + i) * 4, n = rnd() * 40;
+        for (let ch = 0; ch < 3; ch++) d.data[k + ch] = i < 300 ? (((i >> 3) + (j >> 3)) % 2 ? 190 : 160) : i < 600 ? 130 + n + rnd() * 50 : 30;
+        d.data[k + 3] = 255; }
+      x.putImageData(d, 0, 0); return c.toDataURL('image/png').split(',')[1]; })()`), 'base64'));
+    await open(file); await page.click('Edit');
+    const patch = (x0, y0, w, h, by) => Array.from({ length: w * h }, (_, i) => [(x0 + (i % w) * by + 0.5) / 800, (y0 + Math.floor(i / w) * by + 0.5) / 400]);
+    const places = { veil: patch(100, 150, 20, 20, 4), noise: patch(400, 150, 20, 20, 3), near: patch(596, 50, 1, 100, 3), far: patch(603, 50, 1, 100, 3) }, points = Object.values(places).flat();
+    const sd = (a) => { const m = a.reduce((s, v) => s + v, 0) / a.length; return Math.sqrt(a.reduce((s, v) => s + (v - m) ** 2, 0) / a.length); }, avg = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+    const stats = (a) => { const v = a.slice(0, 400), n = a.slice(400, 800); return { mean: avg(v.map(lum)), contrast: sd(v.map(lum)), noise: sd(n.map(lum)), colour: sd(n.map((p) => p[0] - p[2])), edge: avg(a.slice(800, 900).map(lum)) - avg(a.slice(900).map(lum)) }; };
+    const now = async () => stats(await read(points)), zero = await now(), text = (o) => JSON.stringify(o, (k, v) => (typeof v === 'number' ? +v.toFixed(1) : v));
+    const wrong = [], check = async (id, v, ok) => { await slide(id, v); const s = await now(); if (!ok(s)) wrong.push(`${id} ${v}: ${text(s)}`); await slide(id, 0); };
+    await check('clarity', 100, (s) => s.contrast > zero.contrast * 1.3); await check('clarity', -100, (s) => s.contrast < zero.contrast * 0.7);
+    await check('texture', 100, (s) => s.contrast > zero.contrast * 1.15); await check('texture', -100, (s) => s.noise < zero.noise * 0.7);
+    await check('dehaze', 80, (s) => s.contrast > zero.contrast * 1.3); await check('dehaze', -80, (s) => s.contrast < zero.contrast * 0.8 && s.edge < zero.edge * 0.9);
+    await check('noise', 80, (s) => s.noise < zero.noise * 0.5 && s.edge > zero.edge * 0.85);
+    await check('noiseColour', 80, (s) => s.colour < zero.colour * 0.5 && s.edge > zero.edge * 0.85);
+    assert.deepEqual(wrong, [], `untouched: ${text(zero)}`);
+    for (const [id, v] of [['clarity', 60], ['texture', 40], ['dehaze', 40], ['noise', 50], ['noiseColour', 50]]) await slide(id, v);
+    const preview = await now(); await page.click('Export'); await page.click('PNG');
+    const out = stats(await colours(Buffer.from(await save('detail-pandora.png')).toString('base64'), points));
+    for (const k of Object.keys(out)) assert.ok(Math.abs(out[k] - preview[k]) < Math.max(2.5, preview[k] * 0.06), `export ${text(out)}, preview ${text(preview)}`);
   });
   await open(photo);
   noErrors();

@@ -105,6 +105,8 @@ const LIGHTROOM = {
   Exposure2012: ['exposure', 50], Contrast2012: ['contrast', 1], Highlights2012: ['highlights', 1],
   Shadows2012: ['shadows', 1], Whites2012: ['whites', 1], Blacks2012: ['blacks', 1], IncrementalTemperature: ['temperature', 1], IncrementalTint: ['tint', 1],
   Vibrance: ['vibrance', 1], Saturation: ['saturation', 1], Sharpness: ['sharpen', 2 / 3],
+  Texture: ['texture', 1], Clarity2012: ['clarity', 1], Dehaze: ['dehaze', 1],
+  LuminanceSmoothing: ['noise', 1], ColorNoiseReduction: ['noiseColour', 1],
   GrainAmount: ['grain', 1], PostCropVignetteAmount: ['vignette', -1],
   ...Object.fromEntries(COLOURS.flatMap(([c]) => [
     [`HueAdjustment${c}`, [`hue${c}`, 1]], [`SaturationAdjustment${c}`, [`sat${c}`, 1]], [`LuminanceAdjustment${c}`, [`lum${c}`, 1]],
@@ -119,7 +121,8 @@ const LIGHTROOM = {
 const LR_CURVES = { ToneCurvePV2012: 'rgb', ToneCurvePV2012Red: 'r', ToneCurvePV2012Green: 'g', ToneCurvePV2012Blue: 'b' };
 // Settings that change the picture and have no match here.
 const LR_SKIPPED = [
-  [/^(Texture|Clarity2012|Dehaze)$/, 'texture, clarity and dehaze'],
+  [/^(ShadowTint|(Red|Green|Blue)(Hue|Saturation))$/, 'camera calibration'],
+  [/^Perspective(Vertical|Horizontal|Rotate|X|Y)$/, 'perspective'],
 ];
 const NS_CRS = 'http://ns.adobe.com/camera-raw-settings/1.0/';
 const NS_RDF = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#';

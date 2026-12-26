@@ -55,10 +55,10 @@ await run(async ({ page, tmp, URL_, step: always, shot, status, open, save, setT
     assert.equal(await page.eval("document.querySelectorAll('.preset b').length"), 0);
     await shot('presets');
     const xmp = join(tmp, 'lr.xmp');
-    writeFileSync(xmp, `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Exposure2012="+1.00" crs:Clarity2012="+20"><crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Bright LR</rdf:li></rdf:Alt></crs:Name><crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 30</rdf:li><rdf:li>255, 255</rdf:li></rdf:Seq></crs:ToneCurvePV2012></rdf:Description></rdf:RDF></x:xmpmeta>`);
+    writeFileSync(xmp, `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Exposure2012="+1.00" crs:Clarity2012="+20" crs:PerspectiveVertical="-10"><crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Bright LR</rdf:li></rdf:Alt></crs:Name><crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 30</rdf:li><rdf:li>255, 255</rdf:li></rdf:Seq></crs:ToneCurvePV2012></rdf:Description></rdf:RDF></x:xmpmeta>`);
     await page.files('input[accept*=".xmp"]', [xmp]);
     await page.wait("[...document.querySelectorAll('.preset')].some((b) => b.textContent === 'Bright LR')", 'imported preset');
-    assert.match(await status(), /left out: texture, clarity and dehaze/);
+    assert.match(await status(), /left out: perspective/);
     await page.click('Bright LR'); await sleep(200);
     await page.click('Edit');
     assert.equal(await page.eval("document.querySelector('#exposure').value"), '50');
