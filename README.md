@@ -35,12 +35,13 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 ```sh
 npm ci --ignore-scripts
 npm run dev        # http://localhost:5173
-npm test
-npm run test:app       # drives the built site in Brave, with production headers and then offline
-                       # PART=1 and PART=2 with different PORTs run it in two halves at once
-                       # RAW_SAMPLES=dir decodes your own RAW files (raw.pixls.us has CC0 ones)
-npm run test:browser   # exports through the real renderer in Brave (macOS) and checks grain is in the file
+npm test               # unit tests
+npm run test:app       # builds, then drives the site in Brave with its production headers (test/browser/all.mjs)
+npm run test:app -- files   # one suite: flows-1, flows-2, files, controls, grain
+RAW_SAMPLES=dir node test/browser/app.mjs   # decodes your own RAW files (raw.pixls.us has CC0 ones)
 npm run build && npx wrangler dev   # serves dist/ with the production headers
 ```
+
+CI runs the unit and browser tests on every pull request (in Chrome), and again before a deploy. A failing test stops the deploy. Safari is not covered by CI.
 
 Push to `main` deploys (needs the `CLOUDFLARE_API_TOKEN` secret in the `production` environment).

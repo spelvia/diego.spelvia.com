@@ -10,8 +10,8 @@
     "preview": "vite preview",
     "deploy": "vite build && wrangler deploy",
     "test": "node --test test/*.test.js",
-    "test:browser": "node test/browser/run.mjs",
-    "test:app": "vite build && node test/browser/app.mjs"
+    "test:app": "vite build && node test/browser/all.mjs",
+    "test:all": "npm test && npm run test:app"
   },
   "devDependencies": {
     "@fontsource/fira-mono": "5.3.1",

@@ -16,7 +16,7 @@ export function gestures(el, { enabled, onpan, onzoom, ontoggle, onhold, ontap }
     down.set(e.pointerId, at(e));
     el.setPointerCapture(e.pointerId);
     if (down.size === 1) {
-      start = at(e); moved = pinched = false;
+      start = { ...at(e), t: e.timeStamp }; moved = pinched = false;
       timer = setTimeout(() => { holding = true; onhold(true); }, HOLD);
     } else { pinched = true; release(); }
   }
@@ -40,7 +40,9 @@ export function gestures(el, { enabled, onpan, onzoom, ontoggle, onhold, ontap }
   }
   function pointerup(e) {
     if (!down.delete(e.pointerId)) return;
-    const tap = !moved && !holding && !pinched && e.type === 'pointerup';
+    // By the clock of the touch itself: on a busy phone the hold timer can fire
+    // before a quick tap's release has been handled.
+    const tap = !moved && !pinched && e.type === 'pointerup' && (!holding || e.timeStamp - start.t < HOLD);
     release();
     if (!tap) { lastTap = null; return; }
     const p = at(e), now = e.timeStamp;
