@@ -1,12 +1,14 @@
 <script>
   import { onMount } from 'svelte';
-  import { loadImage, outputName, ImageError, RAW_EXTENSIONS } from './lib/image.js';
+  import { identify, loadImage, makeThumb, outputName, ImageError, RAW_EXTENSIONS } from './lib/image.js';
   import { createRenderer, maxTextureSize, ADJUSTMENTS } from './lib/renderer.js';
   import { NEUTRAL_LOOK, loadCopied, sameLook, scaleLook, storeCopied } from './lib/presets.js';
   import { buildExif, describe, embedExif } from './lib/metadata.js';
   import { FULL, MAX_ANGLE, fitCrop, frameRatio, freshGeo, limitCrop, sourceMap, orientedSize, outputSize, rotateCW, rotateCCW, flipH, flipV } from './lib/geometry.js';
   import { FORMATS, exportImage, download } from './lib/exporter.js';
-  import { autosaveOn, clearSession, loadSession, markRestoring, restoreCrashed, saveSession, setAutosave } from './lib/session.js';
+  import { askToStay, autosaveOn, bytes, cleanEdits, clearLibrary, freeSpace, isEdited, lastOpen, listPhotos, markRestoring, readPhoto, removePhoto, restoreCrashed, savePhoto, setAutosave, setLastOpen } from './lib/library.js';
+  import Library from './lib/Library.svelte';
+  import { picture } from './lib/picture.js';
   import { closeScale, fitScale, pan, photoBox, subCrop, visible, zoomTo } from './lib/view.js';
   import { createProxy } from './lib/proxy.js';
   import { neutralise } from './lib/white.js';
@@ -84,11 +86,19 @@
   let outName = $state('');
   let offline = $state(false);
 
-  // Autosave. session: { id, file } of the open photo.
-  let session = null;
+  // The library: { id, name, size, mod, added, rev, thumb, edited, kept }, and for
+  // photos the browser does not keep also { file, edits, unsaved }. See library.js.
+  let photos = $state.raw([]);
+  let current = $state(null); // id of the open photo
+  let wanted = $state(null);  // id of the one asked for, while it opens
+  let opening = $state(false);
+  let grid = $state(false);   // all photos at once
+  let adding = $state.raw(null); // { done, total } while files are added
+  let full = $state(false);   // the browser has no room, or keeps nothing
+  const histories = new Map(); // undo steps of photos opened before
+  let session = null; // { id, file } of the open photo
   let autosave = $state(autosaveOn());
   let unsaved = $state(false); // edits that no export or autosave holds yet
-  let edited = $state(false);  // edits since opening or the last export
   let lastPhoto = $state.raw(null); // a saved photo that was not reopened by itself
 
   let busy = $state(false);
@@ -123,7 +133,8 @@
     // Resolves once the offline copy is saved (see main.js).
     navigator.serviceWorker?.ready.then(() => (offline = true));
     if (!maxTex) glError = 'This browser has no WebGL 2, which Pandora needs. Try a current Safari, Firefox or Chrome.';
-    reopenLast();
+    openLibrary();
+    measure();
     return () => { mq.removeEventListener('change', onWidth); renderer?.destroy(); proxy?.destroy(); img?.bitmap.close(); };
   });
 
@@ -166,12 +177,14 @@
     changed();
   }
 
-  // ---- autosave --------------------------------------------------------------
+  // ---- library ---------------------------------------------------------------
 
-  let saveTimer = 0;
+  const patchPhoto = (id, patch) => { photos = photos.map((p) => (p.id === id ? { ...p, ...patch } : p)); };
+  const findPhoto = (id) => photos.find((p) => p.id === id);
+
+  let saveTimer = 0, saving = Promise.resolve();
   function changed() {
     if (!img) return;
-    edited = true;
     unsaved = true;
     queueSave();
   }
@@ -179,53 +192,122 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, 400);
   }
-
-  async function saveNow() {
+  /** Saves run one after the other, each with the edits of that moment. */
+  function saveNow(picture = true) {
     clearTimeout(saveTimer);
-    if (!session || !autosave) return;
-    const { adj, geo, masks, spots, applied } = JSON.parse(committed);
-    const mine = session, at = committed;
+    return (saving = saving.then(() => saveOnce(picture)));
+  }
+
+  async function saveOnce(picture) {
+    if (!session) return;
+    const mine = session, at = committed, { adj, geo, masks, spots, applied } = JSON.parse(at);
+    const edits = { adj, geo, masks, spots, applied, outName };
+    let thumb = null;
+    if (picture) { try { thumb = await proxy?.thumb(geo, { ...adj, masks, spots }); } catch { /* keeps the one it had */ } }
+    if (!findPhoto(mine.id)) return; // removed meanwhile
+    // Until it is stored, this page holds the photo itself.
+    patchPhoto(mine.id, { edited: isEdited(edits), ...(thumb && { thumb }), ...(!findPhoto(mine.id).kept && { file: mine.file, edits }) });
+    if (await store(mine.id, edits, mine.file) && session === mine && committed === at) unsaved = false;
+  }
+
+  /** Write one photo to the browser's storage. False if it is not kept there. */
+  async function store(id, edits, file) {
+    const p = findPhoto(id);
+    if (!p || !autosave || (full && !p.kept)) return false;
     try {
-      await saveSession({ ...mine, edits: { adj, geo, masks, spots, applied, outName } });
-      if (session === mine && committed === at) unsaved = false;
+      await savePhoto(p, edits, file);
+      patchPhoto(id, { kept: true, file: undefined, edits: undefined, unsaved: false });
+      return true;
     } catch {
       // Private window, storage full or blocked. Closing the page then asks first.
-      if (session !== mine) return;
-      autosave = false;
+      patchPhoto(id, { kept: false, file, edits });
+      full = true;
       if (!error) notice = 'This browser would not keep a copy of the photo, so your edits last until you close the page.';
+      return false;
     }
   }
 
-  async function reopenLast() {
+  async function openLibrary() {
     if (!autosave || glError) return;
     busy = true;
-    const saved = await loadSession().catch(() => null);
+    photos = await listPhotos().catch(() => []);
     busy = false;
-    if (!saved || img) return;
-    if (restoreCrashed()) lastPhoto = saved; // it may have crashed the page: ask
-    else await reopen(saved);
+    if (!photos.length || img) return;
+    const crashed = restoreCrashed(), last = findPhoto(crashed) ?? findPhoto(lastOpen()) ?? photos.at(-1);
+    if (crashed !== null) lastPhoto = last; // it may have crashed the page: ask
+    else await show(last.id);
   }
 
-  async function reopen(saved) {
-    markRestoring(true);
-    await open(saved.file, saved);
-    markRestoring(false);
-    lastPhoto = null;
+  /** Another tab may have added, edited or removed photos. */
+  async function refresh() {
+    if (!autosave || busy || adding) return;
+    const stored = await listPhotos().catch(() => null);
+    if (!stored || busy || adding) return;
+    const here = new Map(photos.map((p) => [p.id, p])), ids = new Set(stored.map((p) => p.id));
+    const list = stored.map((p) => { const old = here.get(p.id); return old && (old.rev === p.rev || p.id === current) ? old : p; });
+    for (const p of photos) if (!ids.has(p.id) && (!p.kept || p.id === current)) list.push(p.kept ? { ...p, kept: false, file: session.file, edits: { ...JSON.parse(committed), outName } } : p);
+    photos = list.sort((a, b) => a.added - b.added);
   }
 
-  function toggleAutosave(on) {
+  async function toggleAutosave(box) {
+    const on = box.checked, others = photos.filter((p) => p.kept && p.id !== current).length;
+    if (!on && others && !confirm(`Stop keeping photos? The copies in this browser are deleted, and ${others === 1 ? 'the other photo leaves' : `the other ${others} photos leave`} the library. Your original files are not touched.`)) { box.checked = true; return; }
     autosave = on;
     setAutosave(on);
-    if (on) return saveNow();
-    clearSession().catch(() => {});
-    if (edited) unsaved = true;
+    full = false;
+    if (on) {
+      await saveNow();
+      for (const p of photos) if (!p.kept && p.id !== current) await store(p.id, p.edits, p.file);
+    } else {
+      photos = photos.filter((p) => !p.kept || p.id === current);
+      if (session) patchPhoto(current, { kept: false, file: session.file, edits: { ...JSON.parse(committed), outName } });
+      await saving;
+      await clearLibrary().catch(() => {});
+      if (session && isEdited(JSON.parse(committed))) unsaved = true;
+    }
+    measure();
   }
 
-  /** Close the photo and delete the copy kept in this browser. */
-  async function clearSaved() {
-    if (edited && !confirm('Close this photo and delete the copy kept in this browser? Edits you have not exported will be lost.')) return;
+  let room = $state.raw(null); // free storage in bytes, if the browser says
+  async function measure() { room = await freeSpace(); }
+
+  /** Remove a photo from the library, with its copy in this browser. */
+  async function remove(id) {
+    const p = findPhoto(id);
+    if (!p || busy) return;
+    const now = id === current && img ? isEdited(JSON.parse(committed)) : p.edited;
+    if (now && !confirm(`Remove ${p.name} and its edits? Your original file is not touched.`)) return;
+    const i = photos.indexOf(p), next = photos[i + 1] ?? photos[i - 1], was = id === current;
+    if (was) closePhoto();
+    if (lastPhoto?.id === id) { lastPhoto = null; markRestoring(null); }
+    photos = photos.filter((q) => q.id !== id);
+    histories.delete(id);
+    full = false;
+    if (!await deleted(removePhoto(id))) return;
+    if (was && next) await show(next.id, grid);
+    if (!photos.length) grid = false;
+    if (!error) notice = `Removed ${p.name}.`;
+  }
+  async function removeAll() {
+    if (busy || !confirm(`Remove all ${photos.length} photos and their edits? Your original files are not touched.`)) return;
+    queue.length = 0;
+    emptied++;
+    closePhoto();
+    lastPhoto = null;
+    markRestoring(null);
+    photos = [];
+    histories.clear();
+    grid = full = false;
+    if (await deleted(clearLibrary())) notice = 'The library is empty. The copies were deleted.';
+  }
+  async function deleted(work) {
+    try { await saving; await work; measure(); return true; } catch { error = 'The saved copy could not be deleted. Clear this site\'s data in your browser settings.'; return false; }
+  }
+
+  function closePhoto() {
     clearTimeout(saveTimer);
-    session = lastPhoto = null;
+    session = null;
+    current = wanted = null;
     img?.bitmap.close();
     renderer?.destroy();
     renderer = null;
@@ -237,81 +319,185 @@
     spots = [];
     past = [];
     future = [];
-    edited = unsaved = false;
+    unsaved = false;
     tab = 'edit';
-    try { await clearSession(); notice = 'Photo closed. Its saved copy was deleted.'; } catch { error = 'The saved copy could not be deleted. Clear this site\'s data in your browser settings.'; }
   }
 
   // Edits that nothing holds: ask before the page closes.
-  function beforeUnload(e) { if (img && unsaved) e.preventDefault(); }
+  function beforeUnload(e) { if ((img && unsaved) || photos.some((p) => p.unsaved)) e.preventDefault(); }
   // A phone may drop a background page without closing it properly.
-  function onHide() { if (document.visibilityState === 'hidden' && unsaved) saveNow(); }
+  function onHide() {
+    if (document.visibilityState === 'visible') refresh();
+    else if (unsaved) saveNow(false);
+  }
 
   // ---- loading -------------------------------------------------------------
 
-  /** saved: { id, edits } when reopening the photo kept by autosave. */
-  async function open(file, saved = null) {
-    if (!file || busy) return;
-    if (glError) return;
-    if (edited && !confirm('Open another photo? Edits to this one that you have not exported will be lost.')) return;
+  /** Set the open photo aside: its edits are saved, its undo steps kept for a while. */
+  async function leave() {
+    if (!session) return;
+    if (tab === 'crop') setTab('edit');
+    commit();
+    await saveNow();
+    patchPhoto(session.id, { unsaved });
+    histories.delete(session.id);
+    histories.set(session.id, { past, future, at: committed });
+    if (histories.size > 5) histories.delete(histories.keys().next().value);
+  }
+
+  /** Put a decoded photo on the stage. edits: null for a new one. */
+  async function settle(loaded, id, file, edits) {
+    const small = await createProxy(loaded.bitmap).catch(() => null); // previews only
+    await leave();
+    img?.bitmap.close();
+    proxy?.destroy();
+    img = loaded;
+    proxy = small;
+    outName = edits?.outName || `${loaded.name}-pandora`;
+    applied = edits?.applied ?? null;
+    hovered = null;
+    zoom = null;
+    picking = false;
+    split = false;
+    adj = edits?.adj ?? { ...NEUTRAL_LOOK };
+    geo = edits?.geo ?? freshGeo();
+    masks = edits?.masks ?? [];
+    spots = edits?.spots ?? [];
+    maskId = spotId = null;
+    if (geo.angle) geo.crop = fitCrop(geo.crop, geo.angle, frameRatio(geo, img.bitmap.width, img.bitmap.height));
+    if (!edits) tab = 'edit';
+    committed = snapshot();
+    const h = histories.get(id), same = h && JSON.stringify(cleanEdits(JSON.parse(h.at))) === JSON.stringify(cleanEdits(JSON.parse(committed)));
+    past = same ? h.past : [];
+    future = same ? h.future : [];
+    session = { id, file };
+    current = id;
+    setLastOpen(id);
+    markRestoring(null);
+    lastPhoto = null;
+    unsaved = !!findPhoto(id)?.unsaved;
+  }
+
+  /** Open a photo of the library. Only the last one asked for is shown. */
+  async function show(id, stay = false) {
+    if (glError || (busy && !opening) || !findPhoto(id)) return;
+    wanted = id;
+    if (!stay) grid = false;
+    if (opening) return;
+    opening = busy = true;
     error = '';
+    try {
+      while (wanted !== current) {
+        const p = findPhoto(wanted);
+        notice = `Opening ${p.name}…`;
+        markRestoring(p.id);
+        const saved = p.kept ? await readPhoto(p.id) : { file: p.file, edits: cleanEdits(p.edits) };
+        if (!saved) throw new ImageError(`${p.name} is no longer in this browser's storage.`);
+        const loaded = await loadImage(saved.file, maxTex);
+        if (wanted !== p.id) { loaded.bitmap.close(); continue; }
+        await settle(loaded, p.id, saved.file, saved.edits);
+        if (!p.thumb) queueSave();
+        notice = loaded.note ?? '';
+      }
+      if (notice.startsWith('Opening')) notice = '';
+    } catch (e) {
+      notice = '';
+      wanted = current;
+      error = e instanceof ImageError ? e.message : 'The photo could not be opened.';
+    } finally {
+      markRestoring(null);
+      opening = busy = false;
+    }
+  }
+  function step(by) {
+    const next = photos[photos.findIndex((p) => p.id === wanted) + by];
+    if (next) show(next.id);
+  }
+
+  const entry = (file) => ({ id: crypto.randomUUID(), name: file.name || 'image', size: file.size, mod: file.lastModified, added: Math.max(Date.now(), (photos.at(-1)?.added ?? 0) + 1), rev: 0, thumb: null, edited: false, kept: false });
+  const already = (file) => photos.find((p) => p.name === file.name && p.size === file.size && p.mod === file.lastModified);
+
+  /** Open a file that is not in the library yet and add it. Returns what went wrong, or ''. */
+  async function openNew(file) {
     notice = `Opening ${file.name}…`;
     busy = true;
     try {
-      const loaded = await loadImage(file, maxTex);
-      const small = await createProxy(loaded.bitmap).catch(() => null); // previews only
-      img?.bitmap.close();
-      proxy?.destroy();
-      img = loaded;
-      proxy = small;
-      outName = saved?.edits.outName || `${loaded.name}-pandora`;
-      applied = saved?.edits.applied ?? null;
-      hovered = null;
-      zoom = null;
-      picking = false;
-      split = false;
-      adj = saved?.edits.adj ?? { ...NEUTRAL_LOOK };
-      geo = saved?.edits.geo ?? freshGeo();
-      masks = saved?.edits.masks ?? [];
-      spots = saved?.edits.spots ?? [];
-      maskId = spotId = null;
-      if (geo.angle) geo.crop = fitCrop(geo.crop, geo.angle, frameRatio(geo, img.bitmap.width, img.bitmap.height));
-      tab = 'edit';
-      past = [];
-      future = [];
-      committed = snapshot();
-      session = { id: saved?.id ?? crypto.randomUUID(), file };
-      edited = !!saved && !(sameLook(adj, NEUTRAL_LOOK) && JSON.stringify(geo) === JSON.stringify(freshGeo()) && !masks.length && !spots.length);
-      unsaved = false;
-      lastPhoto = null;
-      if (!saved) saveNow();
-      notice = saved ? 'Picked up where you left off.' : loaded.note ?? '';
-      if (loaded.downscaled && !saved) {
-        notice += `${notice && ' '}Large image (${loaded.original.w}×${loaded.original.h}) scaled to ${loaded.bitmap.width}×${loaded.bitmap.height} to fit this device.`;
-      }
+      const loaded = await loadImage(file, maxTex), p = { ...entry(file), file, edits: null };
+      await settle(loaded, p.id, file, null);
+      wanted = p.id;
+      photos = [...photos, p];
+      saveNow();
+      notice = loaded.note ?? '';
+      if (loaded.downscaled) notice += `${notice && ' '}Large image (${loaded.original.w}×${loaded.original.h}) scaled to ${loaded.bitmap.width}×${loaded.bitmap.height} to fit this device.`;
+      return '';
     } catch (e) {
       notice = '';
-      error = e instanceof ImageError ? e.message : 'The image could not be opened.';
+      return e instanceof ImageError ? e.message : 'The image could not be opened.';
     } finally {
       busy = false;
     }
   }
 
+  const queue = []; // files waiting to be added
+  let emptied = 0; // counts 'Remove all', so a file being read then is not added after it
+  async function add(list) {
+    const files = [...list];
+    if (!files.length || glError || busy) return;
+    error = '';
+    if (files.length === 1) {
+      const old = already(files[0]);
+      if (old) { await show(old.id); if (!error) notice = `${old.name} is already in the library.`; return; }
+    } else {
+      await measure();
+      const need = files.reduce((s, f) => s + (already(f) ? 0 : f.size), 0);
+      if (autosave && room !== null && need > room * 0.95 &&
+        !confirm(`These photos take ${bytes(need)}, and this browser has room for about ${bytes(room)}. Those that do not fit stay only until you close the page. Add them anyway?`)) return;
+      askToStay();
+    }
+    const refused = [];
+    let rest = files.filter((f) => !already(f)), at = 0;
+    // The first good one opens; the others follow while it can be edited.
+    if (!adding) while (at < rest.length) {
+      const why = await openNew(rest[at++]);
+      if (!why) break;
+      refused.push([rest[at - 1].name, why]);
+    }
+    rest = rest.slice(at);
+    if (files.length === 1) { error = refused[0]?.[1] ?? ''; return; }
+    queue.push(...rest);
+    if (adding) { adding = { ...adding, total: adding.total + rest.length }; return; }
+    const all = files.length;
+    adding = { done: at, total: at + rest.length };
+    let added = at - refused.length;
+    while (queue.length) {
+      const file = queue.shift(), before = emptied;
+      try {
+        const thumb = await makeThumb(file, await identify(file)), p = { ...entry(file), thumb, file, edits: cleanEdits(null) };
+        if (before === emptied && !already(file)) { photos = [...photos, p]; added++; await store(p.id, p.edits, file); }
+      } catch (e) { refused.push([file.name, e instanceof ImageError ? e.message : 'The image could not be opened.']); }
+      adding = { ...adding, done: adding.done + 1 };
+    }
+    const total = adding.total;
+    adding = null;
+    measure();
+    if (refused.length) error = `${refused.length} of ${total} files ${refused.length === 1 ? 'was' : 'were'} not added. ${refused[0][0]}: ${refused[0][1]}`;
+    else if (!full) notice = added ? `Added ${added} photos.` : `${all === 2 ? 'Both' : `All ${all}`} photos are already in the library.`;
+  }
+
   function onPick(e) {
-    open(e.currentTarget.files?.[0]);
+    add(e.currentTarget.files ?? []);
     e.currentTarget.value = '';
   }
 
   function onDrop(e) {
     e.preventDefault();
     dragging = false;
-    const file = [...(e.dataTransfer?.files ?? [])][0];
-    if (file) open(file);
+    add(e.dataTransfer?.files ?? []);
   }
 
   function onPaste(e) {
-    const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
-    if (file) { e.preventDefault(); open(file); }
+    const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+    if (files.length) { e.preventDefault(); add(files); }
   }
 
   // ---- preview -------------------------------------------------------------
@@ -334,7 +520,7 @@
     zoom = zoom ? null : zoomTo(box, stage, closeScale(fit, dpr), x, y, fit, dpr);
   }
   const stageGestures = (el) => gestures(el, {
-    enabled: () => !!img && mode !== 'crop',
+    enabled: () => !!img && mode !== 'crop' && !grid,
     onpan: (dx, dy) => { zoom = pan(zoom, box, stage, dx, dy); },
     onzoom: zoomBy,
     ontoggle: toggleZoom,
@@ -532,7 +718,7 @@
   function copyLook() {
     copied = $state.snapshot(adj);
     storeCopied(localStorage, copied);
-    notice = 'Settings copied. Open another photo and paste them there.';
+    notice = 'Settings copied. Go to another photo and paste them there.';
   }
   function pasteLook() {
     applied = null;
@@ -550,6 +736,7 @@
   }
 
   function setTab(t) {
+    grid = false;
     if (t === tab) return;
     picking = false;
     hovered = null;
@@ -639,7 +826,7 @@
   async function shareFile(file) {
     try {
       await navigator.share({ files: [file] });
-      edited = unsaved = false;
+      unsaved = false;
       pendingShare = null;
     } catch (e) {
       if (e?.name === 'AbortError') { pendingShare = null; return; } // closed the sheet
@@ -685,7 +872,7 @@
       const filename = `${outputName(outName) || `${img.name}-pandora`}.${ext}`;
       if (share) return new File([blob], filename, { type: blob.type });
       download(blob, filename);
-      edited = unsaved = false;
+      unsaved = false;
       notice = `Saved ${filename}.${kept}`;
     } catch (e) {
       error = e?.message || 'Export failed.';
@@ -709,6 +896,9 @@
     else if (!mod && e.key === '\\' && img) comparing = true;
     else if (e.key === '?') help = true;
     else if (mod || e.altKey) return;
+    else if (e.key.toLowerCase() === 'g' && photos.length) { if (mode === 'crop') setTab('edit'); grid = !grid || !img; }
+    else if (grid) { if (e.key === 'Escape' && img) grid = false; else if (img && 'pehmc'.includes(e.key.toLowerCase())) setTab({ p: 'presets', e: 'edit', h: 'heal', m: 'masks', c: 'crop' }[e.key.toLowerCase()]); }
+    else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && mode !== 'crop' && !e.defaultPrevented && !e.target.closest?.('input, [role=slider], [role=application]')) step(e.key === 'ArrowRight' ? 1 : -1);
     else if (img && { p: 1, e: 1, h: 1, m: 1, c: 1 }[e.key.toLowerCase()]) setTab({ p: 'presets', e: 'edit', h: 'heal', m: 'masks', c: 'crop' }[e.key.toLowerCase()]);
     else if (img && mode !== 'crop' && e.key.toLowerCase() === 'z') toggleZoom();
     else if (img && mode !== 'crop' && (e.key === '+' || e.key === '=')) zoomBy(1.5);
@@ -734,6 +924,15 @@
     return () => clearTimeout(t);
   });
 
+  const plural = (n) => `${n} ${n === 1 ? 'photo' : 'photos'}`;
+
+  // Its small picture stands in while a photo opens, until the first full drawing.
+  let arriving = $state.raw(null);
+  $effect(() => {
+    if (opening) { arriving = findPhoto(wanted); return; }
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (!opening) arriving = null; }));
+  });
+
   function onKeyUp(e) { if (e.key === '\\') comparing = false; }
 </script>
 
@@ -751,9 +950,30 @@
 
 <svelte:document onvisibilitychange={onHide} />
 
-<input bind:this={fileInput} class="visually-hidden" type="file" accept={ACCEPT} onchange={onPick} tabindex="-1" aria-hidden="true" />
+{#snippet device()}
+  <div class="block">
+    <p class="kicker">This device</p>
+    <label class="check">
+      <input type="checkbox" checked={autosave} onchange={(e) => toggleAutosave(e.currentTarget)} />
+      <span>Keep my photos and their edits</span>
+    </label>
+    <p class="fine">{autosave
+      ? 'Copies of the originals stay in this browser, so you can close the page and carry on later. Anyone using this browser can see them. This is not a backup: the browser may clear them, so keep your own files.'
+      : 'Nothing is kept. Photos and edits are gone when the page closes.'}</p>
+    {#if autosave}
+      <p class="fine mono">{plural(photos.filter((p) => p.kept).length)} kept, {bytes(photos.reduce((s, p) => s + (p.kept ? p.size : 0), 0))}.{room === null ? '' : ` Room for about ${bytes(room)} more.`}</p>
+      {#if photos.some((p) => !p.kept) && full}<p class="fine">{plural(photos.filter((p) => !p.kept).length)} could not be kept and will be gone when the page closes.</p>{/if}
+    {/if}
+    <div class="row">
+      {#if img && !grid}<button class="pill ghost" onclick={() => remove(current)} disabled={busy}>Remove this photo</button>{/if}
+      {#if photos.length > 1}<button class="pill ghost" onclick={removeAll} disabled={busy}>Remove all {photos.length}</button>{/if}
+    </div>
+  </div>
+{/snippet}
 
-<div class={['app', { open: img }]}>
+<input bind:this={fileInput} class="visually-hidden" type="file" multiple accept={ACCEPT} onchange={onPick} tabindex="-1" aria-hidden="true" />
+
+<div class={['app', { open: img || grid, all: grid }]}>
   <header>
     <div class="brand">
       <span class="wordmark">Pandora</span>
@@ -778,12 +998,12 @@
           <p class="kicker">Drop, paste or choose</p>
           <h1>Open the box.<br />Nothing gets out.</h1>
           <p class="lede">Edit photos right in your browser. Your image is never uploaded: there is no server to send it to, and the page is not allowed to make network requests.</p>
-          <button class="pill solid big" onclick={() => fileInput.click()} disabled={busy}>{busy ? 'Opening…' : 'Choose an image'}</button>
+          <button class="pill solid big" onclick={() => fileInput.click()} disabled={busy}>{busy ? 'Opening…' : 'Choose photos'}</button>
           {#if lastPhoto}
             <div class="last">
-              <p class="fine">Your last photo did not finish opening. It may be too large for this device.</p>
-              <button class="pill" onclick={() => reopen(lastPhoto)} disabled={busy}>Try again</button>
-              <button class="pill ghost" onclick={clearSaved} disabled={busy}>Clear saved photo</button>
+              <p class="fine">{lastPhoto.name} did not finish opening. It may be too large for this device.</p>
+              <button class="pill" onclick={() => show(lastPhoto.id)} disabled={busy}>Try again</button>
+              <button class="pill ghost" onclick={() => remove(lastPhoto.id)} disabled={busy}>Remove it</button>
             </div>
           {/if}
           <p class="fine">JPEG, PNG, WebP, AVIF, GIF, BMP, HEIC (Safari) and camera RAW. Location and camera details are removed on export unless you choose to keep them.</p>
@@ -806,7 +1026,7 @@
           {#if mask.type !== 'brush'}<MaskShape {mask} {space} onchange={patchMask} oncommit={commit} />
           {:else if pointer}<div class={['cursor', { erase: brush.erase }]} style:left={`${pointer.x}px`} style:top={`${pointer.y}px`} style:width={`${brushRadius * 2}px`}></div>{/if}
         {/if}
-        {#if mode !== 'crop'}
+        {#if mode !== 'crop' && !grid}
           <div class="view" data-own-pointer role="group" aria-label="View">
             <button onclick={() => zoomBy(1 / 1.5)} disabled={!zoom} aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
             <button class="mono amount" onclick={() => toggleZoom()} aria-label={zoom ? 'Fit the photo on screen' : 'Zoom to 100%'} title={zoom ? 'Fit (Z)' : 'Zoom to 100% (Z)'}>{zoom ? `${Math.round(zoom.s * dpr * 100)}%` : 'Fit'}</button>
@@ -817,14 +1037,19 @@
           </div>
         {/if}
       {/if}
+      {#if arriving?.thumb && !grid}<div class="arriving"><img alt="" {@attach picture(arriving.thumb)} /></div>{/if}
+      {#if grid}<Library grid {photos} current={wanted} {adding} busy={busy && !opening} onpick={show} onremove={remove} ongrid={() => (grid = false)} canclose={!!img} />{/if}
       {#if dragging && !glError}<div class="drop" aria-hidden="true"><span>Drop to open</span></div>{/if}
     </section>
+    {#if !grid && (photos.length > 1 || (photos.length && !img))}
+      <Library {photos} current={wanted} {adding} busy={busy && !opening} onpick={show} ongrid={() => { if (mode === 'crop') setTab('edit'); grid = true; }} />
+    {/if}
 
     <aside class="panel" aria-label="Edit controls">
       {#if img}
         <div class="tabbar" role="tablist" aria-label="Tools">
           {#each TABS as [k, label] (k)}
-            <button role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls="tool" class={{ on: tab === k }} onclick={() => setTab(k)}>
+            <button role="tab" id={`tab-${k}`} aria-selected={tab === k && !grid} aria-controls="tool" class={{ on: tab === k && !grid }} onclick={() => setTab(k)}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 {#if k === 'presets'}<path d="M4 4h12v12H4z" /><path d="M8 20h12V8" />
                 {:else if k === 'edit'}<path d="M4 7h16M4 17h16" /><circle cx="9" cy="7" r="2.4" /><circle cx="15" cy="17" r="2.4" />
@@ -839,11 +1064,13 @@
         </div>
       {/if}
       <div class="tool-body" id="tool" role={img ? 'tabpanel' : undefined} aria-labelledby={img ? `tab-${tab}` : undefined}>
-      {#if !img}
+      {#if grid}
+        {@render device()}
+      {:else if !img}
         <div class="block muted-block">
           <p class="kicker">How it works</p>
           <ol class="howto">
-            <li>Open a photo. It is decoded by your browser, on this device.</li>
+            <li>Open one or many photos. They are decoded by your browser, on this device.</li>
             <li>Adjust light and colour, crop, rotate.</li>
             <li>Export. The new file is made here and saved to your downloads.</li>
           </ol>
@@ -986,27 +1213,17 @@
           {/if}
         </div>
 
-        <div class="block">
-          <p class="kicker">This device</p>
-          <label class="check">
-            <input type="checkbox" checked={autosave} onchange={(e) => toggleAutosave(e.currentTarget.checked)} />
-            <span>Keep my last photo and its edits</span>
-          </label>
-          <p class="fine">{autosave
-            ? 'A copy of the original stays in this browser, so you can close the page and carry on later. Anyone using this browser can see it.'
-            : 'Nothing is kept. Edits are lost when the page closes.'}</p>
-          <button class="pill ghost" onclick={clearSaved} disabled={busy}>Clear saved photo</button>
-        </div>
+        {@render device()}
       {/if}
       </div>
     </aside>
   </main>
 
-  <footer class={{ quiet: !error && !notice }}>
+  <footer class={{ quiet: !error && !notice && !adding }}>
     <span class="mono">
       {#if img}{img.name}.{img.ext ?? img.format} &middot; {img.bitmap.width}×{img.bitmap.height}{:else}No image{/if}
     </span>
-    <span role="status" aria-live="polite" class={{ err: error }}>{error || notice}</span>
+    <span role="status" aria-live="polite" class={{ err: error }}>{error || notice || (adding ? `Adding ${Math.min(adding.done + 1, adding.total)} of ${adding.total}…` : '')}</span>
     {#if error}<button class="link" onclick={() => (error = '')}>Dismiss</button>{/if}
     <button class="link wide-only" onclick={() => (help = true)}>Shortcuts</button>
     <span class="fine">{offline ? 'Ready offline. ' : ''}No uploads, no tracking.</span>

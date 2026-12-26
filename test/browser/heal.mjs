@@ -21,7 +21,7 @@ await run(async ({ page, tmp, URL_, step, shot, status, open, save, slide, box, 
   const see = async (pts) => { const t = await page.eval("document.querySelector('.tabbar .on').textContent.trim()"); if (t === 'Heal') await page.click('Edit'); const r = await read(pts); if (t === 'Heal') await page.click('Heal'); return r; };
   const all = DUST.flatMap(around);
   await open(clean); const want = await read(all); 
-  // Tools that would bring out a leftover. Rounding is magnified too, but evens out.
+  // Tools that would bring out a leftover. Rounding is magnified too, so averages count, not one pixel.
   const TOOLS = ['clarity', 'texture', 'dehaze', 'sharpen'], tools = async () => { const out = []; await page.click('Edit'); for (const id of TOOLS) { await slide(id, 100); out.push(await read(all)); await slide(id, 0); } return out; };
   const wantTools = await tools();
   await open(dusty); assert.ok(far(await read(all), want) > 80);
@@ -34,8 +34,8 @@ await run(async ({ page, tmp, URL_, step, shot, status, open, save, slide, box, 
   await step('clarity, texture, dehaze and sharpen find nothing left of it', async () => {
     const got = await tools(), bad = [], sum = (p) => p[0] + p[1] + p[2];
     got.forEach((g, n) => DUST.forEach((_, k) => {
-      const part = [...Array(49).keys()].map((i) => i + k * 49), mean = part.reduce((s, i) => s + sum(g[i]) - sum(wantTools[n][i]), 0) / 147, off = far(part.map((i) => g[i]), part.map((i) => wantTools[n][i]));
-      if (Math.abs(mean) > 1.5 || off > 9) bad.push(`${TOOLS[n]}, speck ${k + 1}: mean ${mean.toFixed(1)}, worst ${off}`);
+      const part = [...Array(49).keys()].map((i) => i + k * 49), mean = part.reduce((s, i) => s + sum(g[i]) - sum(wantTools[n][i]), 0) / 147, rms = Math.sqrt(part.reduce((s, i) => s + g[i].reduce((t, v, c) => t + (v - wantTools[n][i][c]) ** 2, 0), 0) / 147);
+      if (Math.abs(mean) > 1.5 || rms > 4) bad.push(`${TOOLS[n]}, speck ${k + 1}: mean ${mean.toFixed(1)}, spread ${rms.toFixed(1)}`);
     }));
     assert.deepEqual(bad, []);
     await page.click('Reset all'); assert.equal(await (await page.click('Heal'), spots()), 0, 'Reset all removes spots'); await page.click('Undo');

@@ -24,7 +24,7 @@ function directory(at, tags) {
 }
 
 const HEADER = [...enc('II*\0'), 8, 0, 0, 0];
-const camera = (model) => [[271, A('Testcam')], [272, A(model)], [274, S(1)], [50706, B(1, 4, 0, 0)], [50708, A(model)],
+const camera = (model, turned = 1) => [[271, A('Testcam')], [272, A(model)], [274, S(turned)], [50706, B(1, 4, 0, 0)], [50708, A(model)],
   [50721, ratios(10, 3.2406, -1.5372, -0.4986, -0.9689, 1.8758, 0.0415, 0.0557, -0.204, 1.057)], // sRGB sensor
   [50728, ratios(5, 1, 1, 1)], [50778, S(21)]];
 const sensor = (w, h, compression, from, length) => [[254, L(0)], [256, L(w)], [257, L(h)], [258, S(16)], [259, S(compression)], [262, S(32803)],
@@ -45,9 +45,9 @@ export function makeDng(w, h, colour, model = 'Testcam R-1') {
 }
 
 /** A DNG whose sensor data uses a compression nobody knows, with a JPEG preview. */
-export function makeUnknownDng(w, h, jpeg, pw, ph) {
+export function makeUnknownDng(w, h, jpeg, pw, ph, turned = 1) {
   const make = (sub, thumb, data) => {
-    const first = directory(8, [[254, L(1)], [256, L(pw)], [257, L(ph)], [258, S(8, 8, 8)], [259, S(7)], [262, S(6)], [273, L(thumb)], [277, S(3)], [278, L(ph)], [279, L(jpeg.length)], [330, L(sub)], ...camera('Testcam X-9')]);
+    const first = directory(8, [[254, L(1)], [256, L(pw)], [257, L(ph)], [258, S(8, 8, 8)], [259, S(7)], [262, S(6)], [273, L(thumb)], [277, S(3)], [278, L(ph)], [279, L(jpeg.length)], [330, L(sub)], ...camera('Testcam X-9', turned)]);
     const second = directory(8 + first.length, sensor(w, h, 60000, data, 64));
     return { head: [...HEADER, ...first, ...second], sub: 8 + first.length };
   };

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MASK_SLIDERS, MAX_MASKS, cleanMasks, newMask, noAdj, paint, photoSpace, strength } from '../src/lib/masks.js';
 import { flipH, freshGeo, rotateCW, sourceMap } from '../src/lib/geometry.js';
-import { cleanEdits } from '../src/lib/session.js';
+import { cleanEdits } from '../src/lib/library.js';
 
 const stroke = (pts, more = {}) => ({ r: 0.05, soft: 0, erase: false, pts, ...more });
 const at = (m, x, y) => m.data[Math.floor(y * 1024) * m.w + Math.floor(x * 1024)];

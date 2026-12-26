@@ -9,7 +9,7 @@ import { loadImage } from '../src/lib/image.js';
 import { findPreview } from '../src/lib/preview.js';
 import { peak } from '../src/lib/histogram.js';
 import { BUILT_IN, cleanName, loadCopied, NEUTRAL_LOOK, sameLook, storeCopied } from '../src/lib/presets.js';
-import { autosaveOn, markRestoring, restoreCrashed, setAutosave } from '../src/lib/session.js';
+import { autosaveOn, markRestoring, restoreCrashed, setAutosave } from '../src/lib/library.js';
 import { makeCr3, makeDng, makeHeif } from './fixtures.mjs';
 
 const enc = (s) => new TextEncoder().encode(s);
@@ -45,11 +45,11 @@ test('settings kept in the browser survive refusals and nonsense', () => {
   const mem = new Map();
   globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
   assert.equal(autosaveOn(), true); setAutosave(false); assert.equal(autosaveOn(), false); setAutosave(true); assert.equal(autosaveOn(), true);
-  assert.equal(restoreCrashed(), false); markRestoring(true); assert.equal(restoreCrashed(), true); markRestoring(false); assert.equal(restoreCrashed(), false);
+  assert.equal(restoreCrashed(), null); markRestoring('a'); assert.equal(restoreCrashed(), 'a'); markRestoring(null); assert.equal(restoreCrashed(), null);
   assert.equal(loadCopied(localStorage), null); storeCopied(localStorage, { ...NEUTRAL_LOOK, exposure: 500 }); assert.equal(loadCopied(localStorage).exposure, 100);
   mem.set('pandora.copied', '{no'); assert.equal(loadCopied(localStorage), null);
   globalThis.localStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
-  assert.equal(autosaveOn(), true); setAutosave(false); assert.equal(restoreCrashed(), false);
+  assert.equal(autosaveOn(), true); setAutosave(false); assert.equal(restoreCrashed(), null);
   delete globalThis.localStorage;
 });
 

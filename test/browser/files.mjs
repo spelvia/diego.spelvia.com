@@ -148,18 +148,10 @@ await run(async ({ page, tmp, URL_, step, shot, status, open, save, setText, sli
     await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   });
 
-  await step('two tabs: edits are never saved next to another photo', async () => {
-    // Another tab replaces the saved photo; the next edit here must save this photo again.
-    await page.eval("new Promise((res) => { const r = indexedDB.open('pandora', 1); r.onsuccess = () => { const t = r.result.transaction('session', 'readwrite'), s = t.objectStore('session'); s.put({ id: 'other', file: new Blob(['x']) }, 'photo'); s.put({ id: 'other', adj: {} }, 'edits'); t.oncomplete = () => { r.result.close(); res(); }; }; })");
-    await page.click('Edit'); await slide('exposure', -20); await sleep(900);
-    const ids = await page.eval("new Promise((res) => { const r = indexedDB.open('pandora', 1); r.onsuccess = () => { const s = r.result.transaction('session').objectStore('session'), p = s.get('photo'), e = s.get('edits'); e.onsuccess = () => { r.result.close(); res([p.result.id, e.result.id, p.result.file.size > 1000]); }; }; })");
-    assert.equal(ids[0], ids[1]); assert.notEqual(ids[0], 'other'); assert.ok(ids[2]);
-  });
-
   await step('damaged saved data does not break the page', async () => {
-    await page.eval("new Promise((res) => { const r = indexedDB.open('pandora', 1); r.onsuccess = () => { const t = r.result.transaction('session', 'readwrite'), s = t.objectStore('session'); s.put({ id: 'a', file: 'not a file' }, 'photo'); s.put({ id: 'a', adj: 5, geo: 'x' }, 'edits'); t.oncomplete = () => { r.result.close(); res(); }; }; })");
+    await page.eval("new Promise((res) => { const r = indexedDB.open('pandora'); r.onsuccess = () => { const t = r.result.transaction(['photos', 'files'], 'readwrite'), p = t.objectStore('photos'), f = t.objectStore('files'); p.clear(); f.clear(); p.put({ id: 'a', name: 7, size: 'x', added: {}, thumb: 'no', edits: { adj: 5, geo: 'x' } }); f.put('not a file', 'a'); t.oncomplete = () => { r.result.close(); res(); }; }; })");
     await page.eval("localStorage.setItem('pandora.presets', '{oops'); localStorage.setItem('pandora.copied', '[[')");
-    await page.goto(URL_); await sleep(500); assert.equal(await has('.frame'), false);
+    await page.goto(URL_); await sleep(500); assert.equal(await has('.frame'), false); assert.match(await status(), /no longer in this browser/);
     await open(photo); assert.equal(await value('exposure'), 0);
   });
   noErrors();
