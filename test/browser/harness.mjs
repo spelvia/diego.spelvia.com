@@ -15,6 +15,8 @@ export async function launch({ port, size = '1280,900' }) {
   const args = ['--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-backgrounding-occluded-windows',
     '--disable-renderer-backgrounding', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, `--window-size=${size}`, 'about:blank'];
   if (process.env.ANGLE) args.unshift(`--use-angle=${process.env.ANGLE}`, '--enable-unsafe-swiftshader');
+  // For CI: a window would also get events from the machine's own cursor.
+  if (process.env.HEADLESS) args.unshift('--headless=new');
   const browser = spawn(browserPath, args, { stdio: 'ignore' });
   const close = async () => { browser.kill(); await sleep(500); rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); };
 

@@ -25,9 +25,10 @@ jobs:
       # Chrome comes with the runner. There is no GPU, so WebGL runs in software
       # and the tests get more time. No secrets reach this job.
       - name: Browser tests
-        run: mkdir -p "$FAIL_SHOTS" && xvfb-run -a -s '-screen 0 1400x1000x24' npm run test:app
+        run: mkdir -p "$FAIL_SHOTS" && npm run test:app
         env:
           BROWSER: google-chrome
+          HEADLESS: 1
           ANGLE: swiftshader
           SLOW: 2
           JOBS: 2
