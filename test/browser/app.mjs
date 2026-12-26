@@ -122,8 +122,7 @@ await run(async ({ page, tmp, URL_, step: always, shot, status, open, save, setT
     assert.match(await page.eval("document.querySelector('.tool-body .mono:not(span)').textContent"), /1200 × 800/);
     await press('c'); await page.click('1:1'); await press('Escape'); await page.click('Export'); await sleep(50);
     assert.match(await page.eval("document.querySelector('.tool-body .mono:not(span)').textContent"), /1200 × 800/, 'Esc drops the crop');
-    await press('?'); await sleep(100); await shot('shortcuts'); await page.click('Close'); await sleep(100);
-    assert.equal(await page.eval("!!document.querySelector('dialog')"), false);
+    await press('?'); await sleep(100); await shot('shortcuts'); await page.click('Close'); await page.wait("!document.querySelector('dialog')", 'the list to close');
     await page.click('Edit'); await shot('edit');
   }, 2);
 

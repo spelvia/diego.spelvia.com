@@ -55,6 +55,7 @@ export async function run(suite) {
     const slide = (id, v) => page.eval(`(() => { const s = document.getElementById('${id}'); s.value = ${v}; for (const t of ['input', 'change']) s.dispatchEvent(new Event(t, { bubbles: true })); })()`);
     // Mean colour of the preview, read from a screenshot-free redraw.
     const mean = async () => {
+        await page.settle();
       const box = await page.eval("(() => { const r = document.querySelector('.frame canvas').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()");
       const { data } = await page.send('Page.captureScreenshot', { format: 'png', clip: { ...box, scale: 1 } });
       return page.eval(`(async () => { const b = Uint8Array.from(atob(${JSON.stringify(data)}), (c) => c.charCodeAt(0));
@@ -67,7 +68,8 @@ export async function run(suite) {
     const colours = (b64, points) => page.eval(`(async () => { const i = await createImageBitmap(new Blob([Uint8Array.from(atob(${JSON.stringify('@')}), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(i.width, i.height).getContext('2d', { willReadFrequently: true }); c.drawImage(i, 0, 0);
       return ${JSON.stringify('#')}.map(([x, y]) => [...c.getImageData(Math.min(i.width - 1, Math.floor(x * i.width)), Math.min(i.height - 1, Math.floor(y * i.height)), 1, 1).data].slice(0, 3)); })()`.replace('"@"', JSON.stringify(b64)).replace('"#"', JSON.stringify(points)));
     const read = async (points) => {
-      await sleep(200);
+      await sleep(150);
+      await page.settle();
       const { data } = await page.send('Page.captureScreenshot', { format: 'png', clip: { ...await box(), scale: 1 } });
       return colours(data, points);
     };
@@ -75,7 +77,7 @@ export async function run(suite) {
     const click = (x, y) => Promise.all([mouse('mousePressed', x, y), mouse('mouseReleased', x, y)]);
     const drag = async (x, y, x2, y2) => { await mouse('mousePressed', x, y); await mouse('mouseMoved', (x + x2) / 2, (y + y2) / 2); await mouse('mouseMoved', x2, y2); await mouse('mouseReleased', x2, y2); };
     const press = (key, extra = {}) => page.eval(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true, ...${JSON.stringify(extra)} }))`);
-    const has = (sel) => page.eval(`!!document.querySelector(${JSON.stringify(sel)})`);
+    const has = async (sel) => { await page.settle(); return page.eval(`!!document.querySelector(${JSON.stringify(sel)})`); };
     const value = (id) => page.eval(`+document.getElementById(${JSON.stringify(id)}).value`);
 
     await page.goto(URL_);

@@ -61,6 +61,8 @@ export async function launch({ port, size = '1280,900' }) {
       }
       throw new Error(`timed out waiting for ${what}. Status: ${await page.eval("document.querySelector('[role=status]')?.textContent").catch(() => '?')}\n${log.join('\n')}`);
     },
+    // Two frames and a task later, whatever was asked for has been drawn.
+    settle: () => page.eval('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r))))'),
     async goto(url) { await send('Page.navigate', { url }); await page.wait("document.readyState === 'complete' && !!document.querySelector('#app *, #result')", 'page load'); },
     async files(selector, paths) {
       const { root } = await send('DOM.getDocument');

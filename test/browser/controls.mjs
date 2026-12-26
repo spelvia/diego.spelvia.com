@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { sleep } from './harness.mjs';
 import { run } from './kit.mjs';
 
-await run(async ({ page, tmp, step, status, open, setText, slide, mean, box, read, mouse, drag, press, has, value, photo, noErrors }) => {
+await run(async ({ page, tmp, step, status, open, setText, slide, mean, box, read, drag, press, has, value, photo, noErrors }) => {
   const HUES = [0, 30, 60, 120, 180, 240, 280, 320];
   // Top: eight colours. Bottom: greys from nearly black to nearly white.
   const chart = join(tmp, 'chart.png');
@@ -113,9 +113,10 @@ await run(async ({ page, tmp, step, status, open, setText, slide, mean, box, rea
   await step('presets: hover, None, overwrite, delete, export and import, bad files', async () => {
     await page.click('Presets'); await page.click('Classic', '.tabs');
     const none = await read(spots), names = () => page.eval("[...document.querySelectorAll('.preset span')].map((s) => s.textContent)");
-    const b = await page.eval("(() => { const r = [...document.querySelectorAll('.preset')].find((b) => b.textContent.trim() === 'Vivid').getBoundingClientRect(); return { x: r.x + 20, y: r.y + 20 }; })()");
-    await mouse('mouseMoved', b.x, b.y, { buttons: 0, button: 'none' }); assert.ok(!same(await read(spots), none, 5), 'hover shows the look');
-    await mouse('mouseMoved', 300, 40, { buttons: 0, button: 'none' }); assert.ok(same(await read(spots), none), 'leaving takes it away');
+    // Sent to the page directly: the computer's own cursor would interfere with a real hover.
+    const pointer = (type, find) => page.eval(`${find}.dispatchEvent(new PointerEvent('${type}', { pointerType: 'mouse' }))`);
+    await pointer('pointerenter', "[...document.querySelectorAll('.preset')].find((b) => b.textContent.trim() === 'Vivid')"); assert.ok(!same(await read(spots), none, 5), 'hover shows the look');
+    await pointer('pointerleave', "document.querySelector('.grid')"); assert.ok(same(await read(spots), none), 'leaving takes it away');
     await page.click('Vivid'); await page.click('None'); assert.ok(same(await read(spots), none), 'None');
     const keep = async (preset, name) => { await page.click('Classic', '.tabs'); await page.click(preset); await page.click('Save as preset'); await sleep(80); await setText('.name input', name); await page.click('Save'); await sleep(120); };
     await keep('Warm', 'Mine'); await keep('Cool', 'Second'); await keep('Matte', 'Mine'); assert.match(await status(), /"Mine" updated/);
