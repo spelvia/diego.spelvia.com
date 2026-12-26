@@ -2,7 +2,7 @@
 // edit, curves, presets, metadata, file name, RAW, CSP, and offline with the
 // server stopped. Run `npm run build` first.
 //   RAW_SAMPLES=dir  only decode every file in dir, then go offline
-//   PORT=n           run two at once on different ports
+//   PORT=n PART=1|2  run halves at once on different ports
 //   SHOTS=dir        save screenshots
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -22,7 +22,11 @@ const stopServer = async () => {
   for (let i = 0; i < 50; i++) { if (!await fetch(URL_).catch(() => null)) return; await sleep(200); }
   throw new Error('server did not stop');
 };
-const step = async (name, fn) => { const t = Date.now(); await fn(); console.log(`ok  ${name} (${((Date.now() - t) / 1000).toFixed(1)}s)`); };
+// PART=1 or PART=2 runs half of the independent steps (marked 1 and 2).
+const PART = +(process.env.PART ?? 0);
+const step = async (name, fn, part = 0) => {
+  if (PART && part && part !== PART) return;
+  const t = Date.now(); await fn(); console.log(`ok  ${name} (${((Date.now() - t) / 1000).toFixed(1)}s)`); };
 let page;
 
 try {
@@ -93,7 +97,7 @@ try {
     await page.click('Undo'); await sleep(200);
     const back = await mean();
     assert.ok(Math.abs(back[1] - plain[1]) < 1, `undo: ${plain} vs ${back}`);
-  });
+  }, 1);
 
   await step('presets: groups, amount, save, reload, import Lightroom', async () => {
     await page.click('Presets'); await page.click('B&W', '.tabs'); await page.click('Noir'); await sleep(200);
@@ -118,7 +122,7 @@ try {
     assert.equal(await page.eval("document.querySelector('#exposure').value"), '50');
     assert.ok((await mean())[1] > plain[1] + 25);
     await page.click('Reset all');
-  });
+  }, 1);
 
   await step('autosave: edits survive a reload, replacing asks, clearing deletes', async () => {
     const value = () => page.eval("document.querySelector('#exposure')?.value");
@@ -155,7 +159,7 @@ try {
     await page.goto(URL_); await sleep(500);
     assert.equal(await value(), undefined);
     await open(photo);
-  });
+  }, 2);
 
   await step('controls: typed values, tabs, crop, shortcuts, section reset', async () => {
     const exposure = () => page.eval("document.querySelector('#exposure').value");
@@ -179,7 +183,34 @@ try {
     await press('?'); await sleep(100); await shot('shortcuts'); await page.click('Close'); await sleep(100);
     assert.equal(await page.eval("!!document.querySelector('dialog')"), false);
     await page.click('Edit'); await shot('edit');
-  });
+  }, 2);
+
+  await step('zoom, pan, press and hold, before/after', async () => {
+    const amount = () => page.eval("document.querySelector('.view .amount').textContent");
+    const b = await page.eval("(() => { const r = document.querySelector('.stage').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width }; })()");
+    const mouse = (type, x, y, extra = {}) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...extra });
+    assert.equal(await amount(), 'Fit');
+    const fit = await mean();
+    for (let i = 0; i < 2; i++) { await mouse('mousePressed', b.x, b.y); await mouse('mouseReleased', b.x, b.y); }
+    await sleep(200); assert.notEqual(await amount(), 'Fit', 'double-click zooms');
+    await mouse('mousePressed', b.x, b.y); await mouse('mouseMoved', b.x - 200, b.y - 200); await mouse('mouseMoved', b.x - 420, b.y - 330); await mouse('mouseReleased', b.x - 420, b.y - 330);
+    await sleep(200); const corner = await mean();
+    // At 100% the stage shows 82% of this photo; its far corner averages 18 brighter.
+    assert.ok(corner[0] > fit[0] + 14, `panned to the bright corner: ${fit} vs ${corner}`); await shot('zoomed');
+    await page.click('Fit the photo on screen');
+    for (let i = 0; i < 10; i++) await mouse('mouseWheel', b.x, b.y, { deltaX: 0, deltaY: -40, modifiers: 2, buttons: 0 });
+    await sleep(100); assert.notEqual(await amount(), 'Fit', 'pinch zooms');
+    for (let i = 0; i < 30; i++) await mouse('mouseWheel', b.x, b.y, { deltaX: 0, deltaY: 40, modifiers: 2, buttons: 0 });
+    await sleep(100); assert.equal(await amount(), 'Fit');
+    await slide('exposure', 60); await sleep(200); const bright = await mean();
+    await mouse('mousePressed', b.x, b.y); await sleep(500);
+    assert.ok(Math.abs((await mean())[1] - fit[1]) < 8, 'holding shows the original');
+    await mouse('mouseReleased', b.x, b.y); await sleep(200);
+    assert.ok(Math.abs((await mean())[1] - bright[1]) < 1, 'letting go shows the edit');
+    await page.click('Before and after'); await sleep(200); const half = await mean(); await shot('split');
+    assert.ok(half[1] > fit[1] + 5 && half[1] < bright[1] - 5, `half and half: ${fit[1]} ${half[1]} ${bright[1]}`);
+    await page.click('Before and after'); await page.click('Reset Light');
+  }, 2);
 
   await step('phone layout: photo and tools stay on screen', async () => {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
@@ -190,11 +221,15 @@ try {
       assert.ok(m.top >= 0 && m.h > 150 && m.bottom <= 844 && m.wide <= 390 && m.tall <= 844, `${t}: ${JSON.stringify(m)}`);
     }
     await page.click('Edit');
+    const touch = (type, ...p) => page.send('Input.dispatchTouchEvent', { type, touchPoints: p.map(([x, y], id) => ({ x, y, id })) });
+    await touch('touchStart', [180, 250], [210, 250]); await touch('touchMove', [140, 250], [250, 250]); await touch('touchMove', [60, 250], [330, 250]); await touch('touchEnd');
+    await sleep(200); assert.match(await page.eval("document.querySelector('.view .amount').textContent"), /%/, 'pinch zooms'); await shot('phone-zoom');
+    await page.click('Fit the photo on screen');
     assert.equal(await page.eval("document.querySelectorAll('.block .sliders').length"), 1);
     await page.click('Curves', '.picker'); await sleep(200); await shot('phone-curves');
     await page.click('Light', '.picker');
     await page.send('Emulation.clearDeviceMetricsOverride'); await sleep(300);
-  });
+  }, 2);
 
   await step('export: file name and the three metadata choices', async () => {
     const field = '.suffixed input'; await page.click('Export');
@@ -213,7 +248,7 @@ try {
     }
     await page.click('JPEG'); await page.click('Remove');
     await page.eval("document.querySelector('.suffixed').scrollIntoView({ block: 'center' })"); await shot('export');
-  });
+  }, 1);
 
   }
 
@@ -252,7 +287,7 @@ try {
     await page.wait("!!document.querySelector('#exposure')", 'the last photo, offline', 90_000);
     await page.click('Export'); await page.click('Clear saved photo'); await sleep(300);
     await open(photo);
-    if (!dir) { await page.click('Presets'); await page.click('Yours', '.tabs'); await page.click('<b>Mine</b>'); }
+    if (!dir && PART !== 2) { await page.click('Presets'); await page.click('Yours', '.tabs'); await page.click('<b>Mine</b>'); }
     await page.click('Export'); await setText('.suffixed input', 'offline'); await save('offline.jpg');
     if (raws.length) await open(join(dir, raws[0]), 90_000);
     if (!dir) await shot('offline');
