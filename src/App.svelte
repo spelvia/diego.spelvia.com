@@ -11,12 +11,15 @@
   import Crop from './lib/Crop.svelte';
   import Curves from './lib/Curves.svelte';
   import Presets from './lib/Presets.svelte';
+  import Shortcuts from './lib/Shortcuts.svelte';
 
   const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp,image/heic,image/heif,' +
     RAW_EXTENSIONS.map((e) => '.' + e).join(',');
   const ASPECTS = [['Free', null], ['Original', 'orig'], ['1:1', 1], ['4:5', 4 / 5], ['3:2', 3 / 2], ['16:9', 16 / 9], ['9:16', 9 / 16]];
   const META = [['strip', 'Remove'], ['noloc', 'Keep, no location'], ['all', 'Keep all']];
   const SCALES = [1, 0.75, 0.5, 0.25];
+  const TABS = [['presets', 'Presets'], ['edit', 'Edit'], ['crop', 'Crop'], ['export', 'Export']];
+  const SECTIONS = ADJUSTMENTS.flatMap((g) => (g.group === 'Light' ? [g, { group: 'Curves' }] : [g]));
 
   let img = $state.raw(null); // see loadImage()
   let adj = $state({ ...NEUTRAL_LOOK }); // sliders and curves
@@ -24,7 +27,13 @@
   let hovered = $state.raw(null); // preset look under the mouse
   let geo = $state(freshGeo());
 
-  let mode = $state('adjust'); // 'adjust' | 'crop'
+  let tab = $state('edit');
+  const mode = $derived(tab === 'crop' ? 'crop' : 'adjust');
+  // Desktop: every section, each can be folded. Phone: one at a time.
+  let narrow = $state(false);
+  let folded = $state({});
+  let section = $state('Light');
+  let help = $state(false);
   let cropDraft = $state({ ...FULL });
   let aspect = $state(null);
   let comparing = $state(false);
@@ -61,6 +70,10 @@
   let glError = $state('');
 
   onMount(() => {
+    const mq = matchMedia('(max-width: 820px)');
+    const onWidth = () => (narrow = mq.matches);
+    onWidth();
+    mq.addEventListener('change', onWidth);
     maxTex = maxTextureSize();
     try {
       const m = localStorage.getItem('pandora.metadata');
@@ -70,7 +83,7 @@
     navigator.serviceWorker?.ready.then(() => (offline = true));
     if (!maxTex) glError = 'This browser has no WebGL 2, which Pandora needs. Try a current Safari, Firefox or Chrome.';
     reopenLast();
-    return () => { renderer?.destroy(); img?.bitmap.close(); };
+    return () => { mq.removeEventListener('change', onWidth); renderer?.destroy(); img?.bitmap.close(); };
   });
 
   // ---- history -------------------------------------------------------------
@@ -178,7 +191,7 @@
     past = [];
     future = [];
     edited = unsaved = false;
-    mode = 'adjust';
+    tab = 'edit';
     try { await clearSession(); notice = 'Photo closed. Its saved copy was deleted.'; } catch { error = 'The saved copy could not be deleted. Clear this site\'s data in your browser settings.'; }
   }
 
@@ -206,7 +219,7 @@
       hovered = null;
       adj = saved?.edits.adj ?? { ...NEUTRAL_LOOK };
       geo = saved?.edits.geo ?? freshGeo();
-      mode = 'adjust';
+      tab = 'edit';
       past = [];
       future = [];
       committed = snapshot();
@@ -250,7 +263,7 @@
 
   const fit = $derived.by(() => {
     if (!size || !stageW || !stageH) return null;
-    const pad = 32;
+    const pad = narrow ? 14 : 32;
     const s = Math.min((stageW - pad * 2) / size.w, (stageH - pad * 2) / size.h, 1);
     return { w: Math.max(1, Math.floor(size.w * s)), h: Math.max(1, Math.floor(size.h * s)) };
   });
@@ -297,7 +310,11 @@
   }
 
   function transform(fn) {
-    geo = fn($state.snapshot(geo));
+    const g = $state.snapshot(geo);
+    geo = fn(mode === 'crop' ? { ...g, crop: { ...cropDraft } } : g);
+    // A turned 4:5 box is a 5:4 box.
+    if (geo.rot !== g.rot && aspect !== 1) aspect = null;
+    cropDraft = { ...geo.crop };
     commit();
   }
 
@@ -308,16 +325,29 @@
     commit();
   }
 
-  function enterCrop() {
-    cropDraft = { ...geo.crop };
-    mode = 'crop';
+  function setTab(t) {
+    if (t === tab) return;
+    hovered = null;
+    if (tab === 'crop') keepCrop(); // leaving keeps the crop; Cancel does not
+    if (t === 'crop') { cropDraft = { ...geo.crop }; aspect = null; }
+    tab = t;
   }
-  function applyCrop() {
+  function keepCrop() {
     geo = { ...$state.snapshot(geo), crop: { ...cropDraft } };
-    mode = 'adjust';
     commit();
   }
-  function cancelCrop() { mode = 'adjust'; }
+  const applyCrop = () => setTab('edit');
+  function cancelCrop() {
+    cropDraft = { ...geo.crop };
+    setTab('edit');
+  }
+
+  const changedIn = (g) => (g.items ? g.items.some(([k]) => adj[k] !== 0) : !!adj.curves);
+  function resetSection(g) {
+    if (g.items) for (const [k] of g.items) adj[k] = 0;
+    else adj.curves = null;
+    commit();
+  }
 
   // Aspect in normalised units for the crop box.
   const ratio = $derived.by(() => {
@@ -393,7 +423,6 @@
 
   async function save({ share = false } = {}) {
     if (!img || busy) return;
-    if (mode === 'crop') applyCrop();
     busy = true;
     error = notice = '';
     try {
@@ -427,17 +456,31 @@
   }
 
   function onKey(e) {
+    if (help) return;
     const mod = e.metaKey || e.ctrlKey;
     // Text fields keep their own undo and typing keys.
     if (e.target instanceof HTMLInputElement && e.target.type === 'text' && !(mod && ['s', 'o'].includes(e.key.toLowerCase()))) return;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
     else if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); fileInput?.click(); }
-    else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+    else if (mod && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      if (tab === 'export') save(); else if (img) setTab('export');
+    }
     else if (!mod && e.key === '\\' && img) comparing = true;
-    else if (mode === 'crop' && e.key === 'Enter') applyCrop();
+    else if (e.key === '?') help = true;
+    else if (mod || e.altKey) return;
+    else if (img && { p: 1, e: 1, c: 1 }[e.key.toLowerCase()]) setTab({ p: 'presets', e: 'edit', c: 'crop' }[e.key.toLowerCase()]);
+    else if (mode === 'crop' && e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) applyCrop();
     else if (mode === 'crop' && e.key === 'Escape') cancelCrop();
   }
+  // Messages go away by themselves; errors stay until dismissed.
+  $effect(() => {
+    if (!notice || busy) return;
+    const t = setTimeout(() => (notice = ''), 8000);
+    return () => clearTimeout(t);
+  });
+
   function onKeyUp(e) { if (e.key === '\\') comparing = false; }
 </script>
 
@@ -456,7 +499,7 @@
 
 <input bind:this={fileInput} class="visually-hidden" type="file" accept={ACCEPT} onchange={onPick} tabindex="-1" aria-hidden="true" />
 
-<div class="app">
+<div class={['app', { open: img }]}>
   <header>
     <div class="brand">
       <span class="wordmark">Pandora</span>
@@ -466,7 +509,7 @@
       <button class="pill" onclick={() => fileInput.click()} disabled={busy}>Open</button>
       <button class="pill ghost" onclick={undo} disabled={!past.length || mode === 'crop'} title="Undo (Cmd/Ctrl+Z)">Undo</button>
       <button class="pill ghost" onclick={redo} disabled={!future.length || mode === 'crop'} title="Redo (Shift+Cmd/Ctrl+Z)">Redo</button>
-      <button class="pill solid" onclick={() => save()} disabled={!img || busy} title="Export (Cmd/Ctrl+S)">Export</button>
+      <button class="pill solid wide-only" onclick={() => setTab('export')} disabled={!img || busy} title="Export settings (Cmd/Ctrl+S)">Export</button>
     </nav>
   </header>
 
@@ -502,6 +545,22 @@
     </section>
 
     <aside class="panel" aria-label="Edit controls">
+      {#if img}
+        <div class="tabbar" role="tablist" aria-label="Tools">
+          {#each TABS as [k, label] (k)}
+            <button role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls="tool" class={{ on: tab === k }} onclick={() => setTab(k)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                {#if k === 'presets'}<path d="M4 4h12v12H4z" /><path d="M8 20h12V8" />
+                {:else if k === 'edit'}<path d="M4 7h16M4 17h16" /><circle cx="9" cy="7" r="2.4" /><circle cx="15" cy="17" r="2.4" />
+                {:else if k === 'crop'}<path d="M7 2v15h15M2 7h15v15" />
+                {:else}<path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M4 13v7h16v-7" />{/if}
+              </svg>
+              <span>{label}</span>
+            </button>
+          {/each}
+        </div>
+      {/if}
+      <div class="tool-body" id="tool" role={img ? 'tabpanel' : undefined} aria-labelledby={img ? `tab-${tab}` : undefined}>
       {#if !img}
         <div class="block muted-block">
           <p class="kicker">How it works</p>
@@ -510,26 +569,11 @@
             <li>Adjust light and colour, crop, rotate.</li>
             <li>Export. The new file is made here and saved to your downloads.</li>
           </ol>
+          {#if offline}<p class="fine">Ready offline: this page now opens without a connection.</p>{/if}
           <p class="fine"><a href="/licenses.txt">Open-source licences</a></p>
         </div>
-      {:else if mode === 'crop'}
+      {:else if tab === 'presets'}
         <div class="block">
-          <p class="kicker">Crop</p>
-          <div class="chips">
-            {#each ASPECTS as [label, a] (label)}
-              <button class={['chip', { on: aspect === a }]} onclick={() => setAspect(a)}>{label}</button>
-            {/each}
-          </div>
-          <p class="fine">Drag the box or its corners. Arrow keys move it. Enter applies, Esc cancels.</p>
-          <div class="row">
-            <button class="pill ghost" onclick={() => { cropDraft = { ...FULL }; aspect = null; }}>Reset</button>
-            <button class="pill ghost" onclick={cancelCrop}>Cancel</button>
-            <button class="pill solid" onclick={applyCrop}>Apply</button>
-          </div>
-        </div>
-      {:else}
-        <div class="block">
-          <p class="kicker">Presets</p>
           <Presets
             look={adj} {applied}
             onapply={applyPreset} onamount={setAmount} oncommit={commit}
@@ -537,9 +581,8 @@
             onnotice={(m) => { notice = m; error = ''; }} onerror={(m) => (error = m)}
           />
         </div>
-
+      {:else if tab === 'crop'}
         <div class="block">
-          <p class="kicker">Transform</p>
           <div class="tools">
             <button class="tool" onclick={() => transform(rotateCCW)} aria-label="Rotate left" title="Rotate left">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6" /><path d="M4.5 10A8 8 0 1 1 6 16" /></svg>
@@ -553,27 +596,53 @@
             <button class="tool" onclick={() => transform(flipV)} aria-label="Flip vertical" title="Flip vertical">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18" /><path d="M7 9 17 3v6z" /><path d="m7 15 10 6v-6z" class="fill" /></svg>
             </button>
-            <button class="pill ghost" onclick={enterCrop}>Crop</button>
+          </div>
+          <div class="chips">
+            {#each ASPECTS as [label, a] (label)}
+              <button class={['chip', { on: aspect === a }]} onclick={() => setAspect(a)}>{label}</button>
+            {/each}
+          </div>
+          <p class="fine">Drag the box or its corners.{narrow ? '' : ' Arrow keys move it. Enter applies, Esc cancels.'}</p>
+          <div class="row">
+            <button class="pill ghost" onclick={() => { cropDraft = { ...FULL }; aspect = null; }}>Reset</button>
+            <button class="pill ghost" onclick={cancelCrop}>Cancel</button>
+            <button class="pill solid" onclick={applyCrop}>Apply</button>
           </div>
         </div>
-
-        {#each ADJUSTMENTS as group (group.group)}
-          <div class="block">
-            <p class="kicker">{group.group}</p>
-            <div class="sliders">
-              {#each group.items as [key, label, min = -100, max = 100] (key)}
-                <Slider id={key} {label} {min} {max} bind:value={adj[key]} oncommit={commit} />
-              {/each}
-            </div>
+      {:else if tab === 'edit'}
+        {#if narrow}
+          <div class="picker" role="group" aria-label="Adjustments">
+            {#each SECTIONS as g (g.group)}
+              <button class={{ on: section === g.group }} aria-pressed={section === g.group} onclick={() => (section = g.group)}>{g.group}{#if changedIn(g)}<span class="dot" title="Changed"></span>{/if}</button>
+            {/each}
           </div>
-          {#if group.group === 'Light'}
+        {/if}
+        {#each SECTIONS as g (g.group)}
+          {@const open = narrow ? section === g.group : !folded[g.group]}
+          {#if open || !narrow}
             <div class="block">
-              <p class="kicker">Curves</p>
-              <Curves curves={adj.curves} onchange={(c) => (adj.curves = c)} oncommit={commit} />
+              {#if !narrow || changedIn(g)}
+                <div class="head">
+                  {#if !narrow}
+                    <button class="fold kicker" aria-expanded={open} onclick={() => (folded[g.group] = open)}>{g.group}{#if !open && changedIn(g)}<span class="dot" title="Changed"></span>{/if}</button>
+                  {/if}
+                  {#if changedIn(g)}<button class="link" aria-label={`Reset ${g.group}`} onclick={() => resetSection(g)}>Reset</button>{/if}
+                </div>
+              {/if}
+              {#if open}
+                {#if g.group === 'Curves'}
+                  <Curves curves={adj.curves} onchange={(c) => (adj.curves = c)} oncommit={commit} />
+                {:else}
+                  <div class="sliders">
+                    {#each g.items as [key, label, min = -100, max = 100] (key)}
+                      <Slider id={key} {label} {min} {max} bind:value={adj[key]} oncommit={commit} />
+                    {/each}
+                  </div>
+                {/if}
+              {/if}
             </div>
           {/if}
         {/each}
-
         <div class="block">
           <div class="row">
             <button
@@ -587,9 +656,8 @@
             <button class="pill ghost" onclick={resetAll}>Reset all</button>
           </div>
         </div>
-
+      {:else}
         <div class="block">
-          <p class="kicker">Export</p>
           <label class="field">
             <span>File name</span>
             <span class="suffixed">
@@ -603,7 +671,7 @@
             {/each}
           </div>
           {#if FORMATS[format].lossy}
-            <Slider id="quality" label="Quality" min={40} max={100} bind:value={quality} />
+            <Slider id="quality" label="Quality" min={40} max={100} zero={90} bind:value={quality} />
           {/if}
           <div class="chips">
             {#each SCALES as s (s)}
@@ -640,14 +708,19 @@
           <button class="pill ghost" onclick={clearSaved} disabled={busy}>Clear saved photo</button>
         </div>
       {/if}
+      </div>
     </aside>
   </main>
 
-  <footer>
+  <footer class={{ quiet: !error && !notice }}>
     <span class="mono">
       {#if img}{img.name}.{img.ext ?? img.format} &middot; {img.bitmap.width}×{img.bitmap.height}{:else}No image{/if}
     </span>
     <span role="status" aria-live="polite" class={{ err: error }}>{error || notice}</span>
+    {#if error}<button class="link" onclick={() => (error = '')}>Dismiss</button>{/if}
+    <button class="link wide-only" onclick={() => (help = true)}>Shortcuts</button>
     <span class="fine">{offline ? 'Ready offline. ' : ''}No uploads, no tracking.</span>
   </footer>
 </div>
+
+{#if help}<Shortcuts onclose={() => (help = false)} />{/if}

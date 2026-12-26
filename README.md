@@ -6,7 +6,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 
 ## Features
 
-- Light, colour and detail sliders, RGB and per-channel curves, crop, rotate, flip, undo.
+- Light, colour and detail sliders (type a value or double-click to reset), RGB and per-channel curves, crop, rotate, flip, undo.
 - Presets with an amount slider. Your own are kept in this browser (`localStorage`) and can be exported and imported as JSON. Lightroom `.xmp` presets import too: basic sliders, curves, grain and vignette map across; colour mixer, colour grading, whites/blacks, texture, clarity and dehaze do not, and the app says so.
 - Camera RAW (LibRaw): decoded at 16 bits, edited at 10 bits per channel with the sensor's highlight headroom. Sensors over 40 MP are decoded at half size. Unsupported formats open the JPEG preview inside the file.
 - Export as JPEG, PNG or WebP with your own file name.

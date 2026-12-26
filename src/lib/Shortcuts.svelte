@@ -1,0 +1,31 @@
+<script>
+  let { onclose } = $props();
+  const KEYS = [
+    ['File', [['Cmd/Ctrl + O', 'Open a photo'], ['Cmd/Ctrl + V', 'Paste a photo'], ['Cmd/Ctrl + S', 'Export settings, then export']]],
+    ['Edit', [['Cmd/Ctrl + Z', 'Undo'], ['Shift + Cmd/Ctrl + Z', 'Redo'], ['P', 'Presets'], ['E', 'Edit'], ['C', 'Crop'], ['Enter / Esc', 'Apply or cancel the crop']]],
+    ['View', [['\\', 'Hold to see the original'], ['?', 'This list']]],
+    ['Sliders', [['Arrow keys', 'Change the value'], ['Enter', 'Type a value'], ['Double-click', 'Reset']]],
+  ];
+</script>
+
+<dialog {@attach (el) => el.showModal()} {onclose} onclick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }} aria-label="Keyboard shortcuts">
+  <div>
+    <h2>Shortcuts</h2>
+    {#each KEYS as [group, list] (group)}
+      <p class="kicker">{group}</p>
+      <dl>
+        {#each list as [key, what] (key)}<dt class="mono">{key}</dt><dd>{what}</dd>{/each}
+      </dl>
+    {/each}
+    <form method="dialog"><button class="pill">Close</button></form>
+  </div>
+</dialog>
+
+<style>
+  dialog { padding: 0; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); width: min(26rem, calc(100vw - 2rem)); }
+  dialog::backdrop { background: rgba(17, 17, 16, 0.45); }
+  dialog > div { padding: 1.1rem 1.3rem; }
+  h2 { font-family: var(--serif); font-weight: 400; font-size: 1.9rem; line-height: 1; margin: 0 0 1rem; }
+  dl { display: grid; grid-template-columns: 11rem 1fr; gap: 0.15rem 0.75rem; margin: 0.25rem 0 0.9rem; font-size: 0.85rem; align-items: baseline; }
+  dd { margin: 0; }
+</style>
