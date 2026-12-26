@@ -31,6 +31,8 @@ export async function launch({ port, size = '1280,900' }) {
     const d = JSON.parse(m.data);
     if (d.id) { pending.get(d.id)?.(d); pending.delete(d.id); }
     else if (d.method === 'Log.entryAdded') log.push(`${d.params.entry.level}: ${d.params.entry.text} ${d.params.entry.url ?? ''}`);
+    // confirm() and "leave this page?" would block every later command.
+    else if (d.method === 'Page.javascriptDialogOpening') { page.dialogs.push(d.params.message || d.params.type); send('Page.handleJavaScriptDialog', { accept: page.accept }); }
     else if (d.method === 'Runtime.exceptionThrown') log.push(`exception: ${d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text}`);
   };
   const send = (method, params = {}) => new Promise((res, rej) => {
@@ -40,7 +42,7 @@ export async function launch({ port, size = '1280,900' }) {
   await Promise.all(['Page', 'Runtime', 'Log', 'DOM'].map((d) => send(`${d}.enable`)));
 
   const page = {
-    send, log, close,
+    send, log, close, dialogs: [], accept: true,
     async eval(expression) {
       const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
@@ -58,7 +60,7 @@ export async function launch({ port, size = '1280,900' }) {
       const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector });
       await send('DOM.setFileInputFiles', { nodeId, files: paths });
     },
-    click: (text, within = 'body') => page.eval(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(within)} + ' button')].find((b) => b.textContent.trim() === ${JSON.stringify(text)}); if (!b || b.disabled) throw new Error('no button ' + ${JSON.stringify(text)}); b.click(); })()`),
+    click: (text, within = 'body') => page.eval(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(within)} + ' button')].find((b) => [b.textContent.trim(), b.getAttribute('aria-label')].includes(${JSON.stringify(text)})); if (!b || b.disabled) throw new Error('no button ' + ${JSON.stringify(text)}); b.click(); })()`),
     async screenshot(path) { writeFileSync(path, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); },
   };
   return page;

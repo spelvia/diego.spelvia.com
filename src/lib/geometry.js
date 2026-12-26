@@ -49,3 +49,19 @@ export function flipV(g) {
   const c = g.crop;
   return { ...g, fv: !g.fv, crop: { ...c, y: 1 - c.y - c.h } };
 }
+
+export const freshGeo = () => ({ rot: 0, fh: false, fv: false, crop: { ...FULL } });
+
+/** Turn anything (saved state) into valid geometry. */
+export function cleanGeo(v) {
+  const g = freshGeo();
+  if (!v || typeof v !== 'object') return g;
+  if ([0, 1, 2, 3].includes(v.rot)) g.rot = v.rot;
+  g.fh = v.fh === true;
+  g.fv = v.fv === true;
+  const c = v.crop, ok = c && ['x', 'y', 'w', 'h'].every((k) => Number.isFinite(c[k]));
+  if (ok && c.x >= 0 && c.y >= 0 && c.w > 0 && c.h > 0 && c.x + c.w <= 1 + 1e-6 && c.y + c.h <= 1 + 1e-6) {
+    g.crop = { x: c.x, y: c.y, w: c.w, h: c.h };
+  }
+  return g;
+}
