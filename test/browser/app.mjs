@@ -249,7 +249,7 @@ await run(async ({ page, tmp, URL_, step: always, shot, status, open, save, setT
   await step('phone layout: photo and tools stay on screen', async () => {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
     await sleep(400);
-    for (const t of ['Presets', 'Edit', 'Masks', 'Crop', 'Export']) {
+    for (const t of ['Presets', 'Edit', 'Heal', 'Masks', 'Crop', 'Export']) {
       await page.click(t); await sleep(300); await shot(`phone-${t.toLowerCase()}`);
       const m = await page.eval("(() => { const c = document.querySelector('.frame').getBoundingClientRect(), b = document.querySelector('.tabbar').getBoundingClientRect(), d = document.documentElement; return { top: c.top, bottom: b.bottom, h: c.height, wide: d.scrollWidth, tall: d.scrollHeight }; })()");
       assert.ok(m.top >= 0 && m.h > 150 && m.bottom <= 844 && m.wide <= 390 && m.tall <= 844, `${t}: ${JSON.stringify(m)}`);

@@ -40,3 +40,23 @@ export function readPixels(bitmap, w, h) {
   c.width = c.height = 0;
   return out;
 }
+
+/** Shrink RGB floats from W×H to w×h, each new pixel the average of what it covers. */
+export function shrinkRgb(src, W, H, w, h) {
+  if (W === w && H === h) return src;
+  // One direction at a time. at(line, i): index of a pixel's red.
+  const along = (from, lines, n, m, read, write) => {
+    const out = new Float32Array(lines * m * 3), k = n / m;
+    for (let i = 0; i < m; i++) {
+      const a = i * k, b = Math.min(n, (i + 1) * k);
+      for (let j = Math.floor(a); j < b; j++) {
+        const part = (Math.min(j + 1, b) - Math.max(j, a)) / k;
+        if (part <= 0) continue;
+        for (let l = 0; l < lines; l++) { const p = read(l, j), q = write(l, i); out[q] += from[p] * part; out[q + 1] += from[p + 1] * part; out[q + 2] += from[p + 2] * part; }
+      }
+    }
+    return out;
+  };
+  const wide = along(src, H, W, w, (l, j) => (l * W + j) * 3, (l, i) => (l * w + i) * 3);
+  return along(wide, w, H, h, (l, j) => (j * w + l) * 3, (l, i) => (i * w + l) * 3);
+}

@@ -1,6 +1,8 @@
 import { buildLUT, LUT_SIZE } from './curves.js';
 import { localMaps } from './local.js';
 import { MASK_SLIDERS, MAX_MASKS, paint } from './masks.js';
+import { shrinkRgb } from './pixels.js';
+import { NO_SPOTS, findSource, heal, windowOf } from './heal.js';
 import { GRADING, MIXER, gradingValues, mixerValues } from './colour.js';
 
 // WebGL2 renderer: one fragment shader does geometry (via an affine UV map)
@@ -383,17 +385,17 @@ export function createRenderer(canvas, { preserve = false } = {}) {
   // The surroundings maps are made when first needed. Units 2 and 3.
   const maps = [gl.createTexture(), gl.createTexture()];
   let photo = null, mapped = null;
-  function setLocal(adj) {
+  function setLocal(adj, live) {
     const on = [adj, ...activeMasks(adj).map((m) => m.adj)].some((a) => a.texture || a.clarity || a.dehaze);
     gl.uniform1i(u('u_local'), on ? 1 : 0);
     gl.uniform1i(u('u_fine'), 2);
     gl.uniform1i(u('u_coarse'), 3);
     if (!on || !photo) return;
-    const { fine, coarse, air, gain } = localMaps(photo);
+    const made = localMaps(photo, small, adj.spots?.length ? adj.spots : NO_SPOTS, live), { fine, coarse, air, gain } = made;
     gl.uniform3fv(u('u_air'), air);
     gl.uniform1f(u('u_gain'), gain);
-    if (mapped === photo) return;
-    mapped = photo;
+    if (mapped === made) return;
+    mapped = made;
     [fine, coarse].forEach((m, i) => {
       gl.activeTexture(gl.TEXTURE2 + i);
       gl.bindTexture(gl.TEXTURE_2D, maps[i]);
@@ -443,8 +445,65 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     gl.activeTexture(gl.TEXTURE0);
   }
 
-  function setLook(adj, show = null) {
-    setLocal(adj);
+  // Spots are healed in the photo's own texture, so every tool sees the result.
+  // What was there before is kept, to take spots back out.
+  const fbo = gl.createFramebuffer();
+  let healed = []; // [{ spot, x, y, w, h, old }], in the order they were applied
+  /** Raw pixels of one mip level: bytes, or packed 10-bit for RAW. */
+  function peek(level, x, y, w, h) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, level);
+    const px = raw ? new Uint32Array(w * h) : new Uint8Array(w * h * 4);
+    gl.readPixels(x, y, w, h, gl.RGBA, raw ? gl.UNSIGNED_INT_2_10_10_10_REV : gl.UNSIGNED_BYTE, px);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return px;
+  }
+  const poke = (x, y, w, h, px) => gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RGBA, raw ? gl.UNSIGNED_INT_2_10_10_10_REV : gl.UNSIGNED_BYTE, px);
+  function toRgb(px, n) {
+    const out = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) out[i * 3 + c] = raw ? ((px[i] >>> (c * 10)) & 1023) / 1023 : px[i * 4 + c] / 255;
+    return out;
+  }
+  /** The healed photo at w×h, from the next larger mip level. */
+  function small(w, h) {
+    let level = 0;
+    while (texSize[0] >> (level + 1) >= w && texSize[1] >> (level + 1) >= h) level++;
+    const W = Math.max(1, texSize[0] >> level), H = Math.max(1, texSize[1] >> level);
+    return shrinkRgb(toRgb(peek(level, 0, 0, W, H), W * H), W, H, w, h);
+  }
+  function setSpots(spots) {
+    let same = 0;
+    while (same < healed.length && healed[same].spot === spots[same]) same++;
+    if (same === healed.length && same === spots.length) return;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    const [W, H] = texSize;
+    while (healed.length > same) { const p = healed.pop(); if (p.old) poke(p.x, p.y, p.w, p.h, p.old); }
+    for (const spot of spots.slice(same)) {
+      const win = windowOf(spot, W, H);
+      if (!win) { healed.push({ spot }); continue; }
+      const { x, y, w, h, dx, dy } = win, old = peek(0, x, y, w, h), dst = toRgb(old, w * h);
+      // The source window may reach past the photo: repeat its edge there.
+      const x0 = Math.min(W - 1, Math.max(0, x + dx)), y0 = Math.min(H - 1, Math.max(0, y + dy)), x1 = Math.min(W, Math.max(x0 + 1, x + dx + w)), y1 = Math.min(H, Math.max(y0 + 1, y + dy + h));
+      const part = toRgb(peek(0, x0, y0, x1 - x0, y1 - y0), (x1 - x0) * (y1 - y0)), src = new Float32Array(w * h * 3);
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+        const k = ((Math.min(y1 - 1, Math.max(y0, y + dy + j)) - y0) * (x1 - x0) + Math.min(x1 - 1, Math.max(x0, x + dx + i)) - x0) * 3, o = (j * w + i) * 3;
+        src[o] = part[k]; src[o + 1] = part[k + 1]; src[o + 2] = part[k + 2];
+      }
+      heal(dst, src, win, spot.clone);
+      const now = old.slice();
+      for (let i = 0; i < w * h; i++) {
+        if (raw) now[i] = ((old[i] & 0xc0000000) | (Math.round(dst[i * 3 + 2] * 1023) << 20) | (Math.round(dst[i * 3 + 1] * 1023) << 10) | Math.round(dst[i * 3] * 1023)) >>> 0;
+        else for (let c = 0; c < 3; c++) now[i * 4 + c] = Math.round(dst[i * 3 + c] * 255);
+      }
+      poke(x, y, w, h, now);
+      healed.push({ spot, x, y, w, h, old });
+    }
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
+  function setLook(adj, show = null, live = false) {
+    setSpots(adj.spots ?? NO_SPOTS);
+    setLocal(adj, live);
     setMasks(adj, show);
     setCurves(adj.curves);
     for (const k of SLIDERS) {
@@ -479,6 +538,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       }
       base = bitmap.base ?? 1;
       raw = !!bitmap.data;
+      healed = [];
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -488,7 +548,8 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     },
     /**
      * Draw at width×height using a geometry map and adjustment values (-100..100).
-     * adj.masks, if any: see masks.js.
+     * adj.masks, adj.spots, if any: see masks.js, heal.js.
+     * live: a spot is being dragged.
      * part: when drawing only a part of the photo, where it is, and the whole
      * photo's size, so grain and vignette stay in place while zooming.
      * clip: paint lost highlights red and lost shadows blue.
@@ -496,7 +557,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
      * edges: leave the area outside the photo empty.
      * before: draw the left share (0..1) without adjustments.
      */
-    draw(width, height, map, adj, { part = null, size = null, before = 0, clip = false, edges = false, show = null } = {}) {
+    draw(width, height, map, adj, { part = null, size = null, before = 0, clip = false, edges = false, show = null, live = false } = {}) {
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
       gl.viewport(0, 0, width, height);
@@ -516,7 +577,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform1i(u('u_edges'), edges ? 1 : 0);
       gl.uniform1i(u('u_clipping'), clip ? 1 : 0);
-      setLook(adj, show);
+      setLook(adj, show, live);
       if (adj.noise || adj.noiseColour) {
         // Many samples per pixel: in strips, so a phone's GPU is never held for long.
         gl.enable(gl.SCISSOR_TEST);
@@ -531,7 +592,23 @@ export function createRenderer(canvas, { preserve = false } = {}) {
         gl.disable(gl.SCISSOR_TEST);
       }
     },
+    /**
+     * A good source for a spot at (x, y) with radius r, as [sx, sy] in photo
+     * units, or null. avoid: [[x, y], ...] sources already tried.
+     */
+    findSource(x, y, r, avoid = []) {
+      const S = Math.max(...texSize), level = Math.max(0, Math.ceil(Math.log2(r * S / 24))), k = S / 2 ** level;
+      const W = Math.max(1, texSize[0] >> level), H = Math.max(1, texSize[1] >> level), R = Math.max(1.5, r * k), out = R * 7 + 2;
+      const x0 = Math.max(0, Math.floor(x * k - out)), y0 = Math.max(0, Math.floor(y * k - out)), x1 = Math.min(W, Math.ceil(x * k + out)), y1 = Math.min(H, Math.ceil(y * k + out));
+      if (x1 <= x0 || y1 <= y0) return null;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      const w = x1 - x0, h = y1 - y0, rgb = toRgb(peek(level, x0, y0, w, h), w * h);
+      const ok = (a, b) => avoid.every(([p, q]) => Math.hypot((a + x0) / k - p, (b + y0) / k - q) > r);
+      const d = findSource(rgb, w, h, x * k - x0, y * k - y0, R, ok);
+      return d && [x + d[0] / k, y + d[1] / k];
+    },
     destroy() {
+      gl.deleteFramebuffer(fbo);
       gl.deleteTexture(tex);
       gl.deleteTexture(curveTex);
       maps.forEach((t) => gl.deleteTexture(t));

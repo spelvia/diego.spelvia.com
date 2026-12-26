@@ -4,7 +4,6 @@
 // The surroundings come from a guided filter (He et al.): a local linear model
 // "a × brightness + b" that is smooth inside areas but follows edges, so strong
 // settings do not draw halos. a and b vary slowly, so small maps are enough.
-import { readPixels } from './pixels.js';
 
 const FINE = 1024, COARSE = 512; // long side of the maps
 const LUMA = [0.2126, 0.7152, 0.0722];
@@ -89,14 +88,18 @@ export function coarseMap(rgb, w, h) {
 }
 
 const made = new WeakMap(); // the preview and the export share one set
-export function localMaps(bitmap) {
+/**
+ * read(w, h): the photo's pixels at that size as RGB floats, with its spots healed.
+ * spots: new maps are made when these change; live: not yet, one is being dragged.
+ */
+export function localMaps(bitmap, read, spots, live = false) {
   let maps = made.get(bitmap);
-  if (!maps) {
+  if (!maps || (maps.spots !== spots && !live)) {
     const at = (side) => { const k = Math.min(1, side / Math.max(bitmap.width, bitmap.height)); return [Math.max(1, Math.round(bitmap.width * k)), Math.max(1, Math.round(bitmap.height * k))]; };
     const gain = (bitmap.base ?? 1) ** (1 / 2.2); // RAW is stored darker, to keep its highlights
-    const read = (w, h) => { const px = readPixels(bitmap, w, h); if (gain !== 1) for (let i = 0; i < px.length; i++) px[i] *= gain; return px; };
-    const [fw, fh] = at(FINE), [cw, ch] = at(COARSE), { data, air } = coarseMap(read(cw, ch), cw, ch);
-    maps = { fine: { w: fw, h: fh, data: fineMap(read(fw, fh), fw, fh) }, coarse: { w: cw, h: ch, data }, air, gain };
+    const scaled = (w, h) => { const px = read(w, h); if (gain !== 1) for (let i = 0; i < px.length; i++) px[i] *= gain; return px; };
+    const [fw, fh] = at(FINE), [cw, ch] = at(COARSE), { data, air } = coarseMap(scaled(cw, ch), cw, ch);
+    maps = { fine: { w: fw, h: fh, data: fineMap(scaled(fw, fh), fw, fh) }, coarse: { w: cw, h: ch, data }, air, gain, spots };
     made.set(bitmap, maps);
   }
   return maps;
