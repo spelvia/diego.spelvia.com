@@ -72,6 +72,7 @@ export async function run(suite) {
       return colours(data, points);
     };
     const mouse = (type, x, y, extra = {}) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' || (type === 'mouseMoved') ? 1 : 0, clickCount: 1, ...extra });
+    const click = (x, y) => Promise.all([mouse('mousePressed', x, y), mouse('mouseReleased', x, y)]);
     const drag = async (x, y, x2, y2) => { await mouse('mousePressed', x, y); await mouse('mouseMoved', (x + x2) / 2, (y + y2) / 2); await mouse('mouseMoved', x2, y2); await mouse('mouseReleased', x2, y2); };
     const press = (key, extra = {}) => page.eval(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true, ...${JSON.stringify(extra)} }))`);
     const has = (sel) => page.eval(`!!document.querySelector(${JSON.stringify(sel)})`);
@@ -95,7 +96,7 @@ export async function run(suite) {
     // Requests the tests expect to be blocked, and one-browser permission names,
     // and a speed hint about the tests' own canvases.
     const noErrors = () => assert.deepEqual(page.log.filter((l) => !/Content Security Policy|Unrecognized feature|willReadFrequently/i.test(l)), [], 'console errors');
-    await suite({ page, tmp, URL_, PORT, step, shot, status, open, save, setText, slide, mean, box, colours, read, mouse, drag, press, has, value, photo, stopServer, noErrors });
+    await suite({ page, tmp, URL_, PORT, step, shot, status, open, save, setText, slide, mean, box, colours, read, mouse, click, drag, press, has, value, photo, stopServer, noErrors });
     console.log('PASS');
   } catch (e) {
     console.error('FAIL', e, page?.log.filter((l) => !/Unrecognized feature/.test(l)).slice(-15));

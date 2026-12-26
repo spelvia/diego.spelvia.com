@@ -79,7 +79,9 @@ test('gestures: pan, pinch, double tap, hold, wheel, Safari trackpad', async (t)
   for (const s of [100, 250]) { ev('pointerdown', 50, 50); ev('pointerup', 50, 50, { timeStamp: s }); } assert.deepEqual(take(), [['toggle', 40, 40]]);
   for (const s of [1000, 1900]) { ev('pointerdown', 50, 50); ev('pointerup', 50, 50, { timeStamp: s }); } assert.deepEqual(take(), [], 'too slow for a double tap');
   tool = true; for (const s of [3000, 3100]) { ev('pointerdown', 50, 50); ev('pointerup', 50, 50, { timeStamp: s }); } assert.deepEqual(take(), [], 'a tool takes the taps'); tool = false;
-  ev('pointerdown', 50, 50); t.mock.timers.tick(300); ev('pointermove', 90, 90); ev('pointerup', 90, 90); assert.deepEqual(take(), [['hold', true], ['hold', false]], 'holding never pans');
+  ev('pointerdown', 50, 50); t.mock.timers.tick(300); ev('pointermove', 90, 90); ev('pointerup', 90, 90, { timeStamp: 300 }); assert.deepEqual(take(), [['hold', true], ['hold', false]], 'holding never pans');
+  for (const s of [5000, 5100]) { ev('pointerdown', 50, 50, { timeStamp: s }); t.mock.timers.tick(300); ev('pointerup', 50, 50, { timeStamp: s + 60 }); }
+  assert.deepEqual(take().at(-1), ['toggle', 40, 40], 'quick taps on a slow device are still taps');
   ev('pointerdown', 50, 50); ev('pointerdown', 150, 50, { pointerId: 2 }); ev('pointermove', 250, 50, { pointerId: 2 });
   assert.deepEqual(take(), [['pan', 50, 0], ['zoom', 2, 140, 40]]); t.mock.timers.tick(300); assert.deepEqual(take(), [], 'a pinch never holds');
   ev('gesturechange', 50, 50, { scale: 3 }); assert.deepEqual(take(), [], 'fingers already handled'); ev('pointerup', 250, 50, { pointerId: 2 }); ev('pointercancel', 50, 50);

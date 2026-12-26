@@ -12,7 +12,7 @@ import { run } from './kit.mjs';
 
 const PART = +(process.env.PART ?? 0);
 
-await run(async ({ page, tmp, URL_, step: always, shot, status, open, save, setText, slide, mean, photo, stopServer, noErrors }) => {
+await run(async ({ page, tmp, URL_, step: always, shot, status, open, save, setText, slide, mean, photo, click, stopServer, noErrors }) => {
   const step = async (name, fn, part = 0) => { if (!PART || !part || part === PART) await always(name, fn); };
 
   await step('opens a JPEG', async () => { await open(photo); assert.match(await page.eval("document.querySelector('footer .mono').textContent"), /1200×800/); });
@@ -154,7 +154,7 @@ await run(async ({ page, tmp, URL_, step: always, shot, status, open, save, setT
     const mouse = (type, x, y, extra = {}) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...extra });
     assert.equal(await amount(), 'Fit');
     const fit = await mean();
-    for (let i = 0; i < 2; i++) { await mouse('mousePressed', b.x, b.y); await mouse('mouseReleased', b.x, b.y); }
+    await Promise.all([click(b.x, b.y), click(b.x, b.y)]);
     await sleep(200); assert.notEqual(await amount(), 'Fit', 'double-click zooms');
     await mouse('mousePressed', b.x, b.y); await mouse('mouseMoved', b.x - 200, b.y - 200); await mouse('mouseMoved', b.x - 420, b.y - 330); await mouse('mouseReleased', b.x - 420, b.y - 330);
     await sleep(200); const corner = await mean();
@@ -195,7 +195,7 @@ await run(async ({ page, tmp, URL_, step: always, shot, status, open, save, setT
     // Pick the middle: its brownish colour must come out grey.
     await page.click('Pick white balance'); await sleep(100);
     const b = await page.eval("(() => { const r = document.querySelector('.frame canvas').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
-    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, ...b, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+    await click(b.x, b.y);
     await sleep(300); assert.ok(await value('temperature') < -20, 'cooler');
     const { data } = await page.send('Page.captureScreenshot', { format: 'png', clip: { x: b.x - 2, y: b.y - 2, width: 4, height: 4, scale: 1 } });
     const spot = await page.eval(`(async () => { const i = await createImageBitmap(new Blob([Uint8Array.from(atob(${JSON.stringify(data)}), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(1, 1).getContext('2d'); c.drawImage(i, 0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3); })()`);
@@ -240,7 +240,7 @@ await run(async ({ page, tmp, URL_, step: always, shot, status, open, save, setT
     // The wheel: straight down is hue 180.
     await page.click('Highlights'); await sleep(100); await page.eval("document.querySelector('.wheel').scrollIntoView({ block: 'center' })");
     const w = await page.eval("(() => { const r = document.querySelector('.wheel').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height * 0.9 }; })()");
-    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, ...w, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+    await click(w.x, w.y);
     await sleep(100); assert.deepEqual(await page.eval("[+document.getElementById('gradeHighlightsHue').value, Math.round(document.getElementById('gradeHighlightsSat').value / 10)]"), [180, 8]);
     await page.click('Reset all'); assert.ok(Math.max(...diff(base, await read())) <= 1);
     await open(photo);
