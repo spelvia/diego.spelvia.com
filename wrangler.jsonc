@@ -7,7 +7,9 @@
   // Static assets only: there is no server code at all.
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    // A missing file must be a 404. Answering with the page would let browsers
+    // keep HTML in place of a script or style.
+    "not_found_handling": "none"
   },
   "routes": [{ "pattern": "pandora.frandika.com", "custom_domain": true }],
   "workers_dev": false
