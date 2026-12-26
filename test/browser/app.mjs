@@ -269,6 +269,46 @@ try {
     await page.click('Reset all');
   }, 1);
 
+  await step('colour: mixer changes one colour only, grading tints by brightness', async () => {
+    // Eight colour patches over a grey ramp.
+    const patches = join(tmp, 'patches.png');
+    const hues = [0, 30, 60, 120, 180, 240, 280, 320];
+    writeFileSync(patches, Buffer.from(await page.eval(`(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 400; const x = c.getContext('2d');
+      ${JSON.stringify(hues)}.forEach((h, i) => { x.fillStyle = 'hsl(' + h + ' 60% 45%)'; x.fillRect(i * 100, 0, 100, 200); x.fillStyle = 'hsl(0 0% ' + (5 + i * 12.5) + '%)'; x.fillRect(i * 100, 200, 100, 200); });
+      return c.toDataURL('image/png').split(',')[1]; })()`), 'base64'));
+    await open(patches); await page.click('Edit');
+    // Read the 16 patches as [r, g, b] from a screenshot.
+    const read = async () => {
+      await sleep(250);
+      const box = await page.eval("(() => { const r = document.querySelector('.frame canvas').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()");
+      const { data } = await page.send('Page.captureScreenshot', { format: 'png', clip: { ...box, scale: 1 } });
+      return page.eval(`(async () => { const i = await createImageBitmap(new Blob([Uint8Array.from(atob(${JSON.stringify(data)}), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(i.width, i.height).getContext('2d', { willReadFrequently: true }); c.drawImage(i, 0, 0);
+        return Array.from({ length: 16 }, (_, k) => [...c.getImageData((k % 8 + 0.5) * i.width / 8, (k < 8 ? 0.25 : 0.75) * i.height, 1, 1).data].slice(0, 3)); })()`);
+    };
+    const diff = (a, b) => a.map((p, i) => Math.max(...p.map((v, k) => Math.abs(v - b[i][k]))));
+    const lum = (p) => 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+    const base = await read();
+    await page.click('Mixer'); await page.click('Blue', '.swatches');
+    await slide('satBlue', -100); let now = await read(), d = diff(base, now); await shot('mixer');
+    assert.ok(d[5] > 60 && Math.max(...now[5]) - Math.min(...now[5]) <= 3, `blue went grey: ${now[5]}`);
+    assert.ok(d.every((v, i) => i === 5 || v <= 3), `only blue changed: ${d}`);
+    await slide('satBlue', 0); await slide('lumBlue', 100); now = await read(); d = diff(base, now);
+    assert.ok(lum(now[5]) > lum(base[5]) + 15 && d.every((v, i) => i === 5 || v <= 3), `brighter blue: ${d}`);
+    await slide('lumBlue', 0); await page.click('Green', '.swatches'); await slide('hueGreen', 100); now = await read(); d = diff(base, now);
+    assert.ok(now[3][2] > base[3][2] + 40 && d.every((v, i) => i === 3 || v <= 3), `green toward aqua: ${now[3]} ${d}`);
+    await page.click('Reset Mixer'); assert.ok(Math.max(...diff(base, await read())) <= 1);
+    await page.click('Grading'); await slide('gradeShadowsHue', 240); await slide('gradeShadowsSat', 100); now = await read(); await shot('grading');
+    const blue = (p) => p[2] - p[0];
+    assert.ok(blue(now[9]) > 40 && blue(now[9]) > blue(now[12]) + 15 && blue(now[15]) < 6, `shadows only: ${now.slice(8).map(blue)}`);
+    // The wheel: straight down is hue 180.
+    await page.click('Highlights'); await sleep(100); await page.eval("document.querySelector('.wheel').scrollIntoView({ block: 'center' })");
+    const w = await page.eval("(() => { const r = document.querySelector('.wheel').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height * 0.9 }; })()");
+    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, ...w, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+    await sleep(100); assert.deepEqual(await page.eval("[+document.getElementById('gradeHighlightsHue').value, Math.round(document.getElementById('gradeHighlightsSat').value / 10)]"), [180, 8]);
+    await page.click('Reset all'); assert.ok(Math.max(...diff(base, await read())) <= 1);
+    await open(photo);
+  }, 1);
+
   await step('phone layout: photo and tools stay on screen', async () => {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
     await sleep(400);
@@ -284,6 +324,8 @@ try {
     await page.click('Fit the photo on screen');
     assert.equal(await page.eval("document.querySelectorAll('.block .sliders').length"), 1);
     await page.click('Curves', '.picker'); await sleep(200); await shot('phone-curves');
+    await page.click('Mixer', '.picker'); await sleep(200); await shot('phone-mixer');
+    await page.click('Grading', '.picker'); await sleep(200); await shot('phone-grading');
     await page.click('Light', '.picker');
     await page.send('Emulation.clearDeviceMetricsOverride'); await sleep(300);
   }, 2);

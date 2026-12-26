@@ -1,5 +1,6 @@
 // Looks: a full set of slider values plus curves. Presets are looks with a name.
 import { NEUTRAL, RANGES } from './renderer.js';
+import { COLOURS, ZONES, isAngle } from './colour.js';
 import { cleanCurves, scaleCurves } from './curves.js';
 
 export const NEUTRAL_LOOK = Object.freeze({ ...NEUTRAL, curves: null });
@@ -11,13 +12,15 @@ export function cleanLook(v) {
     const n = typeof v?.[k] === 'number' && Number.isFinite(v[k]) ? Math.round(v[k]) : 0;
     look[k] = Math.min(RANGES[k][1], Math.max(RANGES[k][0], n));
   }
+  // A tint of no strength has no hue.
+  for (const [z] of ZONES) if (!look[`grade${z}Sat`]) look[`grade${z}Hue`] = 0;
   look.curves = cleanCurves(v?.curves);
   return look;
 }
 
 /** A preset at a given strength: 0 = no effect, 1 = as designed, up to 2. */
 export function scaleLook(look, amount) {
-  const out = Object.fromEntries(Object.keys(NEUTRAL).map((k) => [k, (look[k] ?? 0) * amount]));
+  const out = Object.fromEntries(Object.keys(NEUTRAL).map((k) => [k, (look[k] ?? 0) * (isAngle(k) ? 1 : amount)]));
   return cleanLook({ ...out, curves: scaleCurves(look.curves, amount) });
 }
 
@@ -103,12 +106,19 @@ const LIGHTROOM = {
   Shadows2012: ['shadows', 1], Whites2012: ['whites', 1], Blacks2012: ['blacks', 1], IncrementalTemperature: ['temperature', 1], IncrementalTint: ['tint', 1],
   Vibrance: ['vibrance', 1], Saturation: ['saturation', 1], Sharpness: ['sharpen', 2 / 3],
   GrainAmount: ['grain', 1], PostCropVignetteAmount: ['vignette', -1],
+  ...Object.fromEntries(COLOURS.flatMap(([c]) => [
+    [`HueAdjustment${c}`, [`hue${c}`, 1]], [`SaturationAdjustment${c}`, [`sat${c}`, 1]], [`LuminanceAdjustment${c}`, [`lum${c}`, 1]],
+  ])),
+  // Lightroom kept the old split toning names for shadows and highlights.
+  SplitToningShadowHue: ['gradeShadowsHue', 1], SplitToningShadowSaturation: ['gradeShadowsSat', 1], ColorGradeShadowLum: ['gradeShadowsLum', 1],
+  SplitToningHighlightHue: ['gradeHighlightsHue', 1], SplitToningHighlightSaturation: ['gradeHighlightsSat', 1], ColorGradeHighlightLum: ['gradeHighlightsLum', 1],
+  ColorGradeMidtoneHue: ['gradeMidtonesHue', 1], ColorGradeMidtoneSat: ['gradeMidtonesSat', 1], ColorGradeMidtoneLum: ['gradeMidtonesLum', 1],
+  ColorGradeGlobalHue: ['gradeGlobalHue', 1], ColorGradeGlobalSat: ['gradeGlobalSat', 1], ColorGradeGlobalLum: ['gradeGlobalLum', 1],
+  SplitToningBalance: ['gradeBalance', 1],
 };
 const LR_CURVES = { ToneCurvePV2012: 'rgb', ToneCurvePV2012Red: 'r', ToneCurvePV2012Green: 'g', ToneCurvePV2012Blue: 'b' };
 // Settings that change the picture and have no match here.
 const LR_SKIPPED = [
-  [/^(HueAdjustment|SaturationAdjustment|LuminanceAdjustment|GrayMixer)/, 'colour mixer'],
-  [/^(ColorGrade|SplitToning)/, 'colour grading'],
   [/^(Texture|Clarity2012|Dehaze)$/, 'texture, clarity and dehaze'],
 ];
 const NS_CRS = 'http://ns.adobe.com/camera-raw-settings/1.0/';
@@ -122,11 +132,15 @@ export function fromLightroom(settings) {
     else if (Object.hasOwn(LR_CURVES, k) && Array.isArray(v)) {
       (look.curves ??= {})[LR_CURVES[k]] = v.map((p) => p.split(',').map((n) => parseFloat(n) / 255));
     } else if (typeof v === 'string' && parseFloat(v)) {
-      const hit = LR_SKIPPED.find(([re]) => re.test(k) && !/Balance|Blending|GlobalLum/.test(k));
+      const hit = LR_SKIPPED.find(([re]) => re.test(k));
       if (hit) skipped.add(hit[1]);
     }
   }
-  if (/^true$/i.test(settings.ConvertToGrayscale ?? '') || settings.Treatment === 'Black & White') look.saturation = -100;
+  if (/^true$/i.test(settings.ConvertToGrayscale ?? '') || settings.Treatment === 'Black & White') {
+    look.saturation = -100;
+    // Black and white presets have their own mixer.
+    for (const [c] of COLOURS) look[`lum${c}`] = parseFloat(settings[`GrayMixer${c}`]) || 0;
+  }
   return { look: cleanLook(look), skipped: [...skipped] };
 }
 

@@ -7,6 +7,7 @@ import { buildExif, describe, embedExif, parseTiff, readMetadata } from '../src/
 import { cleanEdits } from '../src/lib/session.js';
 import { neutralise } from '../src/lib/white.js';
 import { countPixels } from '../src/lib/histogram.js';
+import { gradingValues, hueRgb } from '../src/lib/colour.js';
 import { shrinkRaw } from '../src/lib/proxy.js';
 import { patchLibraw } from '../build/plugins.js';
 
@@ -181,4 +182,18 @@ test('white balance: the picked colour becomes grey', () => {
 test('histogram counts channels and clipped pixels', () => {
   const h = countPixels(new Uint8Array([255, 0, 0, 255, 0, 0, 0, 255, 9, 9, 9, 255, 9, 0, 9, 255]));
   assert.equal(h.high, 0.25); assert.equal(h.low, 0.25); assert.equal(h.r[9], 2); assert.equal(h.g[0], 3);
+});
+
+test('colour mixer and grading: values, amount and Lightroom import', () => {
+  assert.deepEqual([0, 60, 120, 180, 240, 300].map((h) => hueRgb(h).join('')), ['100', '110', '010', '011', '001', '101']);
+  const { tint } = gradingValues({ gradeShadowsHue: 210, gradeShadowsSat: 80 });
+  assert.ok(tint[2] > 0 && tint[0] < 0 && Math.abs(0.2126 * tint[0] + 0.7152 * tint[1] + 0.0722 * tint[2]) < 1e-6, 'a tint does not change brightness');
+  const half = scaleLook(cleanLook({ gradeShadowsHue: 210, gradeShadowsSat: 80, satRed: 40 }), 0.5);
+  assert.equal(half.gradeShadowsHue, 210); assert.equal(half.gradeShadowsSat, 40); assert.equal(half.satRed, 20);
+  assert.ok(sameLook({ gradeShadowsHue: 99 }, NEUTRAL_LOOK));
+  const { look, skipped } = fromLightroom({ HueAdjustmentAqua: '-20', LuminanceAdjustmentBlue: '+15', SplitToningShadowHue: '220', SplitToningShadowSaturation: '12', ColorGradeMidtoneSat: '5', ColorGradeMidtoneHue: '40', ColorGradeBlending: '50' });
+  assert.deepEqual([look.hueAqua, look.lumBlue, look.gradeShadowsHue, look.gradeShadowsSat, look.gradeMidtonesHue], [-20, 15, 220, 12, 40]);
+  assert.deepEqual(skipped, []);
+  const grey = fromLightroom({ ConvertToGrayscale: 'True', GrayMixerRed: '-30', LuminanceAdjustmentRed: '50' }).look;
+  assert.equal(grey.lumRed, -30); assert.equal(grey.saturation, -100);
 });

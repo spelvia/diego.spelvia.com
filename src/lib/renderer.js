@@ -1,4 +1,5 @@
 import { buildLUT, LUT_SIZE } from './curves.js';
+import { GRADING, MIXER, gradingValues, mixerValues } from './colour.js';
 
 // WebGL2 renderer: one fragment shader does geometry (via an affine UV map)
 // and every adjustment, so slider changes stay fast on large photos.
@@ -23,11 +24,49 @@ uniform vec2 u_origin, u_ax, u_ay, u_texel, u_size;
 uniform vec4 u_part;    // the part of the photo being drawn: x, y, w, h (0..1)
 uniform float u_exposure, u_brightness, u_contrast, u_highlights, u_shadows, u_whites, u_blacks,
   u_saturation, u_vibrance, u_temperature, u_tint, u_hue, u_fade,
-  u_vignette, u_grain, u_sharpen;
+  u_vignette, u_grain, u_sharpen, u_gradeBalance;
+uniform bool u_mixed, u_graded;
+uniform vec3 u_mix[8];    // hue, saturation, brightness for each of HUES
+uniform vec3 u_zone[4];   // shadows, midtones, highlights, all
+uniform float u_lift[4];
 in vec2 v_uv;
 out vec4 o;
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+
+// Centres of the colour mixer's ranges, in degrees; the last one is red again.
+const float HUES[9] = float[9](0.0, 30.0, 60.0, 120.0, 180.0, 240.0, 280.0, 320.0, 360.0);
+
+vec3 mixer(vec3 c) {
+  float top = max(c.r, max(c.g, c.b)), low = min(c.r, min(c.g, c.b)), chroma = top - low;
+  if (chroma < 1e-4) return c; // grey has no hue
+  float h = top == c.r ? (c.g - c.b) / chroma : top == c.g ? (c.b - c.r) / chroma + 2.0 : (c.r - c.g) / chroma + 4.0;
+  h = mod(h * 60.0 + 360.0, 360.0);
+  vec3 m = vec3(0.0);
+  for (int i = 0; i < 8; i++) {
+    if (h >= HUES[i] && h <= HUES[i + 1]) {
+      m = mix(u_mix[i], u_mix[(i + 1) % 8], smoothstep(0.0, 1.0, (h - HUES[i]) / (HUES[i + 1] - HUES[i])));
+      break;
+    }
+  }
+  float L = dot(c, LUMA);
+  if (m.x != 0.0) { // turn the hue, keep the brightness
+    float k = mod(h + m.x * 40.0 + 360.0, 360.0) / 60.0;
+    c = low + chroma * clamp(vec3(abs(k - 3.0) - 1.0, 2.0 - abs(k - 2.0), 2.0 - abs(k - 4.0)), 0.0, 1.0);
+    c += L - dot(c, LUMA);
+  }
+  c = max(mix(vec3(L), c, 1.0 + m.y), 0.0);
+  // Near-greys barely have a colour, so their brightness barely moves.
+  float g = exp2(abs(m.z) * 1.2 * smoothstep(0.0, 0.35, chroma / top));
+  return m.z < 0.0 ? c / g : 1.0 - pow(1.0 - min(c, 1.0), vec3(g));
+}
+
+vec3 grade(vec3 c) {
+  float L = pow(clamp(dot(c, LUMA), 0.0, 1.0), exp2(-u_gradeBalance));
+  vec4 w = vec4((1.0 - L) * (1.0 - L), 3.0 * L * (1.0 - L), L * L, 1.0);
+  for (int i = 0; i < 4; i++) c += (u_zone[i] + u_lift[i]) * w[i];
+  return c;
+}
 
 vec3 hueRotate(vec3 c, float a) {
   const vec3 k = vec3(0.57735);
@@ -104,12 +143,14 @@ void main() {
     c = vec3(texture(u_curve, vec2(t.r, 0.5)).r, texture(u_curve, vec2(t.g, 0.5)).g, texture(u_curve, vec2(t.b, 0.5)).b);
   }
 
-  // Colour.
+  // Colour. The mixer comes before saturation, so it also shapes black and white.
+  if (u_mixed) c = mixer(c);
   L = dot(c, LUMA);
   c = mix(vec3(L), c, 1.0 + u_saturation);
   float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
   c = mix(vec3(L), c, 1.0 + u_vibrance * (1.0 - clamp(sat, 0.0, 1.0)));
   if (u_hue != 0.0) c = hueRotate(c, u_hue * 3.14159265);
+  if (u_graded) c = grade(clamp(c, 0.0, 1.0));
 
   // Effects.
   if (u_vignette != 0.0) {
@@ -131,7 +172,7 @@ void main() {
   o = vec4(c, s.a);
 }`;
 
-export const ADJUSTMENTS = [
+const BASIC = [
   { group: 'Light', items: [
     ['exposure', 'Exposure'], ['brightness', 'Brightness'], ['contrast', 'Contrast'],
     ['highlights', 'Highlights'], ['shadows', 'Shadows'],
@@ -146,6 +187,8 @@ export const ADJUSTMENTS = [
   ] },
 ];
 
+export const ADJUSTMENTS = [BASIC[0], BASIC[1], { group: 'Mixer', items: MIXER }, { group: 'Grading', items: GRADING }, BASIC[2]];
+
 export const NEUTRAL = Object.freeze(Object.fromEntries(
   ADJUSTMENTS.flatMap((g) => g.items.map(([k]) => [k, 0])),
 ));
@@ -154,6 +197,9 @@ export const NEUTRAL = Object.freeze(Object.fromEntries(
 export const RANGES = Object.freeze(Object.fromEntries(
   ADJUSTMENTS.flatMap((g) => g.items.map(([k, , min = -100, max = 100]) => [k, [min, max]])),
 ));
+
+// Sliders that are one shader number each.
+const SLIDERS = [...BASIC.flatMap((g) => g.items.map(([k]) => k)), 'gradeBalance'];
 
 function compile(gl, type, src) {
   const s = gl.createShader(type);
@@ -218,10 +264,16 @@ export function createRenderer(canvas, { preserve = false } = {}) {
 
   function setLook(adj) {
     setCurves(adj.curves);
-    for (const [k, v] of Object.entries(NEUTRAL)) {
-      const n = Number(adj[k] ?? v);
+    for (const k of SLIDERS) {
+      const n = Number(adj[k] ?? 0);
       gl.uniform1f(u('u_' + k), Number.isFinite(n) ? Math.max(-100, Math.min(100, n)) / 100 : 0);
     }
+    const mix = mixerValues(adj), { tint, lum } = gradingValues(adj);
+    gl.uniform1i(u('u_mixed'), mix.some(Boolean) ? 1 : 0);
+    gl.uniform1i(u('u_graded'), tint.some(Boolean) || lum.some(Boolean) ? 1 : 0);
+    gl.uniform3fv(u('u_mix'), mix);
+    gl.uniform3fv(u('u_zone'), tint);
+    gl.uniform1fv(u('u_lift'), lum);
   }
 
   return {
