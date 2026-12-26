@@ -32,6 +32,8 @@ export function gestures(el, { enabled, onpan, onzoom, ontoggle, onhold, ontap, 
     if (down.size === 1) {
       if (!start) return; // left over from a pinch while drawing
       if (!moved && Math.hypot(to.x - start.x, to.y - start.y) < SLOP) return;
+      // As with taps: a quick drag stays a drag when a busy phone runs the timer first.
+      if (!moved && holding && e.timeStamp - start.t < HOLD) release();
       moved = true;
       clearTimeout(timer);
       if (!holding) onpan(to.x - from.x, to.y - from.y);

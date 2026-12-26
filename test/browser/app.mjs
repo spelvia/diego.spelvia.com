@@ -155,7 +155,8 @@ await run(async ({ page, tmp, URL_, step: always, shot, status, open, save, setT
     const fit = await mean();
     await Promise.all([click(b.x, b.y), click(b.x, b.y)]);
     await sleep(200); assert.notEqual(await amount(), 'Fit', 'double-click zooms');
-    await mouse('mousePressed', b.x, b.y); await mouse('mouseMoved', b.x - 200, b.y - 200); await mouse('mouseMoved', b.x - 420, b.y - 330); await mouse('mouseReleased', b.x - 420, b.y - 330);
+    // Sent at once: waiting for each would make this a press and hold on a slow machine.
+    await Promise.all([mouse('mousePressed', b.x, b.y), mouse('mouseMoved', b.x - 200, b.y - 200), mouse('mouseMoved', b.x - 420, b.y - 330), mouse('mouseReleased', b.x - 420, b.y - 330)]);
     await sleep(200); const corner = await mean();
     // At 100% the stage shows 82% of this photo; its far corner averages 18 brighter.
     assert.ok(corner[0] > fit[0] + 14, `panned to the bright corner: ${fit} vs ${corner}`); await shot('zoomed');
