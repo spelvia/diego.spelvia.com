@@ -17,6 +17,7 @@ jobs:
 
   deploy:
     needs: test
+    if: github.ref == 'refs/heads/main' # also when started by hand
     runs-on: ubuntu-latest
     environment:
       name: production
