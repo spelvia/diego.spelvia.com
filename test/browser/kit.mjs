@@ -94,8 +94,8 @@ export async function run(suite) {
 
 
     // Requests the tests expect to be blocked, and one-browser permission names,
-    // and a speed hint about the tests' own canvases.
-    const noErrors = () => assert.deepEqual(page.log.filter((l) => !/Content Security Policy|Unrecognized feature|willReadFrequently/i.test(l)), [], 'console errors');
+    // and speed hints about the tests' own canvases and software rendering.
+    const noErrors = () => assert.deepEqual(page.log.filter((l) => !/Content Security Policy|Unrecognized feature|willReadFrequently|GL Driver Message \(OpenGL, Performance/i.test(l)), [], 'console errors');
     await suite({ page, tmp, URL_, PORT, step, shot, status, open, save, setText, slide, mean, box, colours, read, mouse, click, drag, press, has, value, photo, stopServer, noErrors });
     console.log('PASS');
   } catch (e) {
