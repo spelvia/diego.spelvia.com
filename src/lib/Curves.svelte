@@ -135,7 +135,7 @@
   .curves { display: grid; gap: 0.6rem; }
   svg { width: 100%; aspect-ratio: 1; border: 1px solid var(--ink); background: var(--paper); touch-action: none; cursor: crosshair; overflow: visible; }
   /* On phones the preview stays on screen, so the box must fit below it. */
-  @media (max-width: 820px) { svg { max-width: 260px; justify-self: center; } }
+  @media (max-width: 820px) { svg { max-width: min(210px, 25dvh); justify-self: center; } }
   svg:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   path { fill: none; vector-effect: non-scaling-stroke; pointer-events: none; }
   .grid { stroke: var(--rule); stroke-width: 1; }

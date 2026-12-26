@@ -42,7 +42,7 @@ try {
     await sleep(300);
   };
   const save = async (name) => {
-    await page.click('Export image');
+    await page.click('Export'); await page.click('Export image');
     const path = join(tmp, name);
     for (let i = 0; i < 100 && !existsSync(path); i++) await sleep(100);
     assert.ok(existsSync(path), `${name} was not saved; have ${readdirSync(tmp)}`);
@@ -96,7 +96,7 @@ try {
   });
 
   await step('presets: groups, amount, save, reload, import Lightroom', async () => {
-    await page.click('B&W', '.tabs'); await page.click('Noir'); await sleep(200);
+    await page.click('Presets'); await page.click('B&W', '.tabs'); await page.click('Noir'); await sleep(200);
     const m = await mean();
     assert.ok(Math.abs(m[0] - m[2]) < 2, `not grey: ${m}`);
     await page.eval("(() => { const s = document.querySelector('#amount'); s.value = 0; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); })()");
@@ -114,6 +114,7 @@ try {
     await page.wait("[...document.querySelectorAll('.chip')].some((b) => b.textContent === 'Bright LR')", 'imported preset');
     assert.match(await status(), /left out: texture, clarity and dehaze/);
     await page.click('Bright LR'); await sleep(200);
+    await page.click('Edit');
     assert.equal(await page.eval("document.querySelector('#exposure').value"), '50');
     assert.ok((await mean())[1] > plain[1] + 25);
     await page.click('Reset all');
@@ -122,14 +123,14 @@ try {
   await step('autosave: edits survive a reload, replacing asks, clearing deletes', async () => {
     const value = () => page.eval("document.querySelector('#exposure')?.value");
     const saved = () => page.eval("new Promise((res) => { const r = indexedDB.open('pandora', 1); r.onsuccess = () => { const q = r.result.transaction('session').objectStore('session').getAllKeys(); q.onsuccess = () => { r.result.close(); res(q.result.join()); }; }; })");
-    await slide('exposure', 40); await page.click('Rotate left', '.tools');
+    await slide('exposure', 40); await page.click('Crop'); await page.click('Rotate left', '.tools'); await page.click('Export');
     await setText('.suffixed input', 'kept name'); await sleep(900);
     const before = await mean();
     page.dialogs.length = 0;
     await page.goto(URL_); await page.wait("!!document.querySelector('#exposure')", 'photo to come back');
     assert.deepEqual(page.dialogs, [], 'saved edits must not ask on reload');
     assert.equal(await value(), '40');
-    assert.equal(await page.eval("document.querySelector('.suffixed input').value"), 'kept name');
+    await page.click('Export'); assert.equal(await page.eval("document.querySelector('.suffixed input').value"), 'kept name'); await page.click('Edit');
     await sleep(300);
     const after = await mean();
     assert.ok(before.every((v, i) => Math.abs(v - after[i]) < 1), `${before} vs ${after}`);
@@ -144,6 +145,7 @@ try {
     await page.click('Try again'); await page.wait("!!document.querySelector('#exposure')", 'photo to come back');
     assert.equal(await page.eval("localStorage.getItem('pandora.restoring')"), null);
     // Turned off: nothing stored.
+    await page.click('Export');
     await page.eval("document.querySelector('.check input').click()"); await sleep(300);
     assert.equal(await saved(), '');
     await page.eval("document.querySelector('.check input').click()"); await sleep(500);
@@ -155,8 +157,47 @@ try {
     await open(photo);
   });
 
+  await step('controls: typed values, tabs, crop, shortcuts, section reset', async () => {
+    const exposure = () => page.eval("document.querySelector('#exposure').value");
+    const type = (v) => page.eval(`(() => { const i = document.querySelector('[aria-label="Exposure value"]'); i.focus(); i.value = ${JSON.stringify(v)}; i.blur(); })()`);
+    const press = (key, extra = {}) => page.eval(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true, ...${JSON.stringify(extra)} }))`);
+    const tab = () => page.eval("document.querySelector('.tabbar .on').textContent.trim()");
+    await type('35'); assert.equal(await exposure(), '35');
+    await type('-999'); assert.equal(await exposure(), '-100');
+    await type('abc'); assert.equal(await exposure(), '-100');
+    assert.equal(await page.eval(`document.querySelector('[aria-label="Exposure value"]').value`), '-100');
+    await page.click('Reset Light'); assert.equal(await exposure(), '0');
+    await press('c'); assert.equal(await tab(), 'Crop');
+    await page.click('1:1'); await sleep(100); await shot('crop');
+    await press('Enter'); assert.equal(await tab(), 'Edit');
+    await press('s', { metaKey: true }); assert.equal(await tab(), 'Export');
+    assert.match(await page.eval("document.querySelector('.tool-body .mono:not(span)').textContent"), /800 × 800/);
+    await press('z', { metaKey: true }); await sleep(50);
+    assert.match(await page.eval("document.querySelector('.tool-body .mono:not(span)').textContent"), /1200 × 800/);
+    await press('c'); await page.click('1:1'); await press('Escape'); await page.click('Export'); await sleep(50);
+    assert.match(await page.eval("document.querySelector('.tool-body .mono:not(span)').textContent"), /1200 × 800/, 'Esc drops the crop');
+    await press('?'); await sleep(100); await shot('shortcuts'); await page.click('Close'); await sleep(100);
+    assert.equal(await page.eval("!!document.querySelector('dialog')"), false);
+    await page.click('Edit'); await shot('edit');
+  });
+
+  await step('phone layout: photo and tools stay on screen', async () => {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    await sleep(400);
+    for (const t of ['Presets', 'Edit', 'Crop', 'Export']) {
+      await page.click(t); await sleep(300); await shot(`phone-${t.toLowerCase()}`);
+      const m = await page.eval("(() => { const c = document.querySelector('.frame').getBoundingClientRect(), b = document.querySelector('.tabbar').getBoundingClientRect(), d = document.documentElement; return { top: c.top, bottom: b.bottom, h: c.height, wide: d.scrollWidth, tall: d.scrollHeight }; })()");
+      assert.ok(m.top >= 0 && m.h > 150 && m.bottom <= 844 && m.wide <= 390 && m.tall <= 844, `${t}: ${JSON.stringify(m)}`);
+    }
+    await page.click('Edit');
+    assert.equal(await page.eval("document.querySelectorAll('.block .sliders').length"), 1);
+    await page.click('Curves', '.picker'); await sleep(200); await shot('phone-curves');
+    await page.click('Light', '.picker');
+    await page.send('Emulation.clearDeviceMetricsOverride'); await sleep(300);
+  });
+
   await step('export: file name and the three metadata choices', async () => {
-    const field = '.suffixed input';
+    const field = '.suffixed input'; await page.click('Export');
     assert.equal(await page.eval(`document.querySelector('${field}').value`), 'my-photo-pandora');
     await setText(field, 'Stripped / 1');
     assert.equal(readMetadata(await save('Stripped  1.jpg'), 'jpeg'), null);
@@ -187,7 +228,7 @@ try {
       await slide('exposure', -100); await sleep(200);
       assert.ok((await mean())[1] < m[1] - 10, 'exposure works on RAW');
       await shot(`raw-dark-${f}`);
-      await setText('.suffixed input', f); await page.click('Keep all');
+      await page.click('Export'); await setText('.suffixed input', f); await page.click('Keep all');
       const bytes = await save(`${f}.jpg`);
       assert.ok(describe(readMetadata(bytes, 'jpeg')).camera, 'camera kept');
     });
@@ -209,10 +250,10 @@ try {
     assert.equal(await page.eval("fetch('/').then(() => 'open', () => 'blocked')"), 'blocked', 'offline copy keeps its CSP');
     await page.wait("document.querySelector('footer').textContent.includes('Ready offline')", 'offline label');
     await page.wait("!!document.querySelector('#exposure')", 'the last photo, offline', 90_000);
-    await page.click('Clear saved photo'); await sleep(300);
+    await page.click('Export'); await page.click('Clear saved photo'); await sleep(300);
     await open(photo);
-    if (!dir) { await page.click('Yours', '.tabs'); await page.click('<b>Mine</b>'); }
-    await setText('.suffixed input', 'offline'); await save('offline.jpg');
+    if (!dir) { await page.click('Presets'); await page.click('Yours', '.tabs'); await page.click('<b>Mine</b>'); }
+    await page.click('Export'); await setText('.suffixed input', 'offline'); await save('offline.jpg');
     if (raws.length) await open(join(dir, raws[0]), 90_000);
     if (!dir) await shot('offline');
   });
