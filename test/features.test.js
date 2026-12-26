@@ -5,6 +5,7 @@ import { buildLUT, cleanCurves, cleanPoints, interpolator, scaleCurves } from '.
 import { BUILT_IN, cleanLook, fromLightroom, loadPresets, mergePresets, NEUTRAL_LOOK, sameLook, scaleLook, storePresets } from '../src/lib/presets.js';
 import { buildExif, describe, embedExif, parseTiff, readMetadata } from '../src/lib/metadata.js';
 import { cleanEdits } from '../src/lib/session.js';
+import { shrinkRaw } from '../src/lib/proxy.js';
 import { patchLibraw } from '../build/plugins.js';
 
 const enc = (s) => new TextEncoder().encode(s);
@@ -153,4 +154,12 @@ test('saved edits are checked before use', () => {
   const geo = { rot: 3, fh: true, fv: false, crop: { x: 0.25, y: 0, w: 0.75, h: 0.5 } };
   assert.deepEqual(cleanEdits({ geo }).geo, geo);
   assert.ok(sameLook(cleanEdits(null).adj, NEUTRAL_LOOK));
+});
+
+test('RAW previews average the sensor data and keep its packing', () => {
+  const px = (r, g, b) => (r | (g << 10) | (b << 20) | (3 << 30)) >>> 0;
+  const data = new Uint32Array([px(0, 1023, 10), px(100, 1023, 30), px(1023, 0, 0), px(1023, 0, 0)]);
+  const small = shrinkRaw({ width: 4, height: 1, data, base: 2 }, 2, 1);
+  assert.deepEqual([...small.data], [px(50, 1023, 20), px(1023, 0, 0)]);
+  assert.equal(small.base, 2);
 });

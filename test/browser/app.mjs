@@ -100,7 +100,12 @@ try {
   }, 1);
 
   await step('presets: groups, amount, save, reload, import Lightroom', async () => {
-    await page.click('Presets'); await page.click('B&W', '.tabs'); await page.click('Noir'); await sleep(200);
+    await page.click('Presets'); await page.click('B&W', '.tabs'); await shot('previews');
+    // Previews are drawn, differ from each other, and black and white ones are grey.
+    const cells = await page.eval("[...document.querySelectorAll('.preset canvas')].map((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let r = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; b += d[i + 2]; } return [r * 4 / d.length, b * 4 / d.length]; })");
+    assert.equal(cells.length, 6); assert.ok(cells[0][0] > cells[0][1] + 5, `none keeps colour: ${cells[0]}`);
+    assert.ok(Math.abs(cells[2][0] - cells[2][1]) < 2 && cells[2][0] > 5, `Noir is grey: ${cells[2]}`);
+    await page.click('Noir'); await sleep(200);
     const m = await mean();
     assert.ok(Math.abs(m[0] - m[2]) < 2, `not grey: ${m}`);
     await page.eval("(() => { const s = document.querySelector('#amount'); s.value = 0; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); })()");
@@ -110,12 +115,12 @@ try {
     await page.click('Classic', '.tabs'); await page.click('Vivid');
     await page.click('Save as preset'); await sleep(100);
     await setText('.name input', '<b>Mine</b>'); await page.click('Save'); await sleep(200);
-    assert.equal(await page.eval("document.querySelectorAll('.chips b').length"), 0);
+    assert.equal(await page.eval("document.querySelectorAll('.preset b').length"), 0);
     await shot('presets');
     const xmp = join(tmp, 'lr.xmp');
     writeFileSync(xmp, `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Exposure2012="+1.00" crs:Clarity2012="+20"><crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Bright LR</rdf:li></rdf:Alt></crs:Name><crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 30</rdf:li><rdf:li>255, 255</rdf:li></rdf:Seq></crs:ToneCurvePV2012></rdf:Description></rdf:RDF></x:xmpmeta>`);
     await page.files('input[accept*=".xmp"]', [xmp]);
-    await page.wait("[...document.querySelectorAll('.chip')].some((b) => b.textContent === 'Bright LR')", 'imported preset');
+    await page.wait("[...document.querySelectorAll('.preset')].some((b) => b.textContent === 'Bright LR')", 'imported preset');
     assert.match(await status(), /left out: texture, clarity and dehaze/);
     await page.click('Bright LR'); await sleep(200);
     await page.click('Edit');
@@ -210,6 +215,10 @@ try {
     await page.click('Before and after'); await sleep(200); const half = await mean(); await shot('split');
     assert.ok(half[1] > fit[1] + 5 && half[1] < bright[1] - 5, `half and half: ${fit[1]} ${half[1]} ${bright[1]}`);
     await page.click('Before and after'); await page.click('Reset Light');
+    // A phone can take the GPU away while the page is in the background.
+    await page.eval("(async () => { const x = document.querySelector('.frame canvas').getContext('webgl2').getExtension('WEBGL_lose_context'); x.loseContext(); await new Promise((r) => setTimeout(r, 200)); x.restoreContext(); })()");
+    await sleep(500); const back = await mean();
+    assert.ok(Math.abs(back[1] - fit[1]) < 1, `redrawn after losing the GPU: ${fit} vs ${back}`);
   }, 2);
 
   await step('phone layout: photo and tools stay on screen', async () => {
@@ -257,7 +266,7 @@ try {
       await open(join(dir, f), 90_000);
       const foot = await page.eval("document.querySelector('footer .mono').textContent.trim()"), s = await status(), m = await mean();
       console.log(`    ${foot} | ${s} | mean ${m.map(Math.round)}`);
-      await shot(`raw-${f}`);
+      await page.click('Presets'); await shot(`raw-${f}`); await page.click('Edit');
       assert.doesNotMatch(foot, /\.jpeg/, 'opened the preview, not the RAW data');
       assert.ok(m[0] + m[1] + m[2] > 30, 'black picture');
       await slide('exposure', -100); await sleep(200);

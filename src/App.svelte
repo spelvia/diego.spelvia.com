@@ -8,6 +8,7 @@
   import { FORMATS, exportImage, download } from './lib/exporter.js';
   import { autosaveOn, clearSession, loadSession, markRestoring, restoreCrashed, saveSession, setAutosave } from './lib/session.js';
   import { closeScale, fitScale, pan, photoBox, subCrop, visible, zoomTo } from './lib/view.js';
+  import { createProxy } from './lib/proxy.js';
   import { gestures } from './lib/gestures.js';
   import Slider from './lib/Slider.svelte';
   import Crop from './lib/Crop.svelte';
@@ -25,6 +26,7 @@
   const SECTIONS = ADJUSTMENTS.flatMap((g) => (g.group === 'Light' ? [g, { group: 'Curves' }] : [g]));
 
   let img = $state.raw(null); // see loadImage()
+  let proxy = $state.raw(null); // small copy for previews, see proxy.js
   let adj = $state({ ...NEUTRAL_LOOK }); // sliders and curves
   let applied = $state.raw(null); // { id, look, amount } of the preset in use
   let hovered = $state.raw(null); // preset look under the mouse
@@ -95,7 +97,7 @@
     navigator.serviceWorker?.ready.then(() => (offline = true));
     if (!maxTex) glError = 'This browser has no WebGL 2, which Pandora needs. Try a current Safari, Firefox or Chrome.';
     reopenLast();
-    return () => { mq.removeEventListener('change', onWidth); renderer?.destroy(); img?.bitmap.close(); };
+    return () => { mq.removeEventListener('change', onWidth); renderer?.destroy(); proxy?.destroy(); img?.bitmap.close(); };
   });
 
   // ---- history -------------------------------------------------------------
@@ -199,6 +201,8 @@
     renderer?.destroy();
     renderer = null;
     img = null;
+    proxy?.destroy();
+    proxy = null;
     applied = hovered = null;
     past = [];
     future = [];
@@ -224,8 +228,11 @@
     busy = true;
     try {
       const loaded = await loadImage(file, maxTex);
+      const small = await createProxy(loaded.bitmap).catch(() => null); // previews only
       img?.bitmap.close();
+      proxy?.destroy();
       img = loaded;
+      proxy = small;
       outName = saved?.edits.outName || `${loaded.name}-pandora`;
       applied = saved?.edits.applied ?? null;
       hovered = null;
@@ -298,8 +305,21 @@
     onhold: (on) => (comparing = on),
   });
 
+  // Phones may take the GPU away from a background page and give it back later.
+  let revived = $state(0);
+  const keepContext = (el) => {
+    el.addEventListener('webglcontextlost', (e) => e.preventDefault());
+    el.addEventListener('webglcontextrestored', async () => {
+      renderer = null;
+      revived++;
+      const of = img, small = of && await createProxy(of.bitmap).catch(() => null);
+      if (small && img === of) { proxy?.destroy(); proxy = small; } else small?.destroy();
+    });
+  };
+
   let frame = 0;
   $effect(() => {
+    revived;
     if (!img || !canvas || !vis || !size) return;
     const a = comparing ? NEUTRAL_LOOK : hovered ?? $state.snapshot(adj);
     const g = $state.snapshot(geo);
@@ -321,6 +341,11 @@
   });
 
   // ---- actions -------------------------------------------------------------
+
+  // Reads the photo and its crop, so previews follow both.
+  function drawPreview(el, look) {
+    try { proxy?.square(el, $state.snapshot(geo), look, Math.round(92 * Math.min(dpr, 2))); } catch { /* the name still works */ }
+  }
 
   function applyPreset(p) {
     applied = p && { id: p.id, look: p.look, amount: 100 };
@@ -569,7 +594,7 @@
         </div>
       {:else}
         <div class="frame" style:left={`${vis?.x ?? 0}px`} style:top={`${vis?.y ?? 0}px`} style:width={`${vis?.w ?? 0}px`} style:height={`${vis?.h ?? 0}px`}>
-          <canvas bind:this={canvas} aria-label="Edited image"></canvas>
+          <canvas bind:this={canvas} {@attach keepContext} aria-label="Edited image"></canvas>
           {#if mode === 'crop'}
             <Crop bind:rect={cropDraft} {ratio} />
           {/if}
@@ -621,7 +646,7 @@
       {:else if tab === 'presets'}
         <div class="block">
           <Presets
-            look={adj} {applied}
+            look={adj} {applied} draw={drawPreview}
             onapply={applyPreset} onamount={setAmount} oncommit={commit}
             onhover={(look) => (hovered = look)}
             onnotice={(m) => { notice = m; error = ''; }} onerror={(m) => (error = m)}
