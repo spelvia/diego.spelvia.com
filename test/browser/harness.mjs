@@ -41,6 +41,9 @@ export async function launch({ port, size = '1280,900' }) {
   });
   await Promise.all(['Page', 'Runtime', 'Log', 'DOM'].map((d) => send(`${d}.enable`)));
 
+  // Focus events fire even while another window is in front.
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+
   const page = {
     send, log, close, dialogs: [], accept: true,
     async eval(expression) {

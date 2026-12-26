@@ -20,6 +20,7 @@ uniform sampler2D u_img, u_curve;
 uniform float u_base;   // default exposure gain; above 1 only for RAW
 uniform bool u_raw, u_curved;
 uniform vec2 u_origin, u_ax, u_ay, u_texel, u_size;
+uniform vec4 u_part;    // the part of the photo being drawn: x, y, w, h (0..1)
 uniform float u_exposure, u_brightness, u_contrast, u_highlights, u_shadows,
   u_saturation, u_vibrance, u_temperature, u_tint, u_hue, u_fade,
   u_vignette, u_grain, u_sharpen;
@@ -54,6 +55,7 @@ float grainNoise(vec2 p) {
 
 void main() {
   vec2 uv = u_origin + u_ax * v_uv.x + u_ay * v_uv.y;
+  vec2 at = u_part.xy + v_uv * u_part.zw; // position in the whole photo
   vec4 s = texture(u_img, uv);
   vec3 c = s.rgb;
 
@@ -107,13 +109,13 @@ void main() {
 
   // Effects.
   if (u_vignette != 0.0) {
-    vec2 p = (v_uv - 0.5) * vec2(u_size.x / max(u_size.x, u_size.y), u_size.y / max(u_size.x, u_size.y)) * 2.0;
+    vec2 p = (at - 0.5) * vec2(u_size.x / max(u_size.x, u_size.y), u_size.y / max(u_size.x, u_size.y)) * 2.0;
     float m = smoothstep(0.35, 1.25, length(p));
     c = u_vignette > 0.0 ? c * (1.0 - m * u_vignette) : mix(c, vec3(1.0), m * -u_vignette);
   }
   if (u_grain > 0.0) {
     // About 1000 grains across the long side, whatever the output size.
-    vec2 p = v_uv * u_size / max(u_size.x, u_size.y) * 1000.0;
+    vec2 p = at * u_size / max(u_size.x, u_size.y) * 1000.0;
     c += (grainNoise(p) - 0.5) * u_grain * 0.4;
   }
 
@@ -204,6 +206,14 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     gl.activeTexture(gl.TEXTURE0);
   }
 
+  function setLook(adj) {
+    setCurves(adj.curves);
+    for (const [k, v] of Object.entries(NEUTRAL)) {
+      const n = Number(adj[k] ?? v);
+      gl.uniform1f(u('u_' + k), Number.isFinite(n) ? Math.max(-100, Math.min(100, n)) / 100 : 0);
+    }
+  }
+
   return {
     gl,
     /** An ImageBitmap, or decoded RAW: { width, height, data: Uint32Array (10-bit), base }. */
@@ -226,27 +236,36 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       texSize = [bitmap.width, bitmap.height];
     },
-    /** Draw at width×height using a geometry map and adjustment values (-100..100). */
-    draw(width, height, map, adj) {
+    /**
+     * Draw at width×height using a geometry map and adjustment values (-100..100).
+     * part: when drawing only a part of the photo, where it is, and the whole
+     * photo's size, so grain and vignette stay in place while zooming.
+     * before: draw the left share (0..1) without adjustments.
+     */
+    draw(width, height, map, adj, { part = null, size = null, before = 0 } = {}) {
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
       gl.viewport(0, 0, width, height);
       gl.uniform1i(u('u_img'), 0);
       gl.uniform1f(u('u_base'), base);
       gl.uniform1i(u('u_raw'), raw ? 1 : 0);
-      setCurves(adj.curves);
       gl.uniform2f(u('u_origin'), map.origin[0], map.origin[1]);
       gl.uniform2f(u('u_ax'), map.ax[0], map.ax[1]);
       gl.uniform2f(u('u_ay'), map.ay[0], map.ay[1]);
       gl.uniform2f(u('u_texel'), 1 / texSize[0], 1 / texSize[1]);
-      gl.uniform2f(u('u_size'), width, height);
-      for (const [k, v] of Object.entries(NEUTRAL)) {
-        const n = Number(adj[k] ?? v);
-        gl.uniform1f(u('u_' + k), Number.isFinite(n) ? Math.max(-100, Math.min(100, n)) / 100 : 0);
-      }
+      gl.uniform2f(u('u_size'), size?.w ?? width, size?.h ?? height);
+      gl.uniform4f(u('u_part'), part?.x ?? 0, part?.y ?? 0, part?.w ?? 1, part?.h ?? 1);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
+      setLook(adj);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (before > 0) {
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(0, 0, Math.round(width * before), height);
+        setLook({ ...NEUTRAL, curves: null });
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.disable(gl.SCISSOR_TEST);
+      }
     },
     destroy() {
       gl.deleteTexture(tex);

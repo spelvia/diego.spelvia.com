@@ -7,6 +7,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 ## Features
 
 - Light, colour and detail sliders (type a value or double-click to reset), RGB and per-channel curves, crop, rotate, flip, undo.
+- Zoom up to 800% (pinch, Ctrl + wheel, double-click), press and hold to see the original, before/after divider.
 - Presets with an amount slider. Your own are kept in this browser (`localStorage`) and can be exported and imported as JSON. Lightroom `.xmp` presets import too: basic sliders, curves, grain and vignette map across; colour mixer, colour grading, whites/blacks, texture, clarity and dehaze do not, and the app says so.
 - Camera RAW (LibRaw): decoded at 16 bits, edited at 10 bits per channel with the sensor's highlight headroom. Sensors over 40 MP are decoded at half size. Unsupported formats open the JPEG preview inside the file.
 - Export as JPEG, PNG or WebP with your own file name.
@@ -34,6 +35,7 @@ npm ci --ignore-scripts
 npm run dev        # http://localhost:5173
 npm test
 npm run test:app       # drives the built site in Brave, with production headers and then offline
+                       # PART=1 and PART=2 with different PORTs run it in two halves at once
                        # RAW_SAMPLES=dir decodes your own RAW files (raw.pixls.us has CC0 ones)
 npm run test:browser   # exports through the real renderer in Brave (macOS) and checks grain is in the file
 npm run build && npx wrangler dev   # serves dist/ with the production headers

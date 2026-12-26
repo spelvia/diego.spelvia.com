@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sniff, safeBaseName } from '../src/lib/image.js';
+import { fitScale, pan, photoBox, visible, zoomTo } from '../src/lib/view.js';
 import { FULL, sourceMap, outputSize, rotateCW, rotateCCW, flipH, flipV } from '../src/lib/geometry.js';
 
 const b = (...x) => Uint8Array.from([...x, ...Array(32).fill(0)]).subarray(0, 32);
@@ -61,4 +62,21 @@ test('crop follows the image through rotation', () => {
   near(at(sourceMap(g), 0, 0), at(sourceMap(r), 1, 0));  // same source corner
   assert.deepEqual(outputSize(g, 400, 400), { w: 200, h: 100 });
   assert.deepEqual(outputSize(r, 400, 400), { w: 100, h: 200 });
+});
+
+test('zoom keeps the point under the cursor, and panning stops at the edges', () => {
+  const size = { w: 4000, h: 3000 }, stage = { w: 800, h: 600 }, pad = { x: 30, top: 30, bottom: 50 }, dpr = 2;
+  const fit = fitScale(size, stage, pad), b0 = photoBox(size, stage, pad, null, dpr);
+  assert.ok(b0.x >= 30 && b0.y >= 30 && b0.y + b0.h <= 550.5);
+  assert.equal(visible(b0, stage, dpr).part.w.toFixed(2), '1.00');
+  const under = (b, x, y) => [(x - b.x) / b.w, (y - b.y) / b.h];
+  const z = zoomTo(b0, stage, 0.5, 300, 250, fit, dpr), b1 = photoBox(size, stage, pad, z, dpr);
+  under(b0, 300, 250).forEach((v, i) => assert.ok(Math.abs(v - under(b1, 300, 250)[i]) < 1e-3));
+  // 100% (0.5 CSS px at dpr 2): one canvas pixel per photo pixel, on whole pixels.
+  const v = visible(b1, stage, dpr);
+  assert.equal(v.px, 1600); assert.ok(Math.abs(v.part.w * 4000 - 1600) < 1e-6);
+  assert.ok(Math.abs(v.part.x * 4000 - Math.round(v.part.x * 4000)) < 1e-6);
+  const far = photoBox(size, stage, pad, pan(z, b1, stage, 1e5, -1e5), dpr);
+  assert.equal(far.x, 0); assert.equal(far.y + far.h, 600);
+  assert.equal(zoomTo(b1, stage, 0.01, 0, 0, fit, dpr), null);
 });

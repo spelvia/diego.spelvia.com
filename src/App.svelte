@@ -7,10 +7,13 @@
   import { FULL, freshGeo, sourceMap, orientedSize, outputSize, rotateCW, rotateCCW, flipH, flipV } from './lib/geometry.js';
   import { FORMATS, exportImage, download } from './lib/exporter.js';
   import { autosaveOn, clearSession, loadSession, markRestoring, restoreCrashed, saveSession, setAutosave } from './lib/session.js';
+  import { closeScale, fitScale, pan, photoBox, subCrop, visible, zoomTo } from './lib/view.js';
+  import { gestures } from './lib/gestures.js';
   import Slider from './lib/Slider.svelte';
   import Crop from './lib/Crop.svelte';
   import Curves from './lib/Curves.svelte';
   import Presets from './lib/Presets.svelte';
+  import Split from './lib/Split.svelte';
   import Shortcuts from './lib/Shortcuts.svelte';
 
   const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp,image/heic,image/heif,' +
@@ -37,6 +40,10 @@
   let cropDraft = $state({ ...FULL });
   let aspect = $state(null);
   let comparing = $state(false);
+  let zoom = $state.raw(null); // see view.js
+  let dpr = $state(1);
+  let split = $state(false); // before/after side by side
+  let splitAt = $state(0.5);
 
   let past = $state.raw([]);
   let future = $state.raw([]);
@@ -73,6 +80,11 @@
     const mq = matchMedia('(max-width: 820px)');
     const onWidth = () => (narrow = mq.matches);
     onWidth();
+    const onDpr = () => {
+      dpr = Math.min(window.devicePixelRatio || 1, 3);
+      matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', onDpr, { once: true });
+    };
+    onDpr();
     mq.addEventListener('change', onWidth);
     maxTex = maxTextureSize();
     try {
@@ -217,6 +229,8 @@
       outName = saved?.edits.outName || `${loaded.name}-pandora`;
       applied = saved?.edits.applied ?? null;
       hovered = null;
+      zoom = null;
+      split = false;
       adj = saved?.edits.adj ?? { ...NEUTRAL_LOOK };
       geo = saved?.edits.geo ?? freshGeo();
       tab = 'edit';
@@ -261,22 +275,37 @@
 
   const size = $derived(img ? outputSize(geo, img.bitmap.width, img.bitmap.height, mode === 'crop' ? FULL : geo.crop) : null);
 
-  const fit = $derived.by(() => {
-    if (!size || !stageW || !stageH) return null;
-    const pad = narrow ? 14 : 32;
-    const s = Math.min((stageW - pad * 2) / size.w, (stageH - pad * 2) / size.h, 1);
-    return { w: Math.max(1, Math.floor(size.w * s)), h: Math.max(1, Math.floor(size.h * s)) };
+  const stage = $derived({ w: stageW, h: stageH });
+  // Room for the view buttons below the photo; on a phone they lie on top of it.
+  const pad = $derived(narrow ? { x: 14, top: 14, bottom: 14 } : { x: 32, top: 32, bottom: 52 });
+  const shown = $derived(mode === 'crop' ? null : zoom);
+  const box = $derived(size && stageW && stageH ? photoBox(size, stage, pad, shown, dpr) : null);
+  const vis = $derived(box && visible(box, stage, dpr));
+
+  function zoomBy(factor, x = stageW / 2, y = stageH / 2) {
+    if (box) zoom = zoomTo(box, stage, box.s * factor, x, y, fitScale(size, stage, pad), dpr);
+  }
+  function toggleZoom(x = stageW / 2, y = stageH / 2) {
+    if (!box) return;
+    const fit = fitScale(size, stage, pad);
+    zoom = zoom ? null : zoomTo(box, stage, closeScale(fit, dpr), x, y, fit, dpr);
+  }
+  const stageGestures = (el) => gestures(el, {
+    enabled: () => !!img && mode !== 'crop',
+    onpan: (dx, dy) => { zoom = pan(zoom, box, stage, dx, dy); },
+    onzoom: zoomBy,
+    ontoggle: toggleZoom,
+    onhold: (on) => (comparing = on),
   });
 
   let frame = 0;
   $effect(() => {
-    if (!img || !canvas || !fit || !size) return;
+    if (!img || !canvas || !vis || !size) return;
     const a = comparing ? NEUTRAL_LOOK : hovered ?? $state.snapshot(adj);
     const g = $state.snapshot(geo);
-    const map = sourceMap(g, mode === 'crop' ? FULL : g.crop);
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.min(size.w, Math.round(fit.w * dpr));
-    const h = Math.min(size.h, Math.round(fit.h * dpr));
+    const { px: w, py: h, part } = vis;
+    const map = sourceMap(g, subCrop(mode === 'crop' ? FULL : g.crop, part));
+    const opts = { part, size, before: split && !comparing && mode !== 'crop' ? splitAt : 0 };
     const bitmap = img.bitmap;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
@@ -284,7 +313,7 @@
         if (renderer && renderer.canvas !== canvas) { renderer.destroy(); renderer = null; }
         if (!renderer) { renderer = createRenderer(canvas); renderer.canvas = canvas; }
         if (renderer.bitmap !== bitmap) { renderer.upload(bitmap); renderer.bitmap = bitmap; }
-        renderer.draw(w, h, map, a);
+        renderer.draw(w, h, map, a, opts);
       } catch (e) {
         glError = 'The preview could not be drawn: ' + (e?.message ?? 'WebGL error');
       }
@@ -333,6 +362,7 @@
     tab = t;
   }
   function keepCrop() {
+    if (JSON.stringify(geo.crop) !== JSON.stringify(cropDraft)) zoom = null;
     geo = { ...$state.snapshot(geo), crop: { ...cropDraft } };
     commit();
   }
@@ -342,6 +372,7 @@
     setTab('edit');
   }
 
+  const isOpen = (g) => (narrow ? section === g.group : !folded[g.group]);
   const changedIn = (g) => (g.items ? g.items.some(([k]) => adj[k] !== 0) : !!adj.curves);
   function resetSection(g) {
     if (g.items) for (const [k] of g.items) adj[k] = 0;
@@ -471,6 +502,10 @@
     else if (e.key === '?') help = true;
     else if (mod || e.altKey) return;
     else if (img && { p: 1, e: 1, c: 1 }[e.key.toLowerCase()]) setTab({ p: 'presets', e: 'edit', c: 'crop' }[e.key.toLowerCase()]);
+    else if (img && mode !== 'crop' && e.key.toLowerCase() === 'z') toggleZoom();
+    else if (img && mode !== 'crop' && (e.key === '+' || e.key === '=')) zoomBy(1.5);
+    else if (img && mode !== 'crop' && e.key === '-') zoomBy(1 / 1.5);
+    else if (img && mode !== 'crop' && e.key.toLowerCase() === 'y') split = !split;
     else if (mode === 'crop' && e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) applyCrop();
     else if (mode === 'crop' && e.key === 'Escape') cancelCrop();
   }
@@ -514,7 +549,7 @@
   </header>
 
   <main>
-    <section class={['stage', { open: img }]} bind:clientWidth={stageW} bind:clientHeight={stageH} aria-label="Preview">
+    <section class={['stage', { zoomed: shown }]} {@attach stageGestures} bind:clientWidth={stageW} bind:clientHeight={stageH} aria-label="Preview">
       {#if glError}
         <div class="empty"><p class="lede">{glError}</p></div>
       {:else if !img}
@@ -533,13 +568,24 @@
           <p class="fine">JPEG, PNG, WebP, AVIF, GIF, BMP, HEIC (Safari) and camera RAW. Location and camera details are removed on export unless you choose to keep them.</p>
         </div>
       {:else}
-        <div class="frame" style:width={`${fit?.w ?? 0}px`} style:height={`${fit?.h ?? 0}px`}>
+        <div class="frame" style:left={`${vis?.x ?? 0}px`} style:top={`${vis?.y ?? 0}px`} style:width={`${vis?.w ?? 0}px`} style:height={`${vis?.h ?? 0}px`}>
           <canvas bind:this={canvas} aria-label="Edited image"></canvas>
           {#if mode === 'crop'}
             <Crop bind:rect={cropDraft} {ratio} />
           {/if}
-          {#if comparing}<span class="badge">Original</span>{/if}
+          {#if comparing}<span class="badge">Original</span>
+          {:else if split && mode !== 'crop'}<Split bind:at={splitAt} />{/if}
         </div>
+        {#if mode !== 'crop'}
+          <div class="view" data-own-pointer role="group" aria-label="View">
+            <button onclick={() => zoomBy(1 / 1.5)} disabled={!zoom} aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
+            <button class="mono amount" onclick={() => toggleZoom()} aria-label={zoom ? 'Fit the photo on screen' : 'Zoom to 100%'} title={zoom ? 'Fit (Z)' : 'Zoom to 100% (Z)'}>{zoom ? `${Math.round(zoom.s * dpr * 100)}%` : 'Fit'}</button>
+            <button onclick={() => zoomBy(1.5)} aria-label="Zoom in" title="Zoom in (+)">+</button>
+            <button class={{ on: split }} aria-pressed={split} onclick={() => (split = !split)} aria-label="Before and after" title="Before and after (Y). Or press and hold the photo.">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM12 2v20" /><path d="M12 5h8v14h-8z" class="fill" /></svg>
+            </button>
+          </div>
+        {/if}
       {/if}
       {#if dragging && !glError}<div class="drop" aria-hidden="true"><span>Drop to open</span></div>{/if}
     </section>
@@ -618,18 +664,17 @@
           </div>
         {/if}
         {#each SECTIONS as g (g.group)}
-          {@const open = narrow ? section === g.group : !folded[g.group]}
-          {#if open || !narrow}
+          {#if isOpen(g) || !narrow}
             <div class="block">
               {#if !narrow || changedIn(g)}
                 <div class="head">
                   {#if !narrow}
-                    <button class="fold kicker" aria-expanded={open} onclick={() => (folded[g.group] = open)}>{g.group}{#if !open && changedIn(g)}<span class="dot" title="Changed"></span>{/if}</button>
+                    <button class="fold kicker" aria-expanded={isOpen(g)} onclick={() => (folded[g.group] = isOpen(g))}>{g.group}{#if !isOpen(g) && changedIn(g)}<span class="dot" title="Changed"></span>{/if}</button>
                   {/if}
                   {#if changedIn(g)}<button class="link" aria-label={`Reset ${g.group}`} onclick={() => resetSection(g)}>Reset</button>{/if}
                 </div>
               {/if}
-              {#if open}
+              {#if isOpen(g)}
                 {#if g.group === 'Curves'}
                   <Curves curves={adj.curves} onchange={(c) => (adj.curves = c)} oncommit={commit} />
                 {:else}
@@ -645,14 +690,6 @@
         {/each}
         <div class="block">
           <div class="row">
-            <button
-              class="pill ghost"
-              onpointerdown={() => (comparing = true)}
-              onpointerup={() => (comparing = false)}
-              onpointerleave={() => (comparing = false)}
-              onpointercancel={() => (comparing = false)}
-              title="Hold to see the original. Or hold the \ key."
-            >Hold to compare</button>
             <button class="pill ghost" onclick={resetAll}>Reset all</button>
           </div>
         </div>
