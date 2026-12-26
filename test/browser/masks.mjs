@@ -7,12 +7,13 @@ import { sleep } from './harness.mjs';
 import { MASK_SLIDERS } from '../../src/lib/masks.js';
 import { run } from './kit.mjs';
 
-await run(async ({ page, tmp, URL_, step, shot, open, save, slide, box, read, drag, press, has, value, noErrors }) => {
+await run(async ({ page, tmp, URL_, step, shot, open, save, slide, box, read, drag, press, has, value, photo, noErrors }) => {
   // Colour patches with a fine pattern, so every slider has something to change.
   const file = join(tmp, 'field.png');
   writeFileSync(file, Buffer.from(await page.eval(`(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 400; const x = c.getContext('2d');
     for (let i = 0; i < 80; i++) for (let j = 0; j < 40; j++) { x.fillStyle = 'hsl(' + (Math.floor(i / 10) * 45) + ' 40% ' + (25 + 5 * Math.floor(j / 5) + ((i + j) % 2) * 6) + '%)'; x.fillRect(i * 10, j * 10, 10, 10); }
     return c.toDataURL('image/png').split(',')[1]; })()`), 'base64'));
+  await open(photo); // with two photos the strip is there from the start, so the preview keeps its size
   await open(file);
   // Right beside an edge of the pattern, where sharpen and texture act.
   const grid = Array.from({ length: 128 }, (_, i) => [((i % 16) * 50 + 30.5) / 800, (Math.floor(i / 16) * 50 + 26.5) / 400]);

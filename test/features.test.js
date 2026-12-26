@@ -4,7 +4,7 @@ import { outputName, sniff } from '../src/lib/image.js';
 import { buildLUT, cleanCurves, cleanPoints, interpolator, scaleCurves } from '../src/lib/curves.js';
 import { BUILT_IN, cleanLook, fromLightroom, loadPresets, mergePresets, NEUTRAL_LOOK, sameLook, scaleLook, storePresets } from '../src/lib/presets.js';
 import { buildExif, describe, embedExif, parseTiff, readMetadata } from '../src/lib/metadata.js';
-import { cleanEdits } from '../src/lib/session.js';
+import { cleanEdits } from '../src/lib/library.js';
 import { neutralise } from '../src/lib/white.js';
 import { countPixels } from '../src/lib/histogram.js';
 import { gradingValues, hueRgb } from '../src/lib/colour.js';

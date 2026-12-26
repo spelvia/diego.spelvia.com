@@ -6,11 +6,10 @@ import { orientedSize, sourceMap } from './geometry.js';
 import { subCrop } from './view.js';
 import { countPixels } from './histogram.js';
 import { readPixels, shrinkRaw } from './pixels.js';
-
-const SIDE = 320;
+import { THUMB, toJpeg } from './image.js';
 
 export async function createProxy(bitmap) {
-  const k = Math.min(1, SIDE / Math.max(bitmap.width, bitmap.height));
+  const k = Math.min(1, THUMB / Math.max(bitmap.width, bitmap.height));
   const w = Math.max(1, Math.round(bitmap.width * k)), h = Math.max(1, Math.round(bitmap.height * k));
   const small = bitmap.data ? shrinkRaw(bitmap, w, h)
     : await createImageBitmap(bitmap, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' });
@@ -27,6 +26,14 @@ export async function createProxy(bitmap) {
       renderer.draw(side, side, sourceMap(geo, subCrop(geo.crop, part), { w, h }), look, { part, size: { w: cw, h: ch } });
       target.width = target.height = side;
       target.getContext('2d').drawImage(gl, 0, 0);
+    },
+    /** The edited photo as a small JPEG, for the filmstrip. */
+    thumb(geo, look) {
+      const o = orientedSize(geo, w, h), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(o.w * geo.crop.w)); c.height = Math.max(1, Math.round(o.h * geo.crop.h));
+      renderer.draw(c.width, c.height, sourceMap(geo, geo.crop, { w, h }), look);
+      c.getContext('2d').drawImage(gl, 0, 0);
+      return toJpeg(c);
     },
     histogram(geo, look) {
       const o = orientedSize(geo, w, h), cw = Math.max(1, Math.round(o.w * geo.crop.w)), ch = Math.max(1, Math.round(o.h * geo.crop.h));

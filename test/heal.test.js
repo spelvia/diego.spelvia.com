@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_SPOTS, cleanSpots, findSource, heal, radiusOf, sizeOf, windowOf } from '../src/lib/heal.js';
-import { cleanEdits } from '../src/lib/session.js';
+import { cleanEdits } from '../src/lib/library.js';
 
 import { shrinkRgb } from '../src/lib/pixels.js';
 

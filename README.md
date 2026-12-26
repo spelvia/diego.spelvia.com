@@ -16,7 +16,8 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 - Presets with an amount slider, each previewed on your photo. Your own are kept in this browser (`localStorage`) and can be exported and imported as JSON. Lightroom `.xmp` presets import too: basic sliders, curves, colour mixer, colour grading, texture, clarity, dehaze, noise reduction, grain and vignette map across; camera calibration and perspective do not, and the app says so.
 - Camera RAW (LibRaw): decoded at 16 bits, edited at 10 bits per channel with the sensor's highlight headroom. Sensors over 40 MP are decoded at half size. Unsupported formats open the JPEG preview inside the file.
 - Export as JPEG, PNG or WebP with your own file name.
-- Autosave: the last photo and its edits are kept in this browser (IndexedDB) and come back when the page is reopened. It can be turned off, and the saved copy deleted, in the app.
+- Library: open many photos at once and move between them in a filmstrip or grid. Each keeps its own edits, file name and, while the page is open, undo steps.
+- Autosave: photos and their edits are kept in this browser (IndexedDB) and come back when the page is reopened. The app shows the space used and warns when it runs out. It can be turned off, and the copies deleted, in the app. It is a workspace, not a backup: browsers may clear it.
 - Works offline after the first visit.
 
 ## Security model
@@ -29,7 +30,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 - **No third parties.** No analytics, CDNs or remote fonts.
 - **Isolation.** COOP/COEP/CORP same-origin, `frame-ancestors 'none'`, a deny-all Permissions-Policy, HSTS, `Referrer-Policy: no-referrer`.
 - **Untrusted input.** Files are identified by magic bytes, capped at 200 MB, and scaled to ~16.7 MP. SVG is rejected. Preset files are validated field by field. File names are cleaned.
-- **The autosaved photo stays on the device**, as the original file with its metadata, readable by anyone using that browser profile. Saved edits are validated when read back.
+- **The library stays on the device**, as the original files with their metadata, readable by anyone using that browser profile. Saved edits are validated when read back.
 - **Metadata is removed on export by default.** Keeping it is a choice, with or without location. It is rebuilt from an allow-list of EXIF tags, never copied: maker notes, thumbnails, XMP and IPTC are always dropped.
 - **Supply chain.** Exact versions, `ignore-scripts`, `npm audit` in CI, GitHub Actions pinned by commit SHA, Dependabot.
 
@@ -40,7 +41,7 @@ npm ci --ignore-scripts
 npm run dev        # http://localhost:5173
 npm test               # unit tests
 npm run test:app       # builds, then drives the site in Brave with its production headers (test/browser/all.mjs)
-npm run test:app -- files   # one suite: flows-1, flows-2, files, controls, grain
+npm run test:app -- files   # one suite: flows-1, flows-2, files, controls, masks, heal, library, grain
 RAW_SAMPLES=dir node test/browser/app.mjs   # decodes your own RAW files (raw.pixls.us has CC0 ones)
 npm run build && npx wrangler dev   # serves dist/ with the production headers
 ```

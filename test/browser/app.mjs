@@ -66,9 +66,9 @@ await run(async ({ page, tmp, URL_, step: always, shot, status, open, save, setT
     await page.click('Reset all');
   }, 1);
 
-  await step('autosave: edits survive a reload, replacing asks, clearing deletes', async () => {
+  await step('autosave: edits survive a reload, removing deletes', async () => {
     const value = () => page.eval("document.querySelector('#exposure')?.value");
-    const saved = () => page.eval("new Promise((res) => { const r = indexedDB.open('pandora', 1); r.onsuccess = () => { const q = r.result.transaction('session').objectStore('session').getAllKeys(); q.onsuccess = () => { r.result.close(); res(q.result.join()); }; }; })");
+    const saved = () => page.eval("new Promise((res) => { const r = indexedDB.open('pandora'); r.onsuccess = () => { const q = r.result.transaction('files').objectStore('files').count(); q.onsuccess = () => { r.result.close(); res(q.result); }; }; })");
     await slide('exposure', 40); await page.click('Crop'); await page.click('Rotate left', '.tools'); await page.click('Export');
     await setText('.suffixed input', 'kept name'); await sleep(900);
     const before = await mean();
@@ -80,24 +80,19 @@ await run(async ({ page, tmp, URL_, step: always, shot, status, open, save, setT
     await sleep(300);
     const after = await mean();
     assert.ok(before.every((v, i) => Math.abs(v - after[i]) < 1), `${before} vs ${after}`);
-    // Refusing to replace an edited photo keeps it.
-    page.accept = false;
-    await page.files('input[accept*=".dng"]', [photo]); await sleep(500);
-    assert.match(page.dialogs.join(), /Open another photo/); assert.equal(await value(), '40');
-    page.accept = true;
     // A photo that crashed the tab while opening is offered, not reopened.
-    await page.eval("localStorage.setItem('pandora.restoring', '1')");
+    await page.eval("localStorage.setItem('pandora.restoring', localStorage.getItem('pandora.open'))");
     await page.goto(URL_); await page.wait("!!document.querySelector('.last')", 'offer to try again');
     await page.click('Try again'); await page.wait("!!document.querySelector('#exposure')", 'photo to come back');
     assert.equal(await page.eval("localStorage.getItem('pandora.restoring')"), null);
     // Turned off: nothing stored.
     await page.click('Export');
     await page.eval("document.querySelector('.check input').click()"); await sleep(300);
-    assert.equal(await saved(), '');
+    assert.equal(await saved(), 0);
     await page.eval("document.querySelector('.check input').click()"); await sleep(500);
-    assert.equal(await saved(), 'edits,photo');
-    await page.click('Clear saved photo'); await sleep(500);
-    assert.equal(await saved(), '');
+    assert.equal(await saved(), 1);
+    await page.click('Remove this photo'); await sleep(500);
+    assert.equal(await saved(), 0);
     await page.goto(URL_); await sleep(500);
     assert.equal(await value(), undefined);
     await open(photo);
@@ -319,7 +314,7 @@ await run(async ({ page, tmp, URL_, step: always, shot, status, open, save, setT
     assert.equal(await page.eval("fetch('/').then(() => 'open', () => 'blocked')"), 'blocked', 'offline copy keeps its CSP');
     await page.wait("document.querySelector('footer').textContent.includes('Ready offline')", 'offline label');
     await page.wait("!!document.querySelector('#exposure')", 'the last photo, offline', 90_000);
-    await page.click('Export'); await page.click('Clear saved photo'); await sleep(300);
+    await page.click('Export'); await page.click('Remove this photo'); await sleep(300);
     await open(photo);
     if (!dir && PART !== 2) { await page.click('Presets'); await page.click('Yours', '.tabs'); await page.click('<b>Mine</b>'); }
     await page.click('Export'); await setText('.suffixed input', 'offline'); await save('offline.jpg');

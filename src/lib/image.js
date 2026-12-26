@@ -3,7 +3,7 @@
 // size-limited, and decoded by the browser's own image decoder into an
 // ImageBitmap. Nothing is sent anywhere; the page's CSP forbids network access.
 
-import { readMetadata } from './metadata.js';
+import { orientation, readMetadata } from './metadata.js';
 import { findPreview } from './preview.js';
 
 export const MAX_FILE_BYTES = 200 * 1024 * 1024; // 200 MB
@@ -39,20 +39,74 @@ export function sniff(bytes) {
 
 export class ImageError extends Error {}
 
+/** Check a user-supplied file and return its format; throws an ImageError to show. */
+export async function identify(file) {
+  if (!(file instanceof Blob)) throw new ImageError('That is not a file.');
+  if (file.size === 0) throw new ImageError('That file is empty.');
+  if (file.size > MAX_FILE_BYTES) throw new ImageError('That file is over 200 MB.');
+  const format = sniff(new Uint8Array(await file.slice(0, 32).arrayBuffer()));
+  if (!format) throw new ImageError('Not a supported image. Use JPEG, PNG, WebP, AVIF, GIF, BMP, HEIC (Safari) or camera RAW.');
+  return format;
+}
+
+const undecodable = (format) => new ImageError(format === 'heic'
+  ? 'This browser cannot decode HEIC. Try Safari, or convert to JPEG first.'
+  : 'The image could not be decoded. It may be damaged.');
+
+/** The JPEG preview inside a RAW file and the clockwise turn that makes it upright, or null. */
+function previewOf(bytes, meta) {
+  const preview = findPreview(bytes);
+  if (!preview) return null;
+  // Many cameras note only in the RAW file itself that it was held sideways.
+  const turn = orientation(readMetadata(preview, 'jpeg')) ? 0 : { 3: 180, 6: 90, 8: 270 }[orientation(meta)] ?? 0;
+  return { preview, turn };
+}
+
+/** Draw a bitmap at w×h, turned clockwise, onto a new canvas. */
+function drawTurned(b, w, h, turn) {
+  const c = document.createElement('canvas'), side = turn % 180 !== 0;
+  c.width = side ? h : w; c.height = side ? w : h;
+  const x = c.getContext('2d');
+  x.imageSmoothingQuality = 'high';
+  x.translate(c.width / 2, c.height / 2); x.rotate(turn * Math.PI / 180);
+  x.drawImage(b, -w / 2, -h / 2, w, h);
+  return c;
+}
+
+/** Longest side of the pictures in the filmstrip. */
+export const THUMB = 320;
+
+/**
+ * A small JPEG of a file for the filmstrip, without opening it fully. RAW files
+ * use the preview inside them; null when there is none.
+ */
+export async function makeThumb(file, format) {
+  let source = file, turn = 0;
+  if (format === 'raw') {
+    const all = new Uint8Array(await file.arrayBuffer()), found = previewOf(all, readMetadata(all, 'raw'));
+    if (!found) return null;
+    ({ turn } = found);
+    source = new Blob([found.preview]);
+  }
+  let b;
+  try { b = await createImageBitmap(source, { imageOrientation: 'from-image' }); } catch {
+    if (format === 'raw') return null;
+    throw undecodable(format);
+  }
+  const k = Math.min(1, THUMB / Math.max(b.width, b.height)), w = Math.max(1, Math.round(b.width * k)), h = Math.max(1, Math.round(b.height * k));
+  const c = drawTurned(b, w, h, turn);
+  b.close();
+  return toJpeg(c);
+}
+export const toJpeg = (canvas) => new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+
 /**
  * Decode a user-supplied File into an ImageBitmap no larger than the limits.
  * Returns { bitmap, name, format, meta, downscaled, original: {w, h}, note }.
  * For RAW files `bitmap` is decoded 10-bit data that the renderer also takes.
  */
 export async function loadImage(file, maxTexture) {
-  if (!(file instanceof Blob)) throw new ImageError('That is not a file.');
-  if (file.size === 0) throw new ImageError('That file is empty.');
-  if (file.size > MAX_FILE_BYTES) throw new ImageError('That file is over 200 MB.');
-
-  const head = new Uint8Array(await file.slice(0, 32).arrayBuffer());
-  const format = sniff(head);
-  if (!format) throw new ImageError('Not a supported image. Use JPEG, PNG, WebP, AVIF, GIF, BMP, HEIC (Safari) or camera RAW.');
-
+  const format = await identify(file);
   const meta = readMetadata(new Uint8Array(await file.arrayBuffer()), format);
   if (format === 'raw') return loadRaw(file, maxTexture, meta);
 
@@ -61,9 +115,7 @@ export async function loadImage(file, maxTexture) {
     // EXIF orientation is applied; the metadata itself is never kept.
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   } catch {
-    throw new ImageError(format === 'heic'
-      ? 'This browser cannot decode HEIC. Try Safari, or convert to JPEG first.'
-      : 'The image could not be decoded. It may be damaged.');
+    throw undecodable(format);
   }
 
   const original = { w: bitmap.width, h: bitmap.height };
@@ -121,13 +173,19 @@ function decodeRaw(buffer, maxTexture) {
 async function loadRaw(file, maxTexture, meta) {
   const out = await decodeRaw(await file.arrayBuffer(), maxTexture).catch(async (error) => {
     // Many cameras' newest formats fail before LibRaw gets to their preview.
-    const preview = findPreview(new Uint8Array(await file.arrayBuffer()));
-    if (!preview) throw error;
-    return { preview };
+    const found = previewOf(new Uint8Array(await file.arrayBuffer()), meta);
+    if (!found) throw error;
+    return found;
   });
   if (out.preview) {
     // The sensor data cannot be read; use the camera's JPEG.
     const loaded = await loadImage(new File([out.preview], file.name), maxTexture);
+    if (out.turn) {
+      const b = loaded.bitmap;
+      loaded.bitmap = await createImageBitmap(drawTurned(b, b.width, b.height, out.turn));
+      b.close();
+      if (out.turn !== 180) loaded.original = { w: loaded.original.h, h: loaded.original.w };
+    }
     return { ...loaded, meta: meta ?? loaded.meta, note: 'This RAW file could not be decoded, so the preview JPEG inside it was opened instead.' };
   }
   const { width, height, data, base, original } = out;

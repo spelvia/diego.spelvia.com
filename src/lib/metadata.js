@@ -8,7 +8,7 @@ const UNIT = { 3: 2, 4: 4, 5: 4, 9: 4, 10: 4, 11: 4, 12: 8 };
 const MAX_VALUE = 4096;   // bytes per tag
 const MAX_EXIF = 60_000;  // a JPEG segment holds just under 64 KB
 
-const IFD0 = new Set([0x010e, 0x010f, 0x0110, 0x011a, 0x011b, 0x0128, 0x0131, 0x0132, 0x013b, 0x8298]);
+const IFD0 = new Set([0x010e, 0x010f, 0x0110, 0x0112, 0x011a, 0x011b, 0x0128, 0x0131, 0x0132, 0x013b, 0x8298]);
 const EXIF = new Set([
   0x829a, 0x829d, 0x8822, 0x8827, 0x8830, 0x8831, 0x8832, 0x9003, 0x9004, 0x9010, 0x9011, 0x9012,
   0x9201, 0x9202, 0x9203, 0x9204, 0x9205, 0x9206, 0x9207, 0x9208, 0x9209, 0x920a, 0x9286, 0x9290, 0x9291, 0x9292,
@@ -171,6 +171,9 @@ const READERS = { jpeg: fromJpeg, png: fromPng, webp: fromWebp, heic: fromHeif, 
 export function readMetadata(bytes, format) {
   try { return READERS[format]?.(bytes) ?? null; } catch { return null; }
 }
+
+/** How the camera was held, as an EXIF number (1 is upright), or 0 when the file does not say. */
+export const orientation = (meta) => { const e = meta?.ifd0.get(0x0112); return e?.type === 3 ? e.data[0] : 0; };
 
 /** Short facts for display. */
 export function describe(meta) {

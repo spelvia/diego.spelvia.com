@@ -4,7 +4,7 @@
 //   SHOTS=dir   save screenshots
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { buildExif, embedExif } from '../../src/lib/metadata.js';
@@ -36,7 +36,9 @@ export async function run(suite) {
     await page.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: tmp });
     const shot = (n) => shots && page.screenshot(join(shots, `${n}.png`));
     const status = () => page.eval("document.querySelector('[role=status]').textContent.trim()");
+    let touched = Date.now() / 1000;
     const open = async (path, ms) => {
+      utimesSync(path, ++touched, touched); // a new date makes it a new photo, not the one already in the library
       await page.wait("!document.querySelector('nav button').disabled", 'idle');
       await page.eval("window.__before = document.querySelector('footer .mono').textContent");
       await page.files('input[accept*=".dng"]', [path]);
