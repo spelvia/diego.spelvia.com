@@ -17,7 +17,7 @@ export async function createProxy(bitmap) {
   const px = readPixels(small, w, h);
   const gl = document.createElement('canvas');
   const renderer = createRenderer(gl);
-  renderer.upload(small); // stays open: the renderer reads it again for the detail tools
+  renderer.upload(small, bitmap.width / bitmap.height); // stays open: the renderer reads it again for the detail tools
 
   return {
     /** Draw the middle square of the edited photo onto a 2D canvas. */

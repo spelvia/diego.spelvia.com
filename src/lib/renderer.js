@@ -1,5 +1,6 @@
 import { buildLUT, LUT_SIZE } from './curves.js';
 import { localMaps } from './local.js';
+import { MASK_SLIDERS, MAX_MASKS, paint } from './masks.js';
 import { GRADING, MIXER, gradingValues, mixerValues } from './colour.js';
 
 // WebGL2 renderer: one fragment shader does geometry (via an affine UV map)
@@ -32,6 +33,11 @@ uniform sampler2D u_fine, u_coarse; // surroundings of each pixel, see local.js
 uniform vec3 u_air;     // colour of the haze
 uniform float u_lod;    // mip level being shown: 0 at 100% and closer
 uniform float u_gain;   // brings stored values to the scale of those maps
+uniform int u_masks, u_show;        // how many, and which one to paint red (-1: none)
+uniform vec4 u_maskA[8], u_maskB[8]; // see setMasks()
+uniform vec4 u_delta[32];           // four per mask, in the order of MASK_SLIDERS
+uniform vec2 u_side;                // photo size, long side 1
+uniform highp sampler2DArray u_brush;
 uniform bool u_mixed, u_graded;
 uniform vec3 u_mix[8];    // hue, saturation, brightness for each of HUES
 uniform vec3 u_zone[4];   // shadows, midtones, highlights, all
@@ -130,6 +136,47 @@ vec3 denoise(vec2 uv, vec3 c) {
   return c;
 }
 
+// Slider values at this pixel: the main ones plus those of each mask.
+float a_exposure, a_contrast, a_highlights, a_shadows, a_whites, a_blacks, a_temperature, a_tint, a_saturation, a_texture, a_clarity, a_dehaze, a_sharpen;
+
+float maskAt(int i, vec2 uv) {
+  vec4 a = u_maskA[i], b = u_maskB[i];
+  vec2 p = uv * u_side;
+  float m;
+  if (b.x < 0.5) m = textureLod(u_brush, vec3(uv, a.x), 0.0).r;
+  else if (b.x < 1.5) { vec2 d = a.zw - a.xy; m = 1.0 - smoothstep(0.0, 1.0, dot(p - a.xy, d) / max(dot(d, d), 1e-8)); }
+  else {
+    vec2 d = p - a.xy; float c = cos(b.z), s = sin(b.z);
+    m = 1.0 - smoothstep(1.0 - b.w, 1.002, length(vec2(c * d.x + s * d.y, c * d.y - s * d.x) / a.zw));
+  }
+  return b.y > 0.5 ? 1.0 - m : m;
+}
+
+// Returns the strength of the mask whose area is being shown.
+float blendMasks(vec2 uv) {
+  vec4 d[4] = vec4[4](vec4(0.0), vec4(0.0), vec4(0.0), vec4(0.0));
+  float shown = 0.0;
+  for (int i = 0; i < u_masks; i++) {
+    float m = maskAt(i, uv);
+    if (i == u_show) shown = m;
+    for (int k = 0; k < 4; k++) d[k] += u_delta[i * 4 + k] * m;
+  }
+  a_exposure = clamp(u_exposure + d[0].x, -1.0, 1.0);
+  a_contrast = clamp(u_contrast + d[0].y, -1.0, 1.0);
+  a_highlights = clamp(u_highlights + d[0].z, -1.0, 1.0);
+  a_shadows = clamp(u_shadows + d[0].w, -1.0, 1.0);
+  a_whites = clamp(u_whites + d[1].x, -1.0, 1.0);
+  a_blacks = clamp(u_blacks + d[1].y, -1.0, 1.0);
+  a_temperature = clamp(u_temperature + d[1].z, -1.0, 1.0);
+  a_tint = clamp(u_tint + d[1].w, -1.0, 1.0);
+  a_saturation = clamp(u_saturation + d[2].x, -1.0, 1.0);
+  a_texture = clamp(u_texture + d[2].y, -1.0, 1.0);
+  a_clarity = clamp(u_clarity + d[2].z, -1.0, 1.0);
+  a_dehaze = clamp(u_dehaze + d[2].w, -1.0, 1.0);
+  a_sharpen = clamp(u_sharpen + d[3].x, 0.0, 1.0);
+  return shown;
+}
+
 // Texture and clarity push a pixel away from its surroundings (or toward them);
 // dehaze removes the airlight, or adds it.
 vec3 local(vec2 uv, vec3 c) {
@@ -138,14 +185,14 @@ vec3 local(vec2 uv, vec3 c) {
   vec3 q = c * u_gain;
   float I = dot(q, LUMA);
   float r1 = (I + 0.03) / (max(fine.x * I + fine.y, 0.0) + 0.03), r2 = (I + 0.03) / (max(wide.x * I + wide.y, 0.0) + 0.03);
-  if (u_dehaze != 0.0) {
+  if (a_dehaze != 0.0) {
     float haze = clamp(wide.z * I + wide.w, 0.0, 1.0);
-    if (u_dehaze > 0.0) {
-      float t = max(1.0 - 0.9 * u_dehaze * haze, 0.15);
+    if (a_dehaze > 0.0) {
+      float t = max(1.0 - 0.9 * a_dehaze * haze, 0.15);
       q = max((q - u_air) / t + u_air, 0.0);
-    } else q = mix(q, u_air, -u_dehaze * (0.25 + 0.5 * haze));
+    } else q = mix(q, u_air, -a_dehaze * (0.25 + 0.5 * haze));
   }
-  float k1 = u_texture * (u_texture > 0.0 ? 1.6 : 0.9), k2 = u_clarity * (u_clarity > 0.0 ? 1.1 : 0.7);
+  float k1 = a_texture * (a_texture > 0.0 ? 1.6 : 0.9), k2 = a_clarity * (a_clarity > 0.0 ? 1.1 : 0.7);
   return q * clamp(pow(r1, k1) * pow(r2, k2), 0.25, 4.0) / u_gain;
 }
 
@@ -155,29 +202,30 @@ void main() {
   vec4 s = texture(u_img, uv);
   if (u_edges && any(greaterThan(abs(uv - 0.5), vec2(0.5)))) { o = vec4(0.0); return; } // beside a tilted photo
   vec3 c = s.rgb;
+  float shown = blendMasks(uv);
   if (u_noise > 0.0 || u_noiseColour > 0.0) c = denoise(uv, c);
 
-  if (u_sharpen > 0.0) {
+  if (a_sharpen > 0.0) {
     vec2 dx = vec2(u_texel.x, 0.0), dy = vec2(0.0, u_texel.y);
     vec3 blur = (texture(u_img, uv + dx).rgb + texture(u_img, uv - dx).rgb +
                  texture(u_img, uv + dy).rgb + texture(u_img, uv - dy).rgb) * 0.25;
     vec3 edge = s.rgb - blur;
     // With noise reduction on, do not sharpen the noise back in.
     if (u_noise > 0.0) edge *= smoothstep(0.0, 0.1 * u_noise, abs(dot(edge, LUMA)));
-    c = clamp(c + edge * u_sharpen * 3.0, 0.0, 1.0);
+    c = clamp(c + edge * a_sharpen * 3.0, 0.0, 1.0);
   }
   if (u_local) c = local(uv, c);
 
   // Exposure and white balance in linear light.
   c = pow(c, vec3(2.2));
-  c *= u_base * exp2(u_exposure * 2.0);
-  c *= vec3(1.0 + u_temperature * 0.3 + u_tint * 0.1, 1.0 - u_tint * 0.2, 1.0 - u_temperature * 0.3 + u_tint * 0.1);
+  c *= u_base * exp2(a_exposure * 2.0);
+  c *= vec3(1.0 + a_temperature * 0.3 + a_tint * 0.1, 1.0 - a_tint * 0.2, 1.0 - a_temperature * 0.3 + a_tint * 0.1);
   c = pow(max(c, 0.0), vec3(1.0 / 2.2));
 
   // RAW keeps highlights above white. Highlights < 0 pulls them back into range.
-  if (u_base > 1.0 && u_highlights < 0.0) {
+  if (u_base > 1.0 && a_highlights < 0.0) {
     float top = pow(u_base, 1.0 / 2.2), m = max(c.r, max(c.g, c.b));
-    if (m > 0.6) c *= mix(1.0, (0.6 + 0.4 * (min(m, top) - 0.6) / (top - 0.6)) / m, -u_highlights);
+    if (m > 0.6) c *= mix(1.0, (0.6 + 0.4 * (min(m, top) - 0.6) / (top - 0.6)) / m, -a_highlights);
   }
 
   // Default RAW contrast. Sensor data is flat; this curve was fitted to how
@@ -190,12 +238,12 @@ void main() {
   // Tone.
   c = pow(clamp(c, 0.0, 1.0), vec3(1.0 - u_brightness * 0.5));
   float L = dot(c, LUMA);
-  c += u_shadows * 0.45 * pow(1.0 - L, 3.0) * (u_shadows > 0.0 ? vec3(1.0) : c * 2.0);
-  c += u_highlights * 0.45 * pow(L, 3.0) * (u_highlights < 0.0 ? max(c, 0.0) * 2.0 : vec3(1.0));
+  c += a_shadows * 0.45 * pow(1.0 - L, 3.0) * (a_shadows > 0.0 ? vec3(1.0) : c * 2.0);
+  c += a_highlights * 0.45 * pow(L, 3.0) * (a_highlights < 0.0 ? max(c, 0.0) * 2.0 : vec3(1.0));
   // Whites and blacks move the end points: + is brighter, - is darker.
-  float white = 1.0 - u_whites * 0.25, black = u_blacks * -0.15;
+  float white = 1.0 - a_whites * 0.25, black = a_blacks * -0.15;
   c = (c - black) / (white - black);
-  float k = u_contrast > 0.0 ? 1.0 + u_contrast * 1.5 : 1.0 + u_contrast;
+  float k = a_contrast > 0.0 ? 1.0 + a_contrast * 1.5 : 1.0 + a_contrast;
   c = (c - 0.5) * k + 0.5;
   c = mix(c, c * 0.82 + 0.12, u_fade);
   c = clamp(c, 0.0, 1.0);
@@ -208,7 +256,7 @@ void main() {
   // Colour. The mixer comes before saturation, so it also shapes black and white.
   if (u_mixed) c = mixer(c);
   L = dot(c, LUMA);
-  c = mix(vec3(L), c, 1.0 + u_saturation);
+  c = mix(vec3(L), c, 1.0 + a_saturation);
   float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
   c = mix(vec3(L), c, 1.0 + u_vibrance * (1.0 - clamp(sat, 0.0, 1.0)));
   if (u_hue != 0.0) c = hueRotate(c, u_hue * 3.14159265);
@@ -231,6 +279,7 @@ void main() {
     if (max(c.r, max(c.g, c.b)) >= 254.5 / 255.0) c = vec3(0.9, 0.1, 0.1);
     else if (max(c.r, max(c.g, c.b)) < 0.5 / 255.0) c = vec3(0.1, 0.3, 1.0);
   }
+  if (u_show >= 0) c = mix(c, vec3(0.9, 0.1, 0.1), shown * 0.55);
   o = vec4(c, s.a);
 }`;
 
@@ -266,6 +315,9 @@ export const RANGES = Object.freeze(Object.fromEntries(
 
 // Sliders that are one shader number each.
 const SLIDERS = [...BASIC.flatMap((g) => g.items.map(([k]) => k)), 'gradeBalance'];
+
+// Masks that change something, or whose area is being shown.
+const activeMasks = (adj, show) => (adj.masks ?? []).filter((m) => (m.on && MASK_SLIDERS.some(([k]) => m.adj[k])) || m.id === show).slice(0, MAX_MASKS);
 
 function compile(gl, type, src) {
   const s = gl.createShader(type);
@@ -308,7 +360,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
   const u = (name) => (uniforms[name] ??= gl.getUniformLocation(prog, name));
 
   const tex = gl.createTexture();
-  let texSize = [1, 1];
+  let texSize = [1, 1], aspect = 1;
   let base = 1, raw = false;
 
   // Curves are a 1-pixel-high half-float texture on unit 1.
@@ -332,7 +384,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
   const maps = [gl.createTexture(), gl.createTexture()];
   let photo = null, mapped = null;
   function setLocal(adj) {
-    const on = ['texture', 'clarity', 'dehaze'].some((k) => adj[k]);
+    const on = [adj, ...activeMasks(adj).map((m) => m.adj)].some((a) => a.texture || a.clarity || a.dehaze);
     gl.uniform1i(u('u_local'), on ? 1 : 0);
     gl.uniform1i(u('u_fine'), 2);
     gl.uniform1i(u('u_coarse'), 3);
@@ -352,8 +404,48 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     gl.activeTexture(gl.TEXTURE0);
   }
 
-  function setLook(adj) {
+  // Painted masks are layers of one texture, on unit 4.
+  const brushTex = gl.createTexture();
+  let layers = [], layerSize = '';
+  function setMasks(adj, show) {
+    const list = activeMasks(adj, show), brushes = list.filter((m) => m.type === 'brush');
+    gl.uniform1i(u('u_brush'), 4);
+    gl.uniform1i(u('u_masks'), list.length);
+    gl.uniform1i(u('u_show'), show ? list.findIndex((m) => m.id === show) : -1);
+    if (!list.length) return;
+    const A = new Float32Array(MAX_MASKS * 4), B = new Float32Array(MAX_MASKS * 4), D = new Float32Array(MAX_MASKS * 16);
+    list.forEach((m, i) => {
+      if (m.type === 'brush') { A.set([brushes.indexOf(m), 0, 0, 0], i * 4); B.set([0, +m.invert, 0, 0], i * 4); }
+      else if (m.type === 'linear') { A.set([m.x0, m.y0, m.x1, m.y1], i * 4); B.set([1, +m.invert, 0, 0], i * 4); }
+      else { A.set([m.cx, m.cy, m.rx, m.ry], i * 4); B.set([2, +m.invert, m.turn, m.feather / 100], i * 4); }
+      MASK_SLIDERS.forEach(([k], n) => (D[i * 16 + n] = m.on ? (m.adj[k] || 0) / 100 : 0));
+    });
+    gl.uniform4fv(u('u_maskA'), A);
+    gl.uniform4fv(u('u_maskB'), B);
+    gl.uniform4fv(u('u_delta'), D);
+    gl.uniform2f(u('u_side'), Math.min(1, aspect), Math.min(1, 1 / aspect));
+    if (!brushes.length) return;
+    const maps = brushes.map((m) => paint(m.strokes, aspect)), { w, h } = maps[0], key = `${w}x${h}x${maps.length}`;
+    if (maps.every((m, i) => m === layers[i]) && key === layerSize) return;
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, brushTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    if (key !== layerSize) {
+      gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.R8, w, h, maps.length, 0, gl.RED, gl.UNSIGNED_BYTE, null);
+      for (const [p, val] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+        [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, p, val);
+      layers = [];
+      layerSize = key;
+    }
+    maps.forEach((m, i) => { if (m !== layers[i]) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, w, h, 1, gl.RED, gl.UNSIGNED_BYTE, m.data); });
+    layers = maps;
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  function setLook(adj, show = null) {
     setLocal(adj);
+    setMasks(adj, show);
     setCurves(adj.curves);
     for (const k of SLIDERS) {
       const n = Number(adj[k] ?? 0);
@@ -369,9 +461,13 @@ export function createRenderer(canvas, { preserve = false } = {}) {
 
   return {
     gl,
-    /** An ImageBitmap, or decoded RAW: { width, height, data: Uint32Array (10-bit), base }. */
-    upload(bitmap) {
+    /**
+     * An ImageBitmap, or decoded RAW: { width, height, data: Uint32Array (10-bit), base }.
+     * ratio: the full photo's width / height, when this is a small copy.
+     */
+    upload(bitmap, ratio = bitmap.width / bitmap.height) {
       photo = bitmap;
+      aspect = ratio;
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -392,13 +488,15 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     },
     /**
      * Draw at width×height using a geometry map and adjustment values (-100..100).
+     * adj.masks, if any: see masks.js.
      * part: when drawing only a part of the photo, where it is, and the whole
      * photo's size, so grain and vignette stay in place while zooming.
      * clip: paint lost highlights red and lost shadows blue.
+     * show: id of a mask whose area to paint red.
      * edges: leave the area outside the photo empty.
      * before: draw the left share (0..1) without adjustments.
      */
-    draw(width, height, map, adj, { part = null, size = null, before = 0, clip = false, edges = false } = {}) {
+    draw(width, height, map, adj, { part = null, size = null, before = 0, clip = false, edges = false, show = null } = {}) {
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
       gl.viewport(0, 0, width, height);
@@ -418,7 +516,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform1i(u('u_edges'), edges ? 1 : 0);
       gl.uniform1i(u('u_clipping'), clip ? 1 : 0);
-      setLook(adj);
+      setLook(adj, show);
       if (adj.noise || adj.noiseColour) {
         // Many samples per pixel: in strips, so a phone's GPU is never held for long.
         gl.enable(gl.SCISSOR_TEST);
@@ -437,6 +535,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       gl.deleteTexture(tex);
       gl.deleteTexture(curveTex);
       maps.forEach((t) => gl.deleteTexture(t));
+      gl.deleteTexture(brushTex);
       photo = mapped = null;
       gl.deleteBuffer(buf);
       gl.deleteProgram(prog);

@@ -1,11 +1,13 @@
 // Pointer, wheel and trackpad gestures on the preview.
 //   drag: pan    pinch, Ctrl+wheel: zoom    double tap: toggle zoom
 //   press and hold: compare with the original
+// While tool() is true, one finger or the mouse draws instead: ondraw(phase, points)
+// with phase 'start' | 'move' | 'end' | 'cancel'. Two fingers still zoom.
 const HOLD = 260, SLOP = 6, DOUBLE = 320;
 
-export function gestures(el, { enabled, onpan, onzoom, ontoggle, onhold, ontap }) {
+export function gestures(el, { enabled, onpan, onzoom, ontoggle, onhold, ontap, tool = () => false, ondraw }) {
   const down = new Map(); // pointerId -> { x, y }
-  let start = null, moved = false, holding = false, pinched = false, timer = 0, lastTap = null, gesture = 1;
+  let start = null, moved = false, holding = false, pinched = false, drawing = false, timer = 0, lastTap = null, gesture = 1;
 
   const at = (e) => { const b = el.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; };
   const middle = () => { const [a, b] = [...down.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) }; };
@@ -15,6 +17,8 @@ export function gestures(el, { enabled, onpan, onzoom, ontoggle, onhold, ontap }
     if (!enabled() || e.button !== 0 || e.target.closest('[data-own-pointer]')) return;
     down.set(e.pointerId, at(e));
     el.setPointerCapture(e.pointerId);
+    if (down.size === 1 && tool()) { pinched = false; drawing = true; ondraw('start', [at(e)]); return; }
+    if (drawing) { drawing = false; ondraw('cancel', []); moved = true; }
     if (down.size === 1) {
       start = { ...at(e), t: e.timeStamp }; moved = pinched = false;
       timer = setTimeout(() => { holding = true; onhold(true); }, HOLD);
@@ -24,7 +28,9 @@ export function gestures(el, { enabled, onpan, onzoom, ontoggle, onhold, ontap }
     const from = down.get(e.pointerId);
     if (!from) return;
     const to = at(e);
+    if (drawing) { const all = e.getCoalescedEvents?.() ?? []; ondraw('move', (all.length ? all : [e]).map(at)); return; }
     if (down.size === 1) {
+      if (!start) return; // left over from a pinch while drawing
       if (!moved && Math.hypot(to.x - start.x, to.y - start.y) < SLOP) return;
       moved = true;
       clearTimeout(timer);
@@ -40,9 +46,10 @@ export function gestures(el, { enabled, onpan, onzoom, ontoggle, onhold, ontap }
   }
   function pointerup(e) {
     if (!down.delete(e.pointerId)) return;
+    if (drawing) { drawing = false; start = lastTap = null; ondraw(e.type === 'pointerup' ? 'end' : 'cancel', []); return; }
     // By the clock of the touch itself: on a busy phone the hold timer can fire
     // before a quick tap's release has been handled.
-    const tap = !moved && !pinched && e.type === 'pointerup' && (!holding || e.timeStamp - start.t < HOLD);
+    const tap = !moved && !pinched && e.type === 'pointerup' && start && (!holding || e.timeStamp - start.t < HOLD);
     release();
     if (!tap) { lastTap = null; return; }
     const p = at(e), now = e.timeStamp;

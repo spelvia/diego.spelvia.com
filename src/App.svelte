@@ -11,6 +11,9 @@
   import { createProxy } from './lib/proxy.js';
   import { neutralise } from './lib/white.js';
   import { gestures } from './lib/gestures.js';
+  import { isFlat, isFull, newMask, photoSpace, strokeFull } from './lib/masks.js';
+  import Masks from './lib/Masks.svelte';
+  import MaskShape from './lib/MaskShape.svelte';
   import Slider from './lib/Slider.svelte';
   import Crop from './lib/Crop.svelte';
   import Mixer from './lib/Mixer.svelte';
@@ -26,7 +29,7 @@
   const ASPECTS = [['Free', null], ['Original', 'orig'], ['1:1', 1], ['4:5', 4 / 5], ['3:2', 3 / 2], ['16:9', 16 / 9], ['9:16', 9 / 16]];
   const META = [['strip', 'Remove'], ['noloc', 'Keep, no location'], ['all', 'Keep all']];
   const SCALES = [1, 0.75, 0.5, 0.25];
-  const TABS = [['presets', 'Presets'], ['edit', 'Edit'], ['crop', 'Crop'], ['export', 'Export']];
+  const TABS = [['presets', 'Presets'], ['edit', 'Edit'], ['masks', 'Masks'], ['crop', 'Crop'], ['export', 'Export']];
   const SECTIONS = ADJUSTMENTS.flatMap((g) => (g.group === 'Light' ? [g, { group: 'Curves' }] : [g]));
 
   let img = $state.raw(null); // see loadImage()
@@ -35,6 +38,11 @@
   let applied = $state.raw(null); // { id, look, amount } of the preset in use
   let hovered = $state.raw(null); // preset look under the mouse
   let geo = $state(freshGeo());
+  let masks = $state.raw([]); // see masks.js; replaced, never changed in place
+  let maskId = $state(null); // the selected one
+  let brush = $state({ size: 30, soft: 60, erase: false });
+  let showArea = $state(false);
+  let pointer = $state.raw(null); // the mouse over the stage, for the brush outline
 
   let tab = $state('edit');
   const mode = $derived(tab === 'crop' ? 'crop' : 'adjust');
@@ -114,12 +122,13 @@
   // ---- history -------------------------------------------------------------
 
   function snapshot() {
-    return JSON.stringify({ adj: $state.snapshot(adj), geo: $state.snapshot(geo), applied });
+    return JSON.stringify({ adj: $state.snapshot(adj), geo: $state.snapshot(geo), masks, applied });
   }
   function restore(s) {
     const v = JSON.parse(s);
     adj = v.adj;
     geo = v.geo;
+    masks = v.masks;
     applied = v.applied;
     committed = s;
   }
@@ -165,10 +174,10 @@
   async function saveNow() {
     clearTimeout(saveTimer);
     if (!session || !autosave) return;
-    const { adj, geo, applied } = JSON.parse(committed);
+    const { adj, geo, masks, applied } = JSON.parse(committed);
     const mine = session, at = committed;
     try {
-      await saveSession({ ...mine, edits: { adj, geo, applied, outName } });
+      await saveSession({ ...mine, edits: { adj, geo, masks, applied, outName } });
       if (session === mine && committed === at) unsaved = false;
     } catch {
       // Private window, storage full or blocked. Closing the page then asks first.
@@ -214,7 +223,8 @@
     img = null;
     proxy?.destroy();
     proxy = null;
-    applied = hovered = null;
+    applied = hovered = maskId = null;
+    masks = [];
     past = [];
     future = [];
     edited = unsaved = false;
@@ -252,13 +262,15 @@
       split = false;
       adj = saved?.edits.adj ?? { ...NEUTRAL_LOOK };
       geo = saved?.edits.geo ?? freshGeo();
+      masks = saved?.edits.masks ?? [];
+      maskId = null;
       if (geo.angle) geo.crop = fitCrop(geo.crop, geo.angle, frameRatio(geo, img.bitmap.width, img.bitmap.height));
       tab = 'edit';
       past = [];
       future = [];
       committed = snapshot();
       session = { id: saved?.id ?? crypto.randomUUID(), file };
-      edited = !!saved && !(sameLook(adj, NEUTRAL_LOOK) && JSON.stringify(geo) === JSON.stringify(freshGeo()));
+      edited = !!saved && !(sameLook(adj, NEUTRAL_LOOK) && JSON.stringify(geo) === JSON.stringify(freshGeo()) && !masks.length);
       unsaved = false;
       lastPhoto = null;
       if (!saved) saveNow();
@@ -317,7 +329,56 @@
     ontoggle: toggleZoom,
     ontap: pickWhite,
     onhold: (on) => (comparing = on),
+    tool: () => painting,
+    ondraw: paintOn,
   });
+
+  // ---- masks -----------------------------------------------------------------
+
+  const mask = $derived(masks.find((m) => m.id === maskId));
+  const space = $derived(img && box ? photoSpace(sourceMap($state.snapshot(geo), geo.crop, { w: img.bitmap.width, h: img.bitmap.height }), box, img.bitmap.width, img.bitmap.height) : null);
+  const painting = $derived(tab === 'masks' && mask?.type === 'brush');
+  // Until a mask changes something, its area is the only thing to see.
+  const showing = $derived(tab === 'masks' && mask && (showArea || isFlat(mask)) ? mask.id : null);
+  const brushRadius = $derived(3 + (brush.size / 100) ** 1.5 * 150); // CSS pixels
+
+  function patchMask(patch) { masks = masks.map((m) => (m.id === maskId ? { ...m, ...patch } : m)); }
+  function addMask(type) {
+    if (!space) return;
+    const m = newMask(type, space, vis);
+    masks = [...masks, m];
+    maskId = m.id;
+    brush.erase = false;
+    commit();
+  }
+  function removeMask() {
+    masks = masks.filter((m) => m.id !== maskId);
+    maskId = null;
+    commit();
+  }
+
+  let before = null; // the mask's strokes while a new one is being painted
+  function paintOn(phase, at) {
+    if (phase === 'start') {
+      if (isFull(mask)) { notice = 'This mask has as many strokes as it can hold. Add another brush.'; before = null; return; }
+      before = mask.strokes;
+      const stroke = { r: Math.min(1, Math.max(0.0002, brushRadius * space.unit)), soft: brush.soft, erase: brush.erase, pts: space.fromStage(at[0].x, at[0].y) };
+      patchMask({ strokes: [...before, stroke] });
+    } else if (!before || !mask?.strokes) before = null;
+    else if (phase === 'move') {
+      const stroke = mask.strokes.at(-1), pts = stroke.pts.slice(), step = Math.max(stroke.r * 0.1, 0.0005);
+      for (const p of at) {
+        const [x, y] = space.fromStage(p.x, p.y), n = pts.length;
+        if (Math.hypot(x - pts[n - 2], y - pts[n - 1]) >= step) pts.push(x, y);
+      }
+      if (pts.length === stroke.pts.length || strokeFull(stroke)) return;
+      patchMask({ strokes: [...mask.strokes.slice(0, -1), { ...stroke, pts }] });
+    } else {
+      if (phase === 'cancel') patchMask({ strokes: before });
+      else commit();
+      before = null;
+    }
+  }
 
   function pickWhite(x, y) {
     if (!picking || !box || !proxy) return false;
@@ -337,7 +398,7 @@
   let counting = 0;
   $effect(() => {
     if (!proxy || tab !== 'edit' || (narrow && section !== 'Light')) return;
-    const look = $state.snapshot(adj), g = $state.snapshot(geo), from = proxy;
+    const look = { ...$state.snapshot(adj), masks }, g = $state.snapshot(geo), from = proxy;
     cancelAnimationFrame(counting);
     counting = requestAnimationFrame(() => { if (from === proxy) histogram = from.histogram(g, look); });
   });
@@ -358,11 +419,11 @@
   $effect(() => {
     revived;
     if (!img || !canvas || !vis || !size) return;
-    const a = comparing ? NEUTRAL_LOOK : hovered ?? $state.snapshot(adj);
+    const a = comparing ? NEUTRAL_LOOK : { ...(hovered ?? $state.snapshot(adj)), masks };
     const g = { ...$state.snapshot(geo), ...(mode === 'crop' && { angle: angleDraft }) };
     const { px: w, py: h, part } = vis;
     const map = sourceMap(g, subCrop(mode === 'crop' ? FULL : g.crop, part), { w: img.bitmap.width, h: img.bitmap.height });
-    const opts = { part, size, before: split && !comparing && mode !== 'crop' ? splitAt : 0, clip: clip && !comparing && mode !== 'crop', edges: mode === 'crop' };
+    const opts = { part, size, before: split && !comparing && mode !== 'crop' ? splitAt : 0, clip: clip && !comparing && mode !== 'crop', edges: mode === 'crop', show: comparing ? null : showing };
     const bitmap = img.bitmap;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
@@ -381,7 +442,7 @@
 
   // Reads the photo and its crop, so previews follow both.
   function drawPreview(el, look) {
-    try { proxy?.square(el, $state.snapshot(geo), look, Math.round(92 * Math.min(dpr, 2))); } catch { /* the name still works */ }
+    try { proxy?.square(el, $state.snapshot(geo), { ...look, masks }, Math.round(92 * Math.min(dpr, 2))); } catch { /* the name still works */ }
   }
 
   function applyPreset(p) {
@@ -424,6 +485,7 @@
     applied = null;
     adj = { ...NEUTRAL_LOOK };
     geo = freshGeo();
+    masks = [];
     commit();
   }
 
@@ -510,7 +572,7 @@
 
   // Any edit makes a prepared share file stale.
   $effect(() => {
-    $state.snapshot(adj); $state.snapshot(geo); format; quality; scale; img; metaMode; outName;
+    $state.snapshot(adj); $state.snapshot(geo); masks; format; quality; scale; img; metaMode; outName;
     pendingShare = null;
   });
 
@@ -548,7 +610,7 @@
         bitmap: img.bitmap,
         map: sourceMap(g, g.crop, { w: img.bitmap.width, h: img.bitmap.height }),
         size: outputSize(g, img.bitmap.width, img.bitmap.height),
-        adj: $state.snapshot(adj),
+        adj: { ...$state.snapshot(adj), masks },
         format,
         quality: quality / 100,
         scale,
@@ -587,7 +649,7 @@
     else if (!mod && e.key === '\\' && img) comparing = true;
     else if (e.key === '?') help = true;
     else if (mod || e.altKey) return;
-    else if (img && { p: 1, e: 1, c: 1 }[e.key.toLowerCase()]) setTab({ p: 'presets', e: 'edit', c: 'crop' }[e.key.toLowerCase()]);
+    else if (img && { p: 1, e: 1, m: 1, c: 1 }[e.key.toLowerCase()]) setTab({ p: 'presets', e: 'edit', m: 'masks', c: 'crop' }[e.key.toLowerCase()]);
     else if (img && mode !== 'crop' && e.key.toLowerCase() === 'z') toggleZoom();
     else if (img && mode !== 'crop' && (e.key === '+' || e.key === '=')) zoomBy(1.5);
     else if (img && mode !== 'crop' && e.key === '-') zoomBy(1 / 1.5);
@@ -595,6 +657,10 @@
     else if (img && mode !== 'crop' && e.key.toLowerCase() === 'j') clip = !clip;
     else if (img && e.key.toLowerCase() === 'w') { setTab('edit'); picking = !picking; }
     else if (picking && e.key === 'Escape') picking = false;
+    else if (tab === 'masks' && mask && e.key.toLowerCase() === 'o') showArea = !showArea;
+    else if (tab === 'masks' && mask && e.key === 'Escape') maskId = null;
+    else if (painting && e.key.toLowerCase() === 'x') brush.erase = !brush.erase;
+    else if (painting && (e.key === '[' || e.key === ']')) brush.size = Math.min(100, Math.max(1, brush.size + (e.key === ']' ? 5 : -5)));
     else if (mode === 'crop' && e.key === 'Enter' && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement)) applyCrop();
     else if (mode === 'crop' && e.key === 'Escape') cancelCrop();
   }
@@ -639,7 +705,9 @@
   </header>
 
   <main>
-    <section class={['stage', { zoomed: shown, picking }]} {@attach stageGestures} bind:clientWidth={stageW} bind:clientHeight={stageH} aria-label="Preview">
+    <section class={['stage', { zoomed: shown, picking, painting }]} {@attach stageGestures}
+      onpointermove={(e) => { const b = e.currentTarget.getBoundingClientRect(); pointer = painting && e.pointerType === 'mouse' ? { x: e.clientX - b.left, y: e.clientY - b.top } : null; }} onpointerleave={() => (pointer = null)}
+      bind:clientWidth={stageW} bind:clientHeight={stageH} aria-label="Preview">
       {#if glError}
         <div class="empty"><p class="lede">{glError}</p></div>
       {:else if !img}
@@ -666,6 +734,10 @@
           {#if comparing}<span class="badge">Original</span>
           {:else if split && mode !== 'crop'}<Split bind:at={splitAt} />{/if}
         </div>
+        {#if tab === 'masks' && mask && space && !comparing}
+          {#if mask.type !== 'brush'}<MaskShape {mask} {space} onchange={patchMask} oncommit={commit} />
+          {:else if pointer}<div class={['cursor', { erase: brush.erase }]} style:left={`${pointer.x}px`} style:top={`${pointer.y}px`} style:width={`${brushRadius * 2}px`}></div>{/if}
+        {/if}
         {#if mode !== 'crop'}
           <div class="view" data-own-pointer role="group" aria-label="View">
             <button onclick={() => zoomBy(1 / 1.5)} disabled={!zoom} aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
@@ -688,6 +760,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 {#if k === 'presets'}<path d="M4 4h12v12H4z" /><path d="M8 20h12V8" />
                 {:else if k === 'edit'}<path d="M4 7h16M4 17h16" /><circle cx="9" cy="7" r="2.4" /><circle cx="15" cy="17" r="2.4" />
+                {:else if k === 'masks'}<path d="M3 5h18v14H3z" /><circle cx="12" cy="12" r="4" />
                 {:else if k === 'crop'}<path d="M7 2v15h15M2 7h15v15" />
                 {:else}<path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M4 13v7h16v-7" />{/if}
               </svg>
@@ -746,6 +819,9 @@
             <button class="pill solid" onclick={applyCrop}>Apply</button>
           </div>
         </div>
+      {:else if tab === 'masks'}
+        <Masks {masks} selected={maskId} bind:brush bind:show={showArea}
+          onadd={addMask} onselect={(id) => (maskId = id)} onpatch={patchMask} onremove={removeMask} oncommit={commit} />
       {:else if tab === 'edit'}
         {#if !narrow}<div class="block top"><Histogram data={histogram} {clip} onclip={() => (clip = !clip)} /></div>{/if}
         {#if narrow}
