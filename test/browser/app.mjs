@@ -221,7 +221,7 @@ try {
     await step(`RAW ${f}`, async () => {
       await open(join(dir, f), 90_000);
       const foot = await page.eval("document.querySelector('footer .mono').textContent.trim()"), s = await status(), m = await mean();
-      console.log(`    ${foot} | ${s} | mean ${m.map(Math.round)} | ${await page.eval("[...document.querySelectorAll('.field .fine')].at(-1).textContent")}`);
+      console.log(`    ${foot} | ${s} | mean ${m.map(Math.round)}`);
       await shot(`raw-${f}`);
       assert.doesNotMatch(foot, /\.jpeg/, 'opened the preview, not the RAW data');
       assert.ok(m[0] + m[1] + m[2] > 30, 'black picture');
