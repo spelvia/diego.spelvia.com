@@ -5,7 +5,7 @@
   import Slider from './Slider.svelte';
 
   // applied: { id, look, amount } while the picture still matches a preset.
-  let { look, applied, onapply, onamount, oncommit, onhover, onnotice, onerror } = $props();
+  let { look, applied, draw, onapply, onamount, oncommit, onhover, onnotice, onerror } = $props();
 
   let mine = $state.raw([]);
   let group = $state('Classic');
@@ -79,14 +79,16 @@
   {/each}
 </div>
 
-<div class="chips" role="group" aria-label={`${group} presets`} onpointerleave={() => onhover(null)}>
-  <button class={['chip', { on: neutral }]} onclick={() => onapply(null)}>None</button>
+{#snippet preview(l)}<canvas aria-hidden="true" {@attach (el) => draw(el, l)}></canvas>{/snippet}
+
+<div class="grid" role="group" aria-label={`${group} presets`} onpointerleave={() => onhover(null)}>
+  <button class={['preset', { on: neutral }]} aria-pressed={neutral} onclick={() => onapply(null)}>{@render preview(NEUTRAL_LOOK)}<span>None</span></button>
   {#each items as p (p.id)}
     <button
-      class={['chip', { on: applied?.id === p.id }]}
+      class={['preset', { on: applied?.id === p.id }]} aria-pressed={applied?.id === p.id}
       onpointerenter={(e) => hover(e, p.look)}
       onclick={() => { onhover(null); onapply(p); }}
-    >{p.name}</button>
+    >{@render preview(p.look)}<span>{p.name}</span></button>
   {/each}
 </div>
 
@@ -117,6 +119,12 @@
   .tabs { display: flex; gap: 0.8rem; border-bottom: 1px solid var(--rule); overflow-x: auto; }
   .tabs button { border: 0; background: none; padding: 0.2rem 0; font-size: 0.82rem; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
   .tabs button.on { color: var(--ink); border-color: var(--ink); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 0.4rem; }
+  .preset { display: grid; min-width: 0; padding: 0; border: 1px solid var(--rule); background: none; font-size: 0.76rem; line-height: 1.3; cursor: pointer; }
+  .preset canvas { display: block; width: 100%; aspect-ratio: 1; background: var(--paper-deep); }
+  .preset span { padding: 0.15rem 0.3rem 0.2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .preset.on { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+  @media (hover: hover) { .preset:hover { border-color: var(--ink); } }
   .links { display: flex; gap: 0.9rem; flex-wrap: wrap; }
   .name { display: flex; gap: 0.3rem; flex-wrap: wrap; }
   .name input { flex: 1 1 100%; }
