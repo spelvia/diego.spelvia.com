@@ -84,6 +84,15 @@ export function mergePresets(list, added) {
   return [...list.filter((p) => !names.has(p.name)), ...added].slice(-MAX_PRESETS);
 }
 
+// Copied settings: a look without a name, for pasting onto another photo.
+const COPIED = 'pandora.copied';
+export function loadCopied(storage) {
+  try { const v = JSON.parse(storage.getItem(COPIED)); return v ? cleanLook(v) : null; } catch { return null; }
+}
+export function storeCopied(storage, look) {
+  try { storage.setItem(COPIED, JSON.stringify(cleanLook(look))); } catch { /* still works on this page */ }
+}
+
 export const presetFile = (list) => JSON.stringify({ app: 'pandora', version: 1, presets: cleanList(list) }, null, 2);
 
 // ---- import: Pandora .json and Lightroom .xmp -------------------------------
@@ -91,7 +100,7 @@ export const presetFile = (list) => JSON.stringify({ app: 'pandora', version: 1,
 // Lightroom setting -> our slider. The scales are close, not identical.
 const LIGHTROOM = {
   Exposure2012: ['exposure', 50], Contrast2012: ['contrast', 1], Highlights2012: ['highlights', 1],
-  Shadows2012: ['shadows', 1], IncrementalTemperature: ['temperature', 1], IncrementalTint: ['tint', 1],
+  Shadows2012: ['shadows', 1], Whites2012: ['whites', 1], Blacks2012: ['blacks', 1], IncrementalTemperature: ['temperature', 1], IncrementalTint: ['tint', 1],
   Vibrance: ['vibrance', 1], Saturation: ['saturation', 1], Sharpness: ['sharpen', 2 / 3],
   GrainAmount: ['grain', 1], PostCropVignetteAmount: ['vignette', -1],
 };
@@ -100,7 +109,6 @@ const LR_CURVES = { ToneCurvePV2012: 'rgb', ToneCurvePV2012Red: 'r', ToneCurvePV
 const LR_SKIPPED = [
   [/^(HueAdjustment|SaturationAdjustment|LuminanceAdjustment|GrayMixer)/, 'colour mixer'],
   [/^(ColorGrade|SplitToning)/, 'colour grading'],
-  [/^(Whites2012|Blacks2012)$/, 'whites and blacks'],
   [/^(Texture|Clarity2012|Dehaze)$/, 'texture, clarity and dehaze'],
 ];
 const NS_CRS = 'http://ns.adobe.com/camera-raw-settings/1.0/';

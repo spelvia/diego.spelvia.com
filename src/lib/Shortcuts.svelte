@@ -2,8 +2,8 @@
   let { onclose } = $props();
   const KEYS = [
     ['File', [['Cmd/Ctrl + O', 'Open a photo'], ['Cmd/Ctrl + V', 'Paste a photo'], ['Cmd/Ctrl + S', 'Export settings, then export']]],
-    ['Edit', [['Cmd/Ctrl + Z', 'Undo'], ['Shift + Cmd/Ctrl + Z', 'Redo'], ['P', 'Presets'], ['E', 'Edit'], ['C', 'Crop'], ['Enter / Esc', 'Apply or cancel the crop']]],
-    ['View', [['Z', 'Fit or 100%'], ['+ / -', 'Zoom in or out'], ['Y', 'Before and after'], ['\\', 'Hold to see the original'], ['?', 'This list']]],
+    ['Edit', [['Cmd/Ctrl + Z', 'Undo'], ['Shift + Cmd/Ctrl + Z', 'Redo'], ['P', 'Presets'], ['E', 'Edit'], ['C', 'Crop'], ['W', 'White balance picker'], ['Enter / Esc', 'Apply or cancel the crop']]],
+    ['View', [['Z', 'Fit or 100%'], ['+ / -', 'Zoom in or out'], ['Y', 'Before and after'], ['J', 'Show clipping'], ['\\', 'Hold to see the original'], ['?', 'This list']]],
     ['Photo', [['Double-click', 'Fit or 100%'], ['Pinch, Ctrl + wheel', 'Zoom'], ['Drag', 'Move around when zoomed'], ['Press and hold', 'See the original']]],
     ['Sliders', [['Arrow keys', 'Change the value'], ['Enter', 'Type a value'], ['Double-click', 'Reset']]],
   ];

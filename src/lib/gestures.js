@@ -3,7 +3,7 @@
 //   press and hold: compare with the original
 const HOLD = 260, SLOP = 6, DOUBLE = 320;
 
-export function gestures(el, { enabled, onpan, onzoom, ontoggle, onhold }) {
+export function gestures(el, { enabled, onpan, onzoom, ontoggle, onhold, ontap }) {
   const down = new Map(); // pointerId -> { x, y }
   let start = null, moved = false, holding = false, pinched = false, timer = 0, lastTap = null, gesture = 1;
 
@@ -44,6 +44,7 @@ export function gestures(el, { enabled, onpan, onzoom, ontoggle, onhold }) {
     release();
     if (!tap) { lastTap = null; return; }
     const p = at(e), now = e.timeStamp;
+    if (ontap(p.x, p.y)) { lastTap = null; return; } // a tool used the tap
     if (lastTap && now - lastTap.t < DOUBLE && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 30) { lastTap = null; ontoggle(p.x, p.y); } else lastTap = { ...p, t: now };
   }
   function wheel(e) {

@@ -18,10 +18,10 @@ precision highp float;
 precision highp int;
 uniform sampler2D u_img, u_curve;
 uniform float u_base;   // default exposure gain; above 1 only for RAW
-uniform bool u_raw, u_curved;
+uniform bool u_raw, u_curved, u_clipping;
 uniform vec2 u_origin, u_ax, u_ay, u_texel, u_size;
 uniform vec4 u_part;    // the part of the photo being drawn: x, y, w, h (0..1)
-uniform float u_exposure, u_brightness, u_contrast, u_highlights, u_shadows,
+uniform float u_exposure, u_brightness, u_contrast, u_highlights, u_shadows, u_whites, u_blacks,
   u_saturation, u_vibrance, u_temperature, u_tint, u_hue, u_fade,
   u_vignette, u_grain, u_sharpen;
 in vec2 v_uv;
@@ -90,6 +90,9 @@ void main() {
   float L = dot(c, LUMA);
   c += u_shadows * 0.45 * pow(1.0 - L, 3.0) * (u_shadows > 0.0 ? vec3(1.0) : c * 2.0);
   c += u_highlights * 0.45 * pow(L, 3.0) * (u_highlights < 0.0 ? max(c, 0.0) * 2.0 : vec3(1.0));
+  // Whites and blacks move the end points: + is brighter, - is darker.
+  float white = 1.0 - u_whites * 0.25, black = u_blacks * -0.15;
+  c = (c - black) / (white - black);
   float k = u_contrast > 0.0 ? 1.0 + u_contrast * 1.5 : 1.0 + u_contrast;
   c = (c - 0.5) * k + 0.5;
   c = mix(c, c * 0.82 + 0.12, u_fade);
@@ -119,13 +122,19 @@ void main() {
     c += (grainNoise(p) - 0.5) * u_grain * 0.4;
   }
 
-  o = vec4(clamp(c, 0.0, 1.0), s.a);
+  c = clamp(c, 0.0, 1.0);
+  if (u_clipping) { // judged at 8 bits, as in the exported file
+    if (max(c.r, max(c.g, c.b)) >= 254.5 / 255.0) c = vec3(0.9, 0.1, 0.1);
+    else if (max(c.r, max(c.g, c.b)) < 0.5 / 255.0) c = vec3(0.1, 0.3, 1.0);
+  }
+  o = vec4(c, s.a);
 }`;
 
 export const ADJUSTMENTS = [
   { group: 'Light', items: [
     ['exposure', 'Exposure'], ['brightness', 'Brightness'], ['contrast', 'Contrast'],
-    ['highlights', 'Highlights'], ['shadows', 'Shadows'], ['fade', 'Fade', 0, 100],
+    ['highlights', 'Highlights'], ['shadows', 'Shadows'],
+    ['whites', 'Whites'], ['blacks', 'Blacks'], ['fade', 'Fade', 0, 100],
   ] },
   { group: 'Colour', items: [
     ['temperature', 'Temperature'], ['tint', 'Tint'], ['saturation', 'Saturation'],
@@ -240,9 +249,10 @@ export function createRenderer(canvas, { preserve = false } = {}) {
      * Draw at width×height using a geometry map and adjustment values (-100..100).
      * part: when drawing only a part of the photo, where it is, and the whole
      * photo's size, so grain and vignette stay in place while zooming.
+     * clip: paint lost highlights red and lost shadows blue.
      * before: draw the left share (0..1) without adjustments.
      */
-    draw(width, height, map, adj, { part = null, size = null, before = 0 } = {}) {
+    draw(width, height, map, adj, { part = null, size = null, before = 0, clip = false } = {}) {
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
       gl.viewport(0, 0, width, height);
@@ -257,6 +267,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       gl.uniform4f(u('u_part'), part?.x ?? 0, part?.y ?? 0, part?.w ?? 1, part?.h ?? 1);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform1i(u('u_clipping'), clip ? 1 : 0);
       setLook(adj);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       if (before > 0) {
