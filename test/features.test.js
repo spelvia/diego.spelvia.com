@@ -5,6 +5,8 @@ import { buildLUT, cleanCurves, cleanPoints, interpolator, scaleCurves } from '.
 import { BUILT_IN, cleanLook, fromLightroom, loadPresets, mergePresets, NEUTRAL_LOOK, sameLook, scaleLook, storePresets } from '../src/lib/presets.js';
 import { buildExif, describe, embedExif, parseTiff, readMetadata } from '../src/lib/metadata.js';
 import { cleanEdits } from '../src/lib/session.js';
+import { neutralise } from '../src/lib/white.js';
+import { countPixels } from '../src/lib/histogram.js';
 import { shrinkRaw } from '../src/lib/proxy.js';
 import { patchLibraw } from '../build/plugins.js';
 
@@ -65,11 +67,11 @@ test('presets: amount scales, values are clamped, storage round-trips', () => {
 
 test('Lightroom settings map to ours and report what was left out', () => {
   const { look, skipped } = fromLightroom({
-    Exposure2012: '+0.50', Contrast2012: '+20', PostCropVignetteAmount: '-30', ClarityX: '3', Clarity2012: '+10',
+    Exposure2012: '+0.50', Contrast2012: '+20', PostCropVignetteAmount: '-30', ClarityX: '3', Clarity2012: '+10', Whites2012: '+12', Blacks2012: '-7',
     HueAdjustmentRed: '0', ToneCurvePV2012: ['0, 26', '128, 128', '255, 255'], ConvertToGrayscale: 'True',
   });
   assert.equal(look.exposure, 25); assert.equal(look.contrast, 20); assert.equal(look.vignette, 30);
-  assert.equal(look.saturation, -100);
+  assert.equal(look.saturation, -100); assert.equal(look.whites, 12); assert.equal(look.blacks, -7);
   assert.ok(Math.abs(look.curves.rgb[0][1] - 26 / 255) < 1e-9);
   assert.deepEqual(skipped, ['texture, clarity and dehaze']);
 });
@@ -162,4 +164,21 @@ test('RAW previews average the sensor data and keep its packing', () => {
   const small = shrinkRaw({ width: 4, height: 1, data, base: 2 }, 2, 1);
   assert.deepEqual([...small.data], [px(50, 1023, 20), px(1023, 0, 0)]);
   assert.equal(small.base, 2);
+});
+
+test('white balance: the picked colour becomes grey', () => {
+  assert.deepEqual(neutralise([0.5, 0.5, 0.5]), { temperature: 0, tint: 0, limited: false });
+  for (const rgb of [[0.55, 0.5, 0.46], [0.45, 0.5, 0.52], [0.5, 0.46, 0.5]]) {
+    const { temperature: t, tint: n, limited } = neutralise(rgb);
+    const [R, G, B] = rgb.map((v) => v ** 2.2), T = t / 100, N = n / 100;
+    const out = [R * (1 + 0.3 * T + 0.1 * N), G * (1 - 0.2 * N), B * (1 - 0.3 * T + 0.1 * N)].map((v) => v ** (1 / 2.2));
+    assert.ok(!limited && Math.max(...out) - Math.min(...out) < 0.004, `${rgb} -> ${out}`);
+  }
+  assert.equal(neutralise([0.9, 0.5, 0.1]).limited, true);
+  assert.equal(neutralise([1, 1, 1]), null); assert.equal(neutralise([0, 0, 0]), null);
+});
+
+test('histogram counts channels and clipped pixels', () => {
+  const h = countPixels(new Uint8Array([255, 0, 0, 255, 0, 0, 0, 255, 9, 9, 9, 255, 9, 0, 9, 255]));
+  assert.equal(h.high, 0.25); assert.equal(h.low, 0.25); assert.equal(h.r[9], 2); assert.equal(h.g[0], 3);
 });

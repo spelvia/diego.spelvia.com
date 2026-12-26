@@ -221,6 +221,33 @@ try {
     assert.ok(Math.abs(back[1] - fit[1]) < 1, `redrawn after losing the GPU: ${fit} vs ${back}`);
   }, 2);
 
+  await step('tone: whites and blacks, clipping, white balance, copy and paste', async () => {
+    const value = (id) => page.eval(`+document.getElementById('${id}').value`), count = () => page.eval("[...document.querySelectorAll('.histogram .mono')].map((e) => e.textContent)");
+    await page.click('Edit'); await sleep(200);
+    const base = await mean();
+    assert.deepEqual(await count(), ['Black 0%', 'White 0%']);
+    await slide('whites', 100); await sleep(200); const up = await mean();
+    assert.ok(up[0] > base[0] + 15, `whites: ${base} ${up}`); assert.notEqual((await count())[1], 'White 0%');
+    await page.click('Show clipping'); await sleep(200); await shot('clipping');
+    const warned = await mean(); assert.ok(warned[1] < up[1] - 3, `red overlay: ${up} vs ${warned}`);
+    await page.click('Hide clipping'); await slide('whites', 0);
+    await slide('blacks', -100); await sleep(200); assert.ok((await mean())[2] < base[2] - 10);
+    await slide('exposure', -100); await sleep(200); assert.notEqual((await count())[0], 'Black 0%');
+    await slide('blacks', 0); await slide('exposure', 0);
+    // Pick the middle: its brownish colour must come out grey.
+    await page.click('Pick white balance'); await sleep(100);
+    const b = await page.eval("(() => { const r = document.querySelector('.frame canvas').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
+    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, ...b, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+    await sleep(300); assert.ok(await value('temperature') < -20, 'cooler');
+    const { data } = await page.send('Page.captureScreenshot', { format: 'png', clip: { x: b.x - 2, y: b.y - 2, width: 4, height: 4, scale: 1 } });
+    const spot = await page.eval(`(async () => { const i = await createImageBitmap(new Blob([Uint8Array.from(atob(${JSON.stringify(data)}), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(1, 1).getContext('2d'); c.drawImage(i, 0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3); })()`);
+    assert.ok(Math.max(...spot) - Math.min(...spot) <= 6, `not grey: ${spot}`);
+    const t = await value('temperature');
+    await page.click('Copy settings'); await page.click('Reset all'); assert.equal(await value('temperature'), 0);
+    await page.click('Paste settings'); assert.equal(await value('temperature'), t);
+    await page.click('Reset all');
+  }, 1);
+
   await step('phone layout: photo and tools stay on screen', async () => {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
     await sleep(400);

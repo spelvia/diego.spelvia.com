@@ -57,6 +57,8 @@ main { display: grid; grid-template-columns: 1fr 300px; min-height: 0; }
   background-size: 8px 8px;
 }
 .open .stage { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+
+.stage.picking, .stage.picking:active { cursor: crosshair; }
 .zoomed { cursor: grab; }
 .zoomed:active { cursor: grabbing; }
 .frame { position: absolute; box-shadow: 0 0 0 1px var(--ink); background: var(--paper); }
@@ -119,6 +121,7 @@ main { display: grid; grid-template-columns: 1fr 300px; min-height: 0; }
 .picker .on { color: var(--ink); border-color: var(--ink); }
 .block { padding: 0.9rem 1.1rem 1rem; border-bottom: 1px solid var(--rule); display: grid; gap: 0.6rem; }
 .block .fine { margin: 0; }
+.block.top { position: sticky; top: 0; z-index: 1; background: var(--paper); padding-bottom: 0.6rem; }
 .muted-block { color: var(--muted); }
 .howto { margin: 0; padding-left: 1.1rem; font-size: 0.88rem; }
 .howto li + li { margin-top: 0.4rem; }

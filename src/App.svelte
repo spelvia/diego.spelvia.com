@@ -2,16 +2,18 @@
   import { onMount } from 'svelte';
   import { loadImage, outputName, ImageError, RAW_EXTENSIONS } from './lib/image.js';
   import { createRenderer, maxTextureSize, ADJUSTMENTS } from './lib/renderer.js';
-  import { NEUTRAL_LOOK, sameLook, scaleLook } from './lib/presets.js';
+  import { NEUTRAL_LOOK, loadCopied, sameLook, scaleLook, storeCopied } from './lib/presets.js';
   import { buildExif, describe, embedExif } from './lib/metadata.js';
   import { FULL, freshGeo, sourceMap, orientedSize, outputSize, rotateCW, rotateCCW, flipH, flipV } from './lib/geometry.js';
   import { FORMATS, exportImage, download } from './lib/exporter.js';
   import { autosaveOn, clearSession, loadSession, markRestoring, restoreCrashed, saveSession, setAutosave } from './lib/session.js';
   import { closeScale, fitScale, pan, photoBox, subCrop, visible, zoomTo } from './lib/view.js';
   import { createProxy } from './lib/proxy.js';
+  import { neutralise } from './lib/white.js';
   import { gestures } from './lib/gestures.js';
   import Slider from './lib/Slider.svelte';
   import Crop from './lib/Crop.svelte';
+  import Histogram from './lib/Histogram.svelte';
   import Curves from './lib/Curves.svelte';
   import Presets from './lib/Presets.svelte';
   import Split from './lib/Split.svelte';
@@ -46,6 +48,10 @@
   let dpr = $state(1);
   let split = $state(false); // before/after side by side
   let splitAt = $state(0.5);
+  let clip = $state(false); // paint lost highlights and shadows
+  let histogram = $state.raw(null);
+  let picking = $state(false); // waiting for a tap on something grey
+  let copied = $state.raw(null); // copied settings
 
   let past = $state.raw([]);
   let future = $state.raw([]);
@@ -93,6 +99,7 @@
       const m = localStorage.getItem('pandora.metadata');
       if (META.some(([k]) => k === m)) metaMode = m;
     } catch { /* storage blocked */ }
+    copied = loadCopied(localStorage);
     // Resolves once the offline copy is saved (see main.js).
     navigator.serviceWorker?.ready.then(() => (offline = true));
     if (!maxTex) glError = 'This browser has no WebGL 2, which Pandora needs. Try a current Safari, Firefox or Chrome.';
@@ -237,6 +244,7 @@
       applied = saved?.edits.applied ?? null;
       hovered = null;
       zoom = null;
+      picking = false;
       split = false;
       adj = saved?.edits.adj ?? { ...NEUTRAL_LOOK };
       geo = saved?.edits.geo ?? freshGeo();
@@ -302,7 +310,31 @@
     onpan: (dx, dy) => { zoom = pan(zoom, box, stage, dx, dy); },
     onzoom: zoomBy,
     ontoggle: toggleZoom,
+    ontap: pickWhite,
     onhold: (on) => (comparing = on),
+  });
+
+  function pickWhite(x, y) {
+    if (!picking || !box || !proxy) return false;
+    const u = (x - box.x) / box.w, v = (y - box.y) / box.h;
+    if (u < 0 || v < 0 || u > 1 || v > 1) return true;
+    const wb = neutralise(proxy.sample($state.snapshot(geo), u, v));
+    if (!wb) { notice = 'That spot is pure white or black. Pick something grey.'; return true; }
+    picking = false;
+    adj.temperature = wb.temperature;
+    adj.tint = wb.tint;
+    commit();
+    notice = wb.limited ? 'White balance set as far as the sliders go.' : 'White balance set.';
+    return true;
+  }
+
+  // The histogram is only counted while it is on screen.
+  let counting = 0;
+  $effect(() => {
+    if (!proxy || tab !== 'edit' || (narrow && section !== 'Light')) return;
+    const look = $state.snapshot(adj), g = $state.snapshot(geo), from = proxy;
+    cancelAnimationFrame(counting);
+    counting = requestAnimationFrame(() => { if (from === proxy) histogram = from.histogram(g, look); });
   });
 
   // Phones may take the GPU away from a background page and give it back later.
@@ -325,7 +357,7 @@
     const g = $state.snapshot(geo);
     const { px: w, py: h, part } = vis;
     const map = sourceMap(g, subCrop(mode === 'crop' ? FULL : g.crop, part));
-    const opts = { part, size, before: split && !comparing && mode !== 'crop' ? splitAt : 0 };
+    const opts = { part, size, before: split && !comparing && mode !== 'crop' ? splitAt : 0, clip: clip && !comparing && mode !== 'crop' };
     const bitmap = img.bitmap;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
@@ -372,6 +404,17 @@
     commit();
   }
 
+  function copyLook() {
+    copied = $state.snapshot(adj);
+    storeCopied(localStorage, copied);
+    notice = 'Settings copied. Open another photo and paste them there.';
+  }
+  function pasteLook() {
+    applied = null;
+    adj = { ...copied };
+    commit();
+  }
+
   function resetAll() {
     applied = null;
     adj = { ...NEUTRAL_LOOK };
@@ -381,6 +424,7 @@
 
   function setTab(t) {
     if (t === tab) return;
+    picking = false;
     hovered = null;
     if (tab === 'crop') keepCrop(); // leaving keeps the crop; Cancel does not
     if (t === 'crop') { cropDraft = { ...geo.crop }; aspect = null; }
@@ -531,6 +575,9 @@
     else if (img && mode !== 'crop' && (e.key === '+' || e.key === '=')) zoomBy(1.5);
     else if (img && mode !== 'crop' && e.key === '-') zoomBy(1 / 1.5);
     else if (img && mode !== 'crop' && e.key.toLowerCase() === 'y') split = !split;
+    else if (img && mode !== 'crop' && e.key.toLowerCase() === 'j') clip = !clip;
+    else if (img && e.key.toLowerCase() === 'w') { setTab('edit'); picking = !picking; }
+    else if (picking && e.key === 'Escape') picking = false;
     else if (mode === 'crop' && e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) applyCrop();
     else if (mode === 'crop' && e.key === 'Escape') cancelCrop();
   }
@@ -548,6 +595,7 @@
   onkeydown={onKey}
   onkeyup={onKeyUp}
   onpaste={onPaste}
+  onstorage={(e) => { if (e.key === 'pandora.copied') copied = loadCopied(localStorage); }}
   onbeforeunload={beforeUnload}
   ondragover={(e) => { e.preventDefault(); dragging = true; }}
   ondragleave={(e) => { if (!e.relatedTarget) dragging = false; }}
@@ -574,7 +622,7 @@
   </header>
 
   <main>
-    <section class={['stage', { zoomed: shown }]} {@attach stageGestures} bind:clientWidth={stageW} bind:clientHeight={stageH} aria-label="Preview">
+    <section class={['stage', { zoomed: shown, picking }]} {@attach stageGestures} bind:clientWidth={stageW} bind:clientHeight={stageH} aria-label="Preview">
       {#if glError}
         <div class="empty"><p class="lede">{glError}</p></div>
       {:else if !img}
@@ -681,6 +729,7 @@
           </div>
         </div>
       {:else if tab === 'edit'}
+        {#if !narrow}<div class="block top"><Histogram data={histogram} {clip} onclip={() => (clip = !clip)} /></div>{/if}
         {#if narrow}
           <div class="picker" role="group" aria-label="Adjustments">
             {#each SECTIONS as g (g.group)}
@@ -703,6 +752,10 @@
                 {#if g.group === 'Curves'}
                   <Curves curves={adj.curves} onchange={(c) => (adj.curves = c)} oncommit={commit} />
                 {:else}
+                  {#if narrow && g.group === 'Light'}<Histogram data={histogram} {clip} onclip={() => (clip = !clip)} />{/if}
+                  {#if g.group === 'Colour'}
+                    <button class={['pill', picking ? 'solid' : 'ghost']} aria-pressed={picking} onclick={() => (picking = !picking)} title="White balance picker (W)">{picking ? 'Tap something grey…' : 'Pick white balance'}</button>
+                  {/if}
                   <div class="sliders">
                     {#each g.items as [key, label, min = -100, max = 100] (key)}
                       <Slider id={key} {label} {min} {max} bind:value={adj[key]} oncommit={commit} />
@@ -715,6 +768,8 @@
         {/each}
         <div class="block">
           <div class="row">
+            <button class="pill ghost" onclick={copyLook} disabled={sameLook(adj, NEUTRAL_LOOK)} aria-label="Copy settings" title="Copy these settings (not the crop)">Copy</button>
+            <button class="pill ghost" onclick={pasteLook} disabled={!copied} aria-label="Paste settings" title="Use the copied settings on this photo">Paste</button>
             <button class="pill ghost" onclick={resetAll}>Reset all</button>
           </div>
         </div>
