@@ -1,4 +1,5 @@
 import { buildLUT, LUT_SIZE } from './curves.js';
+import { localMaps } from './local.js';
 import { GRADING, MIXER, gradingValues, mixerValues } from './colour.js';
 
 // WebGL2 renderer: one fragment shader does geometry (via an affine UV map)
@@ -24,7 +25,13 @@ uniform vec2 u_origin, u_ax, u_ay, u_texel, u_size;
 uniform vec4 u_part;    // the part of the photo being drawn: x, y, w, h (0..1)
 uniform float u_exposure, u_brightness, u_contrast, u_highlights, u_shadows, u_whites, u_blacks,
   u_saturation, u_vibrance, u_temperature, u_tint, u_hue, u_fade,
-  u_vignette, u_grain, u_sharpen, u_gradeBalance;
+  u_vignette, u_grain, u_sharpen, u_gradeBalance,
+  u_texture, u_clarity, u_dehaze, u_noise, u_noiseColour;
+uniform bool u_local;
+uniform sampler2D u_fine, u_coarse; // surroundings of each pixel, see local.js
+uniform vec3 u_air;     // colour of the haze
+uniform float u_lod;    // mip level being shown: 0 at 100% and closer
+uniform float u_gain;   // brings stored values to the scale of those maps
 uniform bool u_mixed, u_graded;
 uniform vec3 u_mix[8];    // hue, saturation, brightness for each of HUES
 uniform vec3 u_zone[4];   // shadows, midtones, highlights, all
@@ -92,19 +99,74 @@ float grainNoise(vec2 p) {
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
+// Noise reduction: average pixels that look alike. It works on the photo's own
+// pixels, so zoomed out, where noise is already averaged away, it changes little.
+vec3 denoise(vec2 uv, vec3 c) {
+  float L = dot(c, LUMA);
+  if (u_noise > 0.0) {
+    float alike = 0.02 + 0.13 * u_noise, sum = L, weight = 1.0;
+    for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) {
+      if (x == 0 && y == 0) continue;
+      float n = dot(textureLod(u_img, uv + vec2(x, y) * u_texel, u_lod).rgb, LUMA), d = (n - L) / alike;
+      float w = exp(-d * d - float(x * x + y * y) / 9.0);
+      sum += n * w; weight += w;
+    }
+    c += (sum / weight - L) * min(1.0, u_noise * 2.0);
+    L = dot(c, LUMA);
+  }
+  if (u_noiseColour > 0.0) {
+    // Colour blotches are larger, and the eye misses little when colour is soft.
+    vec3 sum = vec3(0.0); float weight = 0.0;
+    for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) {
+      vec3 n = textureLod(u_img, uv + vec2(x, y) * u_texel * 2.5, max(u_lod, 1.0)).rgb;
+      float l = dot(n, LUMA), d = (l - L) / 0.12;
+      // Real colour edges differ by more than noise does.
+      vec3 e = ((n - l) - (c - L)) / (0.06 + 0.24 * u_noiseColour);
+      float w = exp(-d * d - dot(e, e) - float(x * x + y * y) / 9.0);
+      sum += (n - l) * w; weight += w;
+    }
+    if (weight > 0.0) c = L + mix(c - L, sum / weight, min(1.0, u_noiseColour * 2.0));
+  }
+  return c;
+}
+
+// Texture and clarity push a pixel away from its surroundings (or toward them);
+// dehaze removes the airlight, or adds it.
+vec3 local(vec2 uv, vec3 c) {
+  vec4 wide = texture(u_coarse, uv);
+  vec2 fine = texture(u_fine, uv).rg;
+  vec3 q = c * u_gain;
+  float I = dot(q, LUMA);
+  float r1 = (I + 0.03) / (max(fine.x * I + fine.y, 0.0) + 0.03), r2 = (I + 0.03) / (max(wide.x * I + wide.y, 0.0) + 0.03);
+  if (u_dehaze != 0.0) {
+    float haze = clamp(wide.z * I + wide.w, 0.0, 1.0);
+    if (u_dehaze > 0.0) {
+      float t = max(1.0 - 0.9 * u_dehaze * haze, 0.15);
+      q = max((q - u_air) / t + u_air, 0.0);
+    } else q = mix(q, u_air, -u_dehaze * (0.25 + 0.5 * haze));
+  }
+  float k1 = u_texture * (u_texture > 0.0 ? 1.6 : 0.9), k2 = u_clarity * (u_clarity > 0.0 ? 1.1 : 0.7);
+  return q * clamp(pow(r1, k1) * pow(r2, k2), 0.25, 4.0) / u_gain;
+}
+
 void main() {
   vec2 uv = u_origin + u_ax * v_uv.x + u_ay * v_uv.y;
   vec2 at = u_part.xy + v_uv * u_part.zw; // position in the whole photo
   vec4 s = texture(u_img, uv);
   if (u_edges && any(greaterThan(abs(uv - 0.5), vec2(0.5)))) { o = vec4(0.0); return; } // beside a tilted photo
   vec3 c = s.rgb;
+  if (u_noise > 0.0 || u_noiseColour > 0.0) c = denoise(uv, c);
 
   if (u_sharpen > 0.0) {
     vec2 dx = vec2(u_texel.x, 0.0), dy = vec2(0.0, u_texel.y);
     vec3 blur = (texture(u_img, uv + dx).rgb + texture(u_img, uv - dx).rgb +
                  texture(u_img, uv + dy).rgb + texture(u_img, uv - dy).rgb) * 0.25;
-    c = clamp(c + (c - blur) * u_sharpen * 3.0, 0.0, 1.0);
+    vec3 edge = s.rgb - blur;
+    // With noise reduction on, do not sharpen the noise back in.
+    if (u_noise > 0.0) edge *= smoothstep(0.0, 0.1 * u_noise, abs(dot(edge, LUMA)));
+    c = clamp(c + edge * u_sharpen * 3.0, 0.0, 1.0);
   }
+  if (u_local) c = local(uv, c);
 
   // Exposure and white balance in linear light.
   c = pow(c, vec3(2.2));
@@ -182,12 +244,16 @@ const BASIC = [
     ['temperature', 'Temperature'], ['tint', 'Tint'], ['saturation', 'Saturation'],
     ['vibrance', 'Vibrance'], ['hue', 'Hue'],
   ] },
+  { group: 'Effects', items: [
+    ['texture', 'Texture'], ['clarity', 'Clarity'], ['dehaze', 'Dehaze'],
+    ['vignette', 'Vignette'], ['grain', 'Grain', 0, 100],
+  ] },
   { group: 'Detail', items: [
-    ['sharpen', 'Sharpen', 0, 100], ['vignette', 'Vignette'], ['grain', 'Grain', 0, 100],
+    ['sharpen', 'Sharpen', 0, 100], ['noise', 'Noise reduction', 0, 100], ['noiseColour', 'Colour noise', 0, 100],
   ] },
 ];
 
-export const ADJUSTMENTS = [BASIC[0], BASIC[1], { group: 'Mixer', items: MIXER }, { group: 'Grading', items: GRADING }, BASIC[2]];
+export const ADJUSTMENTS = [BASIC[0], BASIC[1], { group: 'Mixer', items: MIXER }, { group: 'Grading', items: GRADING }, BASIC[2], BASIC[3]];
 
 export const NEUTRAL = Object.freeze(Object.fromEntries(
   ADJUSTMENTS.flatMap((g) => g.items.map(([k]) => [k, 0])),
@@ -262,7 +328,32 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     gl.activeTexture(gl.TEXTURE0);
   }
 
+  // The surroundings maps are made when first needed. Units 2 and 3.
+  const maps = [gl.createTexture(), gl.createTexture()];
+  let photo = null, mapped = null;
+  function setLocal(adj) {
+    const on = ['texture', 'clarity', 'dehaze'].some((k) => adj[k]);
+    gl.uniform1i(u('u_local'), on ? 1 : 0);
+    gl.uniform1i(u('u_fine'), 2);
+    gl.uniform1i(u('u_coarse'), 3);
+    if (!on || !photo) return;
+    const { fine, coarse, air, gain } = localMaps(photo);
+    gl.uniform3fv(u('u_air'), air);
+    gl.uniform1f(u('u_gain'), gain);
+    if (mapped === photo) return;
+    mapped = photo;
+    [fine, coarse].forEach((m, i) => {
+      gl.activeTexture(gl.TEXTURE2 + i);
+      gl.bindTexture(gl.TEXTURE_2D, maps[i]);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, m.w, m.h, 0, gl.RGBA, gl.FLOAT, m.data);
+      for (const [p, val] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+        [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, p, val);
+    });
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
   function setLook(adj) {
+    setLocal(adj);
     setCurves(adj.curves);
     for (const k of SLIDERS) {
       const n = Number(adj[k] ?? 0);
@@ -280,6 +371,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     gl,
     /** An ImageBitmap, or decoded RAW: { width, height, data: Uint32Array (10-bit), base }. */
     upload(bitmap) {
+      photo = bitmap;
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -317,6 +409,9 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       gl.uniform2f(u('u_ax'), map.ax[0], map.ax[1]);
       gl.uniform2f(u('u_ay'), map.ay[0], map.ay[1]);
       gl.uniform2f(u('u_texel'), 1 / texSize[0], 1 / texSize[1]);
+      // Source pixels per drawn pixel, along the output's x axis.
+      const step = Math.hypot(map.ax[0] * texSize[0], map.ax[1] * texSize[1]) / width;
+      gl.uniform1f(u('u_lod'), Math.max(0, Math.log2(step)));
       gl.uniform2f(u('u_size'), size?.w ?? width, size?.h ?? height);
       gl.uniform4f(u('u_part'), part?.x ?? 0, part?.y ?? 0, part?.w ?? 1, part?.h ?? 1);
       gl.clearColor(0, 0, 0, 0);
@@ -324,7 +419,12 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       gl.uniform1i(u('u_edges'), edges ? 1 : 0);
       gl.uniform1i(u('u_clipping'), clip ? 1 : 0);
       setLook(adj);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (adj.noise || adj.noiseColour) {
+        // Many samples per pixel: in strips, so a phone's GPU is never held for long.
+        gl.enable(gl.SCISSOR_TEST);
+        for (let y = 0; y < height; y += 512) { gl.scissor(0, y, width, 512); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.flush(); }
+        gl.disable(gl.SCISSOR_TEST);
+      } else gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       if (before > 0) {
         gl.enable(gl.SCISSOR_TEST);
         gl.scissor(0, 0, Math.round(width * before), height);
@@ -336,6 +436,8 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     destroy() {
       gl.deleteTexture(tex);
       gl.deleteTexture(curveTex);
+      maps.forEach((t) => gl.deleteTexture(t));
+      photo = mapped = null;
       gl.deleteBuffer(buf);
       gl.deleteProgram(prog);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
