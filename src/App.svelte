@@ -13,6 +13,8 @@
   import { gestures } from './lib/gestures.js';
   import Slider from './lib/Slider.svelte';
   import Crop from './lib/Crop.svelte';
+  import Mixer from './lib/Mixer.svelte';
+  import Grading from './lib/Grading.svelte';
   import Histogram from './lib/Histogram.svelte';
   import Curves from './lib/Curves.svelte';
   import Presets from './lib/Presets.svelte';
@@ -38,7 +40,7 @@
   const mode = $derived(tab === 'crop' ? 'crop' : 'adjust');
   // Desktop: every section, each can be folded. Phone: one at a time.
   let narrow = $state(false);
-  let folded = $state({});
+  let folded = $state({ Mixer: true, Grading: true });
   let section = $state('Light');
   let help = $state(false);
   let cropDraft = $state({ ...FULL });
@@ -767,6 +769,10 @@
               {#if isOpen(g)}
                 {#if g.group === 'Curves'}
                   <Curves curves={adj.curves} onchange={(c) => (adj.curves = c)} oncommit={commit} />
+                {:else if g.group === 'Mixer'}
+                  <Mixer bind:adj oncommit={commit} />
+                {:else if g.group === 'Grading'}
+                  <Grading bind:adj oncommit={commit} />
                 {:else}
                   {#if narrow && g.group === 'Light'}<Histogram data={histogram} {clip} onclip={() => (clip = !clip)} />{/if}
                   {#if g.group === 'Colour'}
