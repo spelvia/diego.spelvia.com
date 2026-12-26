@@ -151,9 +151,9 @@ test('the LibRaw patch refuses a loader it does not recognise', () => {
 test('saved edits are checked before use', () => {
   const bad = cleanEdits({ adj: { exposure: 1e9 }, geo: { rot: 7, fh: 'yes', crop: { x: 0.5, y: 0, w: 2, h: 1 } }, applied: { id: 3 }, outName: {} });
   assert.equal(bad.adj.exposure, 100);
-  assert.deepEqual(bad.geo, { rot: 0, fh: false, fv: false, crop: { x: 0, y: 0, w: 1, h: 1 } });
+  assert.deepEqual(bad.geo, { rot: 0, fh: false, fv: false, angle: 0, crop: { x: 0, y: 0, w: 1, h: 1 } });
   assert.equal(bad.applied, null); assert.equal(bad.outName, '');
-  const geo = { rot: 3, fh: true, fv: false, crop: { x: 0.25, y: 0, w: 0.75, h: 0.5 } };
+  const geo = { rot: 3, fh: true, fv: false, angle: -3.5, crop: { x: 0.25, y: 0, w: 0.75, h: 0.5 } };
   assert.deepEqual(cleanEdits({ geo }).geo, geo);
   assert.ok(sameLook(cleanEdits(null).adj, NEUTRAL_LOOK));
 });

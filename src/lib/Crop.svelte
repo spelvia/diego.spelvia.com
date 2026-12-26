@@ -1,7 +1,8 @@
 <script>
   // Crop box over the preview. rect is normalised (0..1) to the oriented image.
   // ratio is the locked aspect in normalised units (w/h), or null for free.
-  let { rect = $bindable(), ratio = null } = $props();
+  // limit(from, to) returns how far the box may go; a tilted photo has less room.
+  let { rect = $bindable(), ratio = null, limit = (from, to) => to, onchange } = $props();
 
   let box;
   let drag = null;
@@ -17,6 +18,17 @@
     e.currentTarget.setPointerCapture(e.pointerId);
   }
 
+  function put(to) {
+    let r = limit(rect, to);
+    // Stopped by one side: still slide along the other.
+    if (!ratio || (to.w === rect.w && to.h === rect.h)) {
+      r = limit(r, { ...r, x: to.x, w: to.w });
+      r = limit(r, { ...r, y: to.y, h: to.h });
+    }
+    rect = r;
+    onchange?.();
+  }
+
   function move(e) {
     if (!drag) return;
     const { mode, b, start: s } = drag;
@@ -24,7 +36,7 @@
     const dy = (e.clientY - drag.py) / b.height;
 
     if (mode === 'move') {
-      rect = { ...s, x: clamp(s.x + dx, 0, 1 - s.w), y: clamp(s.y + dy, 0, 1 - s.h) };
+      put({ ...s, x: clamp(s.x + dx, 0, 1 - s.w), y: clamp(s.y + dy, 0, 1 - s.h) });
       return;
     }
 
@@ -50,7 +62,7 @@
       y0 = mode.includes('n') ? ay - h : ay;
       x1 = x0 + w; y1 = y0 + h;
     }
-    rect = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    put({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
   }
 
   const end = () => (drag = null);
@@ -60,7 +72,7 @@
     const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
     if (!d) return;
     e.preventDefault();
-    rect = { ...rect, x: clamp(rect.x + d[0], 0, 1 - rect.w), y: clamp(rect.y + d[1], 0, 1 - rect.h) };
+    put({ ...rect, x: clamp(rect.x + d[0], 0, 1 - rect.w), y: clamp(rect.y + d[1], 0, 1 - rect.h) });
   }
 
   const handles = $derived(ratio ? ['nw', 'ne', 'sw', 'se'] : ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']);

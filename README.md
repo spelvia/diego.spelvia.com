@@ -6,7 +6,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 
 ## Features
 
-- Light, colour and detail sliders (type a value or double-click to reset), RGB and per-channel curves, crop, rotate, flip, undo.
+- Light, colour and detail sliders (type a value or double-click to reset), RGB and per-channel curves, crop, straighten, rotate, flip, undo.
 - Zoom up to 800% (pinch, Ctrl + wheel, double-click), press and hold to see the original, before/after divider.
 - Histogram with clipping warnings, white balance picker, copy and paste settings between photos.
 - Presets with an amount slider, each previewed on your photo. Your own are kept in this browser (`localStorage`) and can be exported and imported as JSON. Lightroom `.xmp` presets import too: basic sliders, curves, grain and vignette map across; colour mixer, colour grading, texture, clarity and dehaze do not, and the app says so.

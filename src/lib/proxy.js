@@ -56,20 +56,20 @@ export async function createProxy(bitmap) {
     square(target, geo, look, side) {
       const o = orientedSize(geo, w, h), cw = o.w * geo.crop.w, ch = o.h * geo.crop.h, m = Math.min(cw, ch);
       const part = { x: (1 - m / cw) / 2, y: (1 - m / ch) / 2, w: m / cw, h: m / ch };
-      renderer.draw(side, side, sourceMap(geo, subCrop(geo.crop, part)), look, { part, size: { w: cw, h: ch } });
+      renderer.draw(side, side, sourceMap(geo, subCrop(geo.crop, part), { w, h }), look, { part, size: { w: cw, h: ch } });
       target.width = target.height = side;
       target.getContext('2d').drawImage(gl, 0, 0);
     },
     histogram(geo, look) {
       const o = orientedSize(geo, w, h), cw = Math.max(1, Math.round(o.w * geo.crop.w)), ch = Math.max(1, Math.round(o.h * geo.crop.h));
-      renderer.draw(cw, ch, sourceMap(geo), look);
+      renderer.draw(cw, ch, sourceMap(geo, geo.crop, { w, h }), look);
       const px = new Uint8Array(cw * ch * 4), g = renderer.gl;
       g.readPixels(0, 0, cw, ch, g.RGBA, g.UNSIGNED_BYTE, px);
       return countPixels(px);
     },
     /** Average colour of the original around a point (0..1) of the edited photo. */
     sample(geo, u, v) {
-      const m = sourceMap(geo);
+      const m = sourceMap(geo, geo.crop, { w, h });
       const x = Math.floor((m.origin[0] + m.ax[0] * u + m.ay[0] * v) * w), y = Math.floor((m.origin[1] + m.ax[1] * u + m.ay[1] * v) * h);
       const sum = [0, 0, 0];
       let n = 0;

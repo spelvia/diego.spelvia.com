@@ -18,7 +18,7 @@ precision highp float;
 precision highp int;
 uniform sampler2D u_img, u_curve;
 uniform float u_base;   // default exposure gain; above 1 only for RAW
-uniform bool u_raw, u_curved, u_clipping;
+uniform bool u_raw, u_curved, u_clipping, u_edges;
 uniform vec2 u_origin, u_ax, u_ay, u_texel, u_size;
 uniform vec4 u_part;    // the part of the photo being drawn: x, y, w, h (0..1)
 uniform float u_exposure, u_brightness, u_contrast, u_highlights, u_shadows, u_whites, u_blacks,
@@ -57,6 +57,7 @@ void main() {
   vec2 uv = u_origin + u_ax * v_uv.x + u_ay * v_uv.y;
   vec2 at = u_part.xy + v_uv * u_part.zw; // position in the whole photo
   vec4 s = texture(u_img, uv);
+  if (u_edges && any(greaterThan(abs(uv - 0.5), vec2(0.5)))) { o = vec4(0.0); return; } // beside a tilted photo
   vec3 c = s.rgb;
 
   if (u_sharpen > 0.0) {
@@ -250,9 +251,10 @@ export function createRenderer(canvas, { preserve = false } = {}) {
      * part: when drawing only a part of the photo, where it is, and the whole
      * photo's size, so grain and vignette stay in place while zooming.
      * clip: paint lost highlights red and lost shadows blue.
+     * edges: leave the area outside the photo empty.
      * before: draw the left share (0..1) without adjustments.
      */
-    draw(width, height, map, adj, { part = null, size = null, before = 0, clip = false } = {}) {
+    draw(width, height, map, adj, { part = null, size = null, before = 0, clip = false, edges = false } = {}) {
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
       gl.viewport(0, 0, width, height);
@@ -267,6 +269,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       gl.uniform4f(u('u_part'), part?.x ?? 0, part?.y ?? 0, part?.w ?? 1, part?.h ?? 1);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform1i(u('u_edges'), edges ? 1 : 0);
       gl.uniform1i(u('u_clipping'), clip ? 1 : 0);
       setLook(adj);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
