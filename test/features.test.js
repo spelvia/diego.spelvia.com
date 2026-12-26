@@ -4,6 +4,7 @@ import { outputName, sniff } from '../src/lib/image.js';
 import { buildLUT, cleanCurves, cleanPoints, interpolator, scaleCurves } from '../src/lib/curves.js';
 import { BUILT_IN, cleanLook, fromLightroom, loadPresets, mergePresets, NEUTRAL_LOOK, sameLook, scaleLook, storePresets } from '../src/lib/presets.js';
 import { buildExif, describe, embedExif, parseTiff, readMetadata } from '../src/lib/metadata.js';
+import { cleanEdits } from '../src/lib/session.js';
 import { patchLibraw } from '../build/plugins.js';
 
 const enc = (s) => new TextEncoder().encode(s);
@@ -142,4 +143,14 @@ test('damaged metadata never throws or hangs', () => {
 
 test('the LibRaw patch refuses a loader it does not recognise', () => {
   assert.throws(() => patchLibraw('new Function("x")'), /expected exactly one/);
+});
+
+test('saved edits are checked before use', () => {
+  const bad = cleanEdits({ adj: { exposure: 1e9 }, geo: { rot: 7, fh: 'yes', crop: { x: 0.5, y: 0, w: 2, h: 1 } }, applied: { id: 3 }, outName: {} });
+  assert.equal(bad.adj.exposure, 100);
+  assert.deepEqual(bad.geo, { rot: 0, fh: false, fv: false, crop: { x: 0, y: 0, w: 1, h: 1 } });
+  assert.equal(bad.applied, null); assert.equal(bad.outName, '');
+  const geo = { rot: 3, fh: true, fv: false, crop: { x: 0.25, y: 0, w: 0.75, h: 0.5 } };
+  assert.deepEqual(cleanEdits({ geo }).geo, geo);
+  assert.ok(sameLook(cleanEdits(null).adj, NEUTRAL_LOOK));
 });

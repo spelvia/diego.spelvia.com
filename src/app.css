@@ -131,6 +131,11 @@ input[type='text']:focus { outline: none; border-color: var(--ink); }
 .field .chip.on { color: var(--paper); }
 .suffixed { display: flex; align-items: center; gap: 0.35rem; }
 
+.check { display: flex; gap: 0.5rem; align-items: center; font-size: 0.85rem; cursor: pointer; }
+.check input { accent-color: var(--ink); width: 1rem; height: 1rem; margin: 0; }
+.last { margin-top: 1rem; padding-top: 0.25rem; border-top: 1px solid var(--rule); }
+.last .fine { margin-bottom: 0.6rem; }
+
 .tools { display: flex; gap: 0.3rem; align-items: center; }
 .tools .pill { margin-left: auto; }
 .tool {

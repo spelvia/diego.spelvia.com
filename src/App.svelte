@@ -4,8 +4,9 @@
   import { createRenderer, maxTextureSize, ADJUSTMENTS } from './lib/renderer.js';
   import { NEUTRAL_LOOK, sameLook, scaleLook } from './lib/presets.js';
   import { buildExif, describe, embedExif } from './lib/metadata.js';
-  import { FULL, sourceMap, orientedSize, outputSize, rotateCW, rotateCCW, flipH, flipV } from './lib/geometry.js';
+  import { FULL, freshGeo, sourceMap, orientedSize, outputSize, rotateCW, rotateCCW, flipH, flipV } from './lib/geometry.js';
   import { FORMATS, exportImage, download } from './lib/exporter.js';
+  import { autosaveOn, clearSession, loadSession, markRestoring, restoreCrashed, saveSession, setAutosave } from './lib/session.js';
   import Slider from './lib/Slider.svelte';
   import Crop from './lib/Crop.svelte';
   import Curves from './lib/Curves.svelte';
@@ -16,7 +17,6 @@
   const ASPECTS = [['Free', null], ['Original', 'orig'], ['1:1', 1], ['4:5', 4 / 5], ['3:2', 3 / 2], ['16:9', 16 / 9], ['9:16', 9 / 16]];
   const META = [['strip', 'Remove'], ['noloc', 'Keep, no location'], ['all', 'Keep all']];
   const SCALES = [1, 0.75, 0.5, 0.25];
-  const freshGeo = () => ({ rot: 0, fh: false, fv: false, crop: { ...FULL } });
 
   let img = $state.raw(null); // see loadImage()
   let adj = $state({ ...NEUTRAL_LOOK }); // sliders and curves
@@ -40,6 +40,13 @@
   let outName = $state('');
   let offline = $state(false);
 
+  // Autosave. session: { id, file } of the open photo.
+  let session = null;
+  let autosave = $state(autosaveOn());
+  let unsaved = $state(false); // edits that no export or autosave holds yet
+  let edited = $state(false);  // edits since opening or the last export
+  let lastPhoto = $state.raw(null); // a saved photo that was not reopened by itself
+
   let busy = $state(false);
   let error = $state('');
   let notice = $state('');
@@ -62,6 +69,7 @@
     // Resolves once the offline copy is saved (see main.js).
     navigator.serviceWorker?.ready.then(() => (offline = true));
     if (!maxTex) glError = 'This browser has no WebGL 2, which Pandora needs. Try a current Safari, Firefox or Chrome.';
+    reopenLast();
     return () => { renderer?.destroy(); img?.bitmap.close(); };
   });
 
@@ -85,25 +93,107 @@
     past = [...past.slice(-99), committed];
     future = [];
     committed = now;
+    changed();
   }
   function undo() {
     if (!past.length || mode === 'crop') return;
     future = [snapshot(), ...future];
     restore(past.at(-1));
     past = past.slice(0, -1);
+    changed();
   }
   function redo() {
     if (!future.length || mode === 'crop') return;
     past = [...past, snapshot()];
     restore(future[0]);
     future = future.slice(1);
+    changed();
   }
+
+  // ---- autosave --------------------------------------------------------------
+
+  let saveTimer = 0;
+  function changed() {
+    if (!img) return;
+    edited = true;
+    unsaved = true;
+    queueSave();
+  }
+  function queueSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 400);
+  }
+
+  async function saveNow() {
+    clearTimeout(saveTimer);
+    if (!session || !autosave) return;
+    const { adj, geo, applied } = JSON.parse(committed);
+    const mine = session, at = committed;
+    try {
+      await saveSession({ ...mine, edits: { adj, geo, applied, outName } });
+      if (session === mine && committed === at) unsaved = false;
+    } catch {
+      // Private window, storage full or blocked. Closing the page then asks first.
+      if (session !== mine) return;
+      autosave = false;
+      if (!error) notice = 'This browser would not keep a copy of the photo, so your edits last until you close the page.';
+    }
+  }
+
+  async function reopenLast() {
+    if (!autosave || glError) return;
+    busy = true;
+    const saved = await loadSession().catch(() => null);
+    busy = false;
+    if (!saved || img) return;
+    if (restoreCrashed()) lastPhoto = saved; // it may have crashed the page: ask
+    else await reopen(saved);
+  }
+
+  async function reopen(saved) {
+    markRestoring(true);
+    await open(saved.file, saved);
+    markRestoring(false);
+    lastPhoto = null;
+  }
+
+  function toggleAutosave(on) {
+    autosave = on;
+    setAutosave(on);
+    if (on) return saveNow();
+    clearSession().catch(() => {});
+    if (edited) unsaved = true;
+  }
+
+  /** Close the photo and delete the copy kept in this browser. */
+  async function clearSaved() {
+    if (edited && !confirm('Close this photo and delete the copy kept in this browser? Edits you have not exported will be lost.')) return;
+    clearTimeout(saveTimer);
+    session = lastPhoto = null;
+    img?.bitmap.close();
+    renderer?.destroy();
+    renderer = null;
+    img = null;
+    applied = hovered = null;
+    past = [];
+    future = [];
+    edited = unsaved = false;
+    mode = 'adjust';
+    try { await clearSession(); notice = 'Photo closed. Its saved copy was deleted.'; } catch { error = 'The saved copy could not be deleted. Clear this site\'s data in your browser settings.'; }
+  }
+
+  // Edits that nothing holds: ask before the page closes.
+  function beforeUnload(e) { if (img && unsaved) e.preventDefault(); }
+  // A phone may drop a background page without closing it properly.
+  function onHide() { if (document.visibilityState === 'hidden' && unsaved) saveNow(); }
 
   // ---- loading -------------------------------------------------------------
 
-  async function open(file) {
+  /** saved: { id, edits } when reopening the photo kept by autosave. */
+  async function open(file, saved = null) {
     if (!file || busy) return;
     if (glError) return;
+    if (edited && !confirm('Open another photo? Edits to this one that you have not exported will be lost.')) return;
     error = '';
     notice = `Opening ${file.name}…`;
     busy = true;
@@ -111,16 +201,22 @@
       const loaded = await loadImage(file, maxTex);
       img?.bitmap.close();
       img = loaded;
-      outName = `${loaded.name}-pandora`;
-      applied = hovered = null;
-      adj = { ...NEUTRAL_LOOK };
-      geo = freshGeo();
+      outName = saved?.edits.outName || `${loaded.name}-pandora`;
+      applied = saved?.edits.applied ?? null;
+      hovered = null;
+      adj = saved?.edits.adj ?? { ...NEUTRAL_LOOK };
+      geo = saved?.edits.geo ?? freshGeo();
       mode = 'adjust';
       past = [];
       future = [];
       committed = snapshot();
-      notice = loaded.note ?? '';
-      if (loaded.downscaled) {
+      session = { id: saved?.id ?? crypto.randomUUID(), file };
+      edited = !!saved && !(sameLook(adj, NEUTRAL_LOOK) && JSON.stringify(geo) === JSON.stringify(freshGeo()));
+      unsaved = false;
+      lastPhoto = null;
+      if (!saved) saveNow();
+      notice = saved ? 'Picked up where you left off.' : loaded.note ?? '';
+      if (loaded.downscaled && !saved) {
         notice += `${notice && ' '}Large image (${loaded.original.w}×${loaded.original.h}) scaled to ${loaded.bitmap.width}×${loaded.bitmap.height} to fit this device.`;
       }
     } catch (e) {
@@ -274,6 +370,7 @@
   async function shareFile(file) {
     try {
       await navigator.share({ files: [file] });
+      edited = unsaved = false;
       pendingShare = null;
     } catch (e) {
       if (e?.name === 'AbortError') { pendingShare = null; return; } // closed the sheet
@@ -320,6 +417,7 @@
       const filename = `${outputName(outName) || `${img.name}-pandora`}.${ext}`;
       if (share) return new File([blob], filename, { type: blob.type });
       download(blob, filename);
+      edited = unsaved = false;
       notice = `Saved ${filename}.${kept}`;
     } catch (e) {
       error = e?.message || 'Export failed.';
@@ -347,11 +445,14 @@
   onkeydown={onKey}
   onkeyup={onKeyUp}
   onpaste={onPaste}
+  onbeforeunload={beforeUnload}
   ondragover={(e) => { e.preventDefault(); dragging = true; }}
   ondragleave={(e) => { if (!e.relatedTarget) dragging = false; }}
   ondrop={onDrop}
   onblur={() => (comparing = false)}
 />
+
+<svelte:document onvisibilitychange={onHide} />
 
 <input bind:this={fileInput} class="visually-hidden" type="file" accept={ACCEPT} onchange={onPick} tabindex="-1" aria-hidden="true" />
 
@@ -379,6 +480,13 @@
           <h1>Open the box.<br />Nothing gets out.</h1>
           <p class="lede">Edit photos right in your browser. Your image is never uploaded: there is no server to send it to, and the page is not allowed to make network requests.</p>
           <button class="pill solid big" onclick={() => fileInput.click()} disabled={busy}>{busy ? 'Opening…' : 'Choose an image'}</button>
+          {#if lastPhoto}
+            <div class="last">
+              <p class="fine">Your last photo did not finish opening. It may be too large for this device.</p>
+              <button class="pill" onclick={() => reopen(lastPhoto)} disabled={busy}>Try again</button>
+              <button class="pill ghost" onclick={clearSaved} disabled={busy}>Clear saved photo</button>
+            </div>
+          {/if}
           <p class="fine">JPEG, PNG, WebP, AVIF, GIF, BMP, HEIC (Safari) and camera RAW. Location and camera details are removed on export unless you choose to keep them.</p>
         </div>
       {:else}
@@ -485,7 +593,7 @@
           <label class="field">
             <span>File name</span>
             <span class="suffixed">
-              <input type="text" bind:value={outName} maxlength="120" placeholder={`${img.name}-pandora`} autocomplete="off" autocapitalize="off" spellcheck="false" />
+              <input type="text" bind:value={outName} oninput={queueSave} maxlength="120" placeholder={`${img.name}-pandora`} autocomplete="off" autocapitalize="off" spellcheck="false" />
               <span class="mono">.{FORMATS[format].ext}</span>
             </span>
           </label>
@@ -518,6 +626,18 @@
           {#if canShareFiles}
             <button class="pill wide" onclick={share} disabled={busy}>{pendingShare ? 'Share (ready)' : 'Share or save to Photos'}</button>
           {/if}
+        </div>
+
+        <div class="block">
+          <p class="kicker">This device</p>
+          <label class="check">
+            <input type="checkbox" checked={autosave} onchange={(e) => toggleAutosave(e.currentTarget.checked)} />
+            <span>Keep my last photo and its edits</span>
+          </label>
+          <p class="fine">{autosave
+            ? 'A copy of the original stays in this browser, so you can close the page and carry on later. Anyone using this browser can see it.'
+            : 'Nothing is kept. Edits are lost when the page closes.'}</p>
+          <button class="pill ghost" onclick={clearSaved} disabled={busy}>Clear saved photo</button>
         </div>
       {/if}
     </aside>
