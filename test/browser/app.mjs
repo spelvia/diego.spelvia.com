@@ -190,6 +190,27 @@ try {
     await page.click('Edit'); await shot('edit');
   }, 2);
 
+  await step('straighten: crop follows, export has no empty corners', async () => {
+    const dims = () => page.eval("document.querySelector('.tool-body .mono:not(span)').textContent");
+    const boxNow = () => page.eval("(() => { const r = document.querySelector('.crop .rect').getBoundingClientRect(), f = document.querySelector('.frame').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width / f.width, h: r.height / f.height }; })()");
+    await page.click('Crop'); await slide('angle', 20); await sleep(200); await shot('straighten');
+    const small = await boxNow(); assert.ok(small.w < 0.8 && small.w > 0.4, JSON.stringify(small));
+    await slide('angle', 0); assert.ok((await boxNow()).w > 0.999, 'back to 0 restores the box');
+    await slide('angle', 20); await sleep(100);
+    // Dragging the box far out stops at the photo's edge.
+    const b = await boxNow(), f = await page.eval("(() => { const r = document.querySelector('.crop .rect').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
+    const mouse = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    await mouse('mousePressed', f.x, f.y); await mouse('mouseMoved', f.x - 300, f.y - 200); await mouse('mouseReleased', f.x - 300, f.y - 200);
+    const after = await boxNow(); assert.ok(Math.abs(after.w - b.w) < 1e-3 && Math.hypot(after.x - b.x, after.y - b.y) < 30, 'the largest box has nowhere to go');
+    await page.click('Apply'); await page.click('Export'); assert.doesNotMatch(await dims(), /1200 × 800/);
+    await page.click('PNG'); await setText('.suffixed input', 'level');
+    const png = await save('level.png');
+    const low = await page.eval(`(async () => { const i = await createImageBitmap(new Blob([Uint8Array.from(atob('${Buffer.from(png).toString('base64')}'), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); const d = c.getImageData(0, 0, i.width, i.height).data; let m = 255; for (let k = 3; k < d.length; k += 4) m = Math.min(m, d[k]); return m; })()`);
+    assert.equal(low, 255, 'every exported pixel is photo');
+    await page.click('JPEG'); await page.click('Undo'); assert.match(await dims(), /1200 × 800/);
+    await page.click('Edit');
+  }, 2);
+
   await step('zoom, pan, press and hold, before/after', async () => {
     const amount = () => page.eval("document.querySelector('.view .amount').textContent");
     const b = await page.eval("(() => { const r = document.querySelector('.stage').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width }; })()");

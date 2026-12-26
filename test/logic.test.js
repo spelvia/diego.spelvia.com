@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sniff, safeBaseName } from '../src/lib/image.js';
 import { fitScale, pan, photoBox, visible, zoomTo } from '../src/lib/view.js';
-import { FULL, sourceMap, outputSize, rotateCW, rotateCCW, flipH, flipV } from '../src/lib/geometry.js';
+import { FULL, covered, fitCrop, limitCrop, sourceMap, outputSize, rotateCW, rotateCCW, flipH, flipV } from '../src/lib/geometry.js';
 
 const b = (...x) => Uint8Array.from([...x, ...Array(32).fill(0)]).subarray(0, 32);
 const s = (str, at = 0) => { const a = new Uint8Array(32); [...str].forEach((c, i) => (a[at + i] = c.charCodeAt(0))); return a; };
@@ -28,7 +28,7 @@ test('safeBaseName strips paths, extensions and odd characters', () => {
 
 const near = (a, e) => a.forEach((v, i) => assert.ok(Math.abs(v - e[i]) < 1e-9, `${a} vs ${e}`));
 const at = (m, x, y) => [m.origin[0] + m.ax[0] * x + m.ay[0] * y, m.origin[1] + m.ax[1] * x + m.ay[1] * y];
-const g0 = { rot: 0, fh: false, fv: false, crop: { ...FULL } };
+const g0 = { rot: 0, fh: false, fv: false, angle: 0, crop: { ...FULL } };
 
 test('identity maps output to source', () => {
   const m = sourceMap(g0);
@@ -79,4 +79,33 @@ test('zoom keeps the point under the cursor, and panning stops at the edges', ()
   const far = photoBox(size, stage, pad, pan(z, b1, stage, 1e5, -1e5), dpr);
   assert.equal(far.x, 0); assert.equal(far.y + far.h, 600);
   assert.equal(zoomTo(b1, stage, 0.01, 0, 0, fit, dpr), null);
+});
+
+test('straighten turns the photo about its centre, by the right amount and way', () => {
+  const size = { w: 400, h: 300 }, m = sourceMap({ ...g0, angle: 10 }, FULL, size);
+  near(at(m, 0.5, 0.5), [0.5, 0.5]);
+  // A level line in the source must fall to the right on screen when turned clockwise.
+  const px = (x, y) => { const [u, v] = at(m, x, y); return [u * 400, v * 300]; };
+  const [a, b] = [px(0.25, 0.5), px(0.75, 0.5)];
+  assert.ok(Math.abs(Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI + 10) < 1e-9);
+  assert.ok(Math.abs(Math.hypot(b[0] - a[0], b[1] - a[1]) - 200) < 1e-9, 'no stretching');
+});
+
+test('straighten is the same picture before or after turning and flipping', () => {
+  const g = { ...g0, angle: 7, crop: { x: 0.2, y: 0.3, w: 0.4, h: 0.3 } }, size = { w: 400, h: 300 };
+  const p = (g, x, y) => at(sourceMap(g, g.crop, size), x, y);
+  near(p(g, 0, 0), p(rotateCW(g), 1, 0)); near(p(g, 1, 0), p(rotateCW(g), 1, 1));
+  near(p(g, 0, 0), p(flipH(g), 1, 0)); near(p(g, 0.3, 0.8), p(flipV(g), 0.3, 0.2));
+});
+
+test('crops never reach past a straightened photo', () => {
+  for (const angle of [-45, -8, 0.1, 3, 30]) for (const ratio of [1.5, 0.66]) {
+    const c = fitCrop(FULL, angle, ratio);
+    assert.ok(covered(c, angle, ratio) && c.w > 0.3, `${angle} ${JSON.stringify(c)}`);
+    assert.ok(Math.abs(c.w / c.h - 1) < 1e-6, 'keeps its shape');
+    assert.ok(!covered({ x: c.x - 0.01, y: c.y - 0.01, w: c.w + 0.02, h: c.h + 0.02 }, angle, ratio), 'as large as possible');
+    assert.ok(covered(limitCrop(c, { ...c, x: 0, y: 0 }, angle, ratio), angle, ratio));
+    assert.ok(covered(fitCrop({ x: 0, y: 0, w: 0.1, h: 0.1 }, angle, ratio), angle, ratio), 'corner box');
+  }
+  assert.deepEqual(fitCrop(FULL, 0, 1.5), { ...FULL });
 });

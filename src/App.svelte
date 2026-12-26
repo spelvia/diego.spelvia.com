@@ -4,7 +4,7 @@
   import { createRenderer, maxTextureSize, ADJUSTMENTS } from './lib/renderer.js';
   import { NEUTRAL_LOOK, loadCopied, sameLook, scaleLook, storeCopied } from './lib/presets.js';
   import { buildExif, describe, embedExif } from './lib/metadata.js';
-  import { FULL, freshGeo, sourceMap, orientedSize, outputSize, rotateCW, rotateCCW, flipH, flipV } from './lib/geometry.js';
+  import { FULL, MAX_ANGLE, fitCrop, frameRatio, freshGeo, limitCrop, sourceMap, orientedSize, outputSize, rotateCW, rotateCCW, flipH, flipV } from './lib/geometry.js';
   import { FORMATS, exportImage, download } from './lib/exporter.js';
   import { autosaveOn, clearSession, loadSession, markRestoring, restoreCrashed, saveSession, setAutosave } from './lib/session.js';
   import { closeScale, fitScale, pan, photoBox, subCrop, visible, zoomTo } from './lib/view.js';
@@ -42,6 +42,8 @@
   let section = $state('Light');
   let help = $state(false);
   let cropDraft = $state({ ...FULL });
+  let angleDraft = $state(0);
+  let cropBase = { ...FULL }; // the box as last set by hand; turning the angle back restores it
   let aspect = $state(null);
   let comparing = $state(false);
   let zoom = $state.raw(null); // see view.js
@@ -248,6 +250,7 @@
       split = false;
       adj = saved?.edits.adj ?? { ...NEUTRAL_LOOK };
       geo = saved?.edits.geo ?? freshGeo();
+      if (geo.angle) geo.crop = fitCrop(geo.crop, geo.angle, frameRatio(geo, img.bitmap.width, img.bitmap.height));
       tab = 'edit';
       past = [];
       future = [];
@@ -354,10 +357,10 @@
     revived;
     if (!img || !canvas || !vis || !size) return;
     const a = comparing ? NEUTRAL_LOOK : hovered ?? $state.snapshot(adj);
-    const g = $state.snapshot(geo);
+    const g = { ...$state.snapshot(geo), ...(mode === 'crop' && { angle: angleDraft }) };
     const { px: w, py: h, part } = vis;
-    const map = sourceMap(g, subCrop(mode === 'crop' ? FULL : g.crop, part));
-    const opts = { part, size, before: split && !comparing && mode !== 'crop' ? splitAt : 0, clip: clip && !comparing && mode !== 'crop' };
+    const map = sourceMap(g, subCrop(mode === 'crop' ? FULL : g.crop, part), { w: img.bitmap.width, h: img.bitmap.height });
+    const opts = { part, size, before: split && !comparing && mode !== 'crop' ? splitAt : 0, clip: clip && !comparing && mode !== 'crop', edges: mode === 'crop' };
     const bitmap = img.bitmap;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
@@ -397,10 +400,10 @@
 
   function transform(fn) {
     const g = $state.snapshot(geo);
-    geo = fn(mode === 'crop' ? { ...g, crop: { ...cropDraft } } : g);
+    geo = fn(mode === 'crop' ? { ...g, angle: angleDraft, crop: { ...cropDraft } } : g);
     // A turned 4:5 box is a 5:4 box.
     if (geo.rot !== g.rot && aspect !== 1) aspect = null;
-    cropDraft = { ...geo.crop };
+    startDraft();
     commit();
   }
 
@@ -427,17 +430,26 @@
     picking = false;
     hovered = null;
     if (tab === 'crop') keepCrop(); // leaving keeps the crop; Cancel does not
-    if (t === 'crop') { cropDraft = { ...geo.crop }; aspect = null; }
+    if (t === 'crop') { startDraft(); aspect = null; }
     tab = t;
+  }
+  function startDraft() {
+    cropDraft = { ...geo.crop };
+    cropBase = { ...geo.crop };
+    angleDraft = geo.angle;
+  }
+  function setAngle(a) {
+    angleDraft = a;
+    cropDraft = fitCrop(cropBase, a, photoRatio);
   }
   function keepCrop() {
     if (JSON.stringify(geo.crop) !== JSON.stringify(cropDraft)) zoom = null;
-    geo = { ...$state.snapshot(geo), crop: { ...cropDraft } };
+    geo = { ...$state.snapshot(geo), angle: angleDraft, crop: { ...cropDraft } };
     commit();
   }
   const applyCrop = () => setTab('edit');
   function cancelCrop() {
-    cropDraft = { ...geo.crop };
+    startDraft();
     setTab('edit');
   }
 
@@ -448,6 +460,8 @@
     else adj.curves = null;
     commit();
   }
+
+  const photoRatio = $derived(img ? frameRatio(geo, img.bitmap.width, img.bitmap.height) : 1);
 
   // Aspect in normalised units for the crop box.
   const ratio = $derived.by(() => {
@@ -466,11 +480,12 @@
     let w = 1, h = 1 / r;
     if (h > 1) { h = 1; w = r; }
     const cx = cropDraft.x + cropDraft.w / 2, cy = cropDraft.y + cropDraft.h / 2;
-    cropDraft = {
+    cropBase = {
       x: Math.min(1 - w, Math.max(0, cx - w / 2)),
       y: Math.min(1 - h, Math.max(0, cy - h / 2)),
       w, h,
     };
+    cropDraft = fitCrop(cropBase, angleDraft, photoRatio);
   }
 
   const exportSize = $derived(img ? outputSize(geo, img.bitmap.width, img.bitmap.height) : null);
@@ -529,7 +544,7 @@
       const g = $state.snapshot(geo);
       const { blob: encoded, ext, w, h } = await exportImage({
         bitmap: img.bitmap,
-        map: sourceMap(g),
+        map: sourceMap(g, g.crop, { w: img.bitmap.width, h: img.bitmap.height }),
         size: outputSize(g, img.bitmap.width, img.bitmap.height),
         adj: $state.snapshot(adj),
         format,
@@ -578,7 +593,7 @@
     else if (img && mode !== 'crop' && e.key.toLowerCase() === 'j') clip = !clip;
     else if (img && e.key.toLowerCase() === 'w') { setTab('edit'); picking = !picking; }
     else if (picking && e.key === 'Escape') picking = false;
-    else if (mode === 'crop' && e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) applyCrop();
+    else if (mode === 'crop' && e.key === 'Enter' && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement)) applyCrop();
     else if (mode === 'crop' && e.key === 'Escape') cancelCrop();
   }
   // Messages go away by themselves; errors stay until dismissed.
@@ -644,7 +659,7 @@
         <div class="frame" style:left={`${vis?.x ?? 0}px`} style:top={`${vis?.y ?? 0}px`} style:width={`${vis?.w ?? 0}px`} style:height={`${vis?.h ?? 0}px`}>
           <canvas bind:this={canvas} {@attach keepContext} aria-label="Edited image"></canvas>
           {#if mode === 'crop'}
-            <Crop bind:rect={cropDraft} {ratio} />
+            <Crop bind:rect={cropDraft} {ratio} limit={(from, to) => limitCrop(from, to, angleDraft, photoRatio)} onchange={() => (cropBase = { ...cropDraft })} />
           {/if}
           {#if comparing}<span class="badge">Original</span>
           {:else if split && mode !== 'crop'}<Split bind:at={splitAt} />{/if}
@@ -716,6 +731,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18" /><path d="M7 9 17 3v6z" /><path d="m7 15 10 6v-6z" class="fill" /></svg>
             </button>
           </div>
+          <Slider id="angle" label="Straighten" min={-MAX_ANGLE} max={MAX_ANGLE} step={0.1} bind:value={() => angleDraft, setAngle} />
           <div class="chips">
             {#each ASPECTS as [label, a] (label)}
               <button class={['chip', { on: aspect === a }]} onclick={() => setAspect(a)}>{label}</button>
@@ -723,7 +739,7 @@
           </div>
           <p class="fine">Drag the box or its corners.{narrow ? '' : ' Arrow keys move it. Enter applies, Esc cancels.'}</p>
           <div class="row">
-            <button class="pill ghost" onclick={() => { cropDraft = { ...FULL }; aspect = null; }}>Reset</button>
+            <button class="pill ghost" onclick={() => { cropDraft = { ...FULL }; cropBase = { ...FULL }; angleDraft = 0; aspect = null; }}>Reset</button>
             <button class="pill ghost" onclick={cancelCrop}>Cancel</button>
             <button class="pill solid" onclick={applyCrop}>Apply</button>
           </div>
