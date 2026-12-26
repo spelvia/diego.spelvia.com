@@ -130,13 +130,16 @@ function fromHeif(b) {
     const item = num(ver < 2 ? 2 : 4), method = ver ? num(2) & 15 : 0;
     num(2);
     const base = num(baseSize);
-    for (let k = num(2), first = true; k > 0 && at < iloc.end; k--, first = false) {
-      num(idxSize);
-      const from = base + num(offSize), len = num(lenSize);
-      if (item !== id || method !== 0 || !first || len < 12 || from + len > b.length) continue;
-      const skip = v.getUint32(from); // offset to the TIFF header
-      return skip < len ? parseTiff(b.subarray(from + 4 + skip, from + len)) : null;
-    }
+    const extents = num(2);
+    // Others are skipped in one step: a crafted file can claim 65535 empty
+    // extents for each of millions of items.
+    if (item !== id) { at += extents * (idxSize + offSize + lenSize); continue; }
+    if (method !== 0 || !extents) return null;
+    num(idxSize);
+    const from = base + num(offSize), len = num(lenSize);
+    if (len < 12 || from + len > b.length) return null;
+    const skip = v.getUint32(from); // offset to the TIFF header
+    return skip < len ? parseTiff(b.subarray(from + 4 + skip, from + len)) : null;
   }
   return null;
 }
