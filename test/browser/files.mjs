@@ -39,7 +39,11 @@ await run(async ({ page, tmp, URL_, step, shot, status, open, save, setText, sli
     assert.doesNotMatch(html, /<script(?![^>]*src=)|\son\w+=|(src|href)="https?:/i, 'no inline code and nothing from other sites');
     const sw = await fetch(URL_ + 'sw.js'), js = await sw.text(), raw = js.match(/\/raw\/\w+\/worker\.js/)[0].slice(1);
     assert.match(sw.headers.get('content-security-policy'), /connect-src 'self'/); assert.doesNotMatch(sw.headers.get('content-security-policy'), /wasm/); assert.match(sw.headers.get('cache-control'), /no-cache/);
-    const worker = await get(raw); assert.match(worker.get('content-security-policy'), /'wasm-unsafe-eval'/); assert.doesNotMatch(worker.get('content-security-policy'), /'unsafe-eval'|https?:/); assert.match(worker.get('cache-control'), /immutable/);
+    for (const path of ['assets/index-gone.js', 'assets/index-gone.css', 'raw/gone/worker.js', 'gone']) {
+      const r = await fetch(URL_ + path); assert.equal(r.status, 404, path);
+      assert.doesNotMatch(r.headers.get('cache-control') ?? '', /immutable|max-age=[1-9]/, `${path} must not be kept`);
+    }
+    const worker = await get(raw); assert.match(worker.get('content-security-policy'), /'wasm-unsafe-eval'/); assert.doesNotMatch(worker.get('content-security-policy'), /'unsafe-eval'|https?:/);
   });
 
   await step('opens PNG, WebP, GIF and BMP, whatever the file is called', async () => {

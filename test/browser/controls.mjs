@@ -144,7 +144,10 @@ await run(async ({ page, tmp, step, status, open, setText, slide, mean, box, rea
     await press('p'); assert.ok(await has('.preset')); await press('e');
     await slide('exposure', 60); await press('y'); await sleep(100); assert.ok(await has('.line'));
     const half = await read(spots); assert.ok(same([half[G + 1]], [base[G + 1]]) && lum(half[G + 5]) > lum(base[G + 5]) + 10, 'before on the left');
-    const l = await box('.line'), f = await box('.frame'); await drag(l.x + 16, l.y + 40, f.x + f.width * 0.9, l.y + 40); await sleep(100); assert.ok(same([(await read(spots))[G + 5]], [base[G + 5]]), 'dragged right');
+    // In a window, the computer's own cursor can interrupt a drag: allow another try.
+    const f = await box('.frame'), at = async () => { const l = await box('.line'); return (l.x + 16 - f.x) / f.width; };
+    for (let i = 0; i < 3 && await at() < 0.85; i++) { await drag(f.x + f.width * await at(), f.y + 40, f.x + f.width * 0.9, f.y + 40); await sleep(100); }
+    assert.ok(same([(await read(spots))[G + 5]], [base[G + 5]]), 'dragged right');
     await press('y'); await page.eval("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '\\\\', bubbles: true }))"); await sleep(100); assert.ok(same(await read(spots.slice(1)), base.slice(1)), 'held key shows the original');
     await page.eval("document.body.dispatchEvent(new KeyboardEvent('keyup', { key: '\\\\', bubbles: true }))"); await page.click('Reset all');
     await press('j'); assert.equal(await page.eval("document.querySelector('.histogram button').textContent"), 'Hide clipping'); await press('j');
