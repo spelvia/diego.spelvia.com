@@ -5,6 +5,7 @@
 import { cleanLook } from './presets.js';
 import { cleanGeo } from './geometry.js';
 import { cleanMasks } from './masks.js';
+import { cleanSpots } from './heal.js';
 
 const DB = 'pandora', STORE = 'session';
 const OFF = 'pandora.autosave';        // 'off' when the user turned it off
@@ -77,6 +78,7 @@ export function cleanEdits(e) {
     adj: cleanLook(e?.adj),
     geo: cleanGeo(e?.geo),
     masks: cleanMasks(e?.masks),
+    spots: cleanSpots(e?.spots),
     applied: a && typeof a.id === 'string' && Number.isFinite(a.amount)
       ? { id: a.id.slice(0, 80), look: cleanLook(a.look), amount: Math.min(200, Math.max(0, a.amount)) } : null,
     outName: typeof e?.outName === 'string' ? e.outName.slice(0, 120) : '',

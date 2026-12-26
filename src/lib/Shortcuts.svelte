@@ -2,8 +2,8 @@
   let { onclose } = $props();
   const KEYS = [
     ['File', [['Cmd/Ctrl + O', 'Open a photo'], ['Cmd/Ctrl + V', 'Paste a photo'], ['Cmd/Ctrl + S', 'Export settings, then export']]],
-    ['Edit', [['Cmd/Ctrl + Z', 'Undo'], ['Shift + Cmd/Ctrl + Z', 'Redo'], ['P', 'Presets'], ['E', 'Edit'], ['M', 'Masks'], ['C', 'Crop'], ['W', 'White balance picker'], ['Enter / Esc', 'Apply or cancel the crop']]],
-    ['Masks', [['[ / ]', 'Smaller or larger brush'], ['X', 'Paint or erase'], ['O', 'Show the area in red'], ['Two fingers, wheel', 'Move and zoom while painting']]],
+    ['Edit', [['Cmd/Ctrl + Z', 'Undo'], ['Shift + Cmd/Ctrl + Z', 'Redo'], ['P', 'Presets'], ['E', 'Edit'], ['H', 'Heal'], ['M', 'Masks'], ['C', 'Crop'], ['W', 'White balance picker'], ['Enter / Esc', 'Apply or cancel the crop']]],
+    ['Masks', [['[ / ]', 'Smaller or larger brush or spot'], ['X', 'Paint or erase'], ['O', 'Show the area in red'], ['Two fingers, wheel', 'Move and zoom while painting']]],
     ['View', [['Z', 'Fit or 100%'], ['+ / -', 'Zoom in or out'], ['Y', 'Before and after'], ['J', 'Show clipping'], ['\\', 'Hold to see the original'], ['?', 'This list']]],
     ['Photo', [['Double-click', 'Fit or 100%'], ['Pinch, Ctrl + wheel', 'Zoom'], ['Drag', 'Move around when zoomed'], ['Press and hold', 'See the original']]],
     ['Sliders', [['Arrow keys', 'Change the value'], ['Enter', 'Type a value'], ['Double-click', 'Reset']]],
