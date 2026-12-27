@@ -11,7 +11,7 @@ import { run } from './kit.mjs';
 
 const near = (a, b, by = 6) => a.every((v, i) => Math.abs(v - b[i]) <= by);
 
-await run(async ({ page, tmp, URL_, step, shot, status, open, save, setText, slide, mean, read, press, has, value, photo, noErrors }) => {
+await run(async ({ page, reopen, tmp, URL_, step, shot, status, open, save, setText, slide, mean, read, press, has, value, photo, noErrors }) => {
   const foot = () => page.eval("document.querySelector('footer .mono').textContent.trim()");
   const file = (name, bytes) => { const p = join(tmp, name); writeFileSync(p, bytes); return p; };
   const pick = (path) => page.files('input[accept*=".dng"]', [path]);
@@ -94,7 +94,7 @@ await run(async ({ page, tmp, URL_, step, shot, status, open, save, setText, sli
     await page.click('Remove');
   });
 
-  const memory = async (gb) => { const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => ${gb} }); Object.defineProperty(Navigator.prototype, 'brave', { get: () => undefined });` }); await sleep(700); await page.goto(URL_); return () => page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier }); };
+  const memory = async (gb) => { const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => ${gb} }); Object.defineProperty(Navigator.prototype, 'brave', { get: () => undefined });` }); await reopen(); return () => page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier }); };
   const coded = '((x, y) => [x & 255, y & 255, ((x >> 8) + (y >> 8) * 16) & 255])'; // every pixel tells where it is
   let large;
 

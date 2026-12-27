@@ -12,7 +12,7 @@ import { run } from './kit.mjs';
 
 const PART = +(process.env.PART ?? 0);
 
-await run(async ({ page, tmp, URL_, step: always, shot, status, open, save, setText, slide, mean, photo, click, stopServer, noErrors }) => {
+await run(async ({ page, reopen, tmp, URL_, step: always, shot, status, open, save, setText, slide, mean, photo, click, stopServer, noErrors }) => {
   const step = async (name, fn, part = 0) => { if (!PART || !part || part === PART) await always(name, fn); };
 
   await step('opens a JPEG', async () => { await open(photo); assert.match(await page.eval("document.querySelector('footer .mono').textContent"), /1200×800/); });
@@ -70,10 +70,9 @@ await run(async ({ page, tmp, URL_, step: always, shot, status, open, save, setT
     const value = () => page.eval("document.querySelector('#exposure')?.value");
     const saved = () => page.eval("new Promise((res) => { const r = indexedDB.open('pandora'); r.onsuccess = () => { const q = r.result.transaction('files').objectStore('files').count(); q.onsuccess = () => { r.result.close(); res(q.result); }; }; })");
     await slide('exposure', 40); await page.click('Crop'); await page.click('Rotate left', '.tools'); await page.click('Export');
-    await setText('.suffixed input', 'kept name'); await sleep(900);
-    const before = await mean();
+    await setText('.suffixed input', 'kept name'); const before = await mean();
     page.dialogs.length = 0;
-    await page.goto(URL_); await page.wait("!!document.querySelector('#exposure')", 'photo to come back');
+    await reopen(); await page.wait("!!document.querySelector('#exposure')", 'photo to come back');
     assert.deepEqual(page.dialogs, [], 'saved edits must not ask on reload');
     assert.equal(await value(), '40');
     await page.click('Export'); assert.equal(await page.eval("document.querySelector('.suffixed input').value"), 'kept name'); await page.click('Edit');

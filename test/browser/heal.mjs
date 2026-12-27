@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { sleep } from './harness.mjs';
 import { run } from './kit.mjs';
 
-await run(async ({ page, tmp, URL_, step, shot, status, open, save, slide, box, read, click, drag, press, has, value, noErrors }) => {
+await run(async ({ page, reopen, tmp, URL_, step, shot, status, open, save, slide, box, read, click, drag, press, has, value, noErrors }) => {
   // A soft sky with specks of dust, and the same sky without.
   const make = async (name, dust) => { const file = join(tmp, name);
     writeFileSync(file, Buffer.from(await page.eval(`(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 400; const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 800, 400); g.addColorStop(0, '#5080b0'); g.addColorStop(1, '#d0c0a0'); x.fillStyle = g; x.fillRect(0, 0, 800, 400);
@@ -64,7 +64,7 @@ await run(async ({ page, tmp, URL_, step, shot, status, open, save, slide, box, 
 
   await step('spots survive turning, a reload and the export', async () => {
     await page.click('Crop'); await page.click('Flip horizontal'); await page.click('Edit'); assert.ok(far(await read(all.map(([x, y]) => [1 - x, y])), want) <= 4, 'flipped'); await page.click('Undo');
-    await sleep(800); await page.goto(URL_); await page.wait("!!document.querySelector('.frame canvas') && !document.querySelector('nav button').disabled", 'the saved photo'); await sleep(300); assert.ok(far(await read(all), want) <= 4, 'after a reload');
+    await reopen(); await page.wait("!!document.querySelector('.frame canvas') && !document.querySelector('nav button').disabled", 'the saved photo'); await sleep(300); assert.ok(far(await read(all), want) <= 4, 'after a reload');
     await page.click('Export'); await page.click('PNG'); await save('dusty-pandora.png'); await open(join(tmp, 'dusty-pandora.png')); assert.ok(far(await read(all), want) <= 4, 'exported'); await page.click('Heal'); assert.equal(await spots(), 0);
   });
 

@@ -8,7 +8,7 @@ import { describe, readMetadata } from '../../src/lib/metadata.js';
 import { sleep } from './harness.mjs';
 import { run } from './kit.mjs';
 
-await run(async ({ page, tmp, URL_, step, shot, status, slide, read, press, has, value, save, setText, photo, noErrors }) => {
+await run(async ({ page, reopen, tmp, URL_, step, shot, status, slide, read, press, has, value, save, setText, photo, noErrors }) => {
   const idle = () => page.wait("!document.querySelector('nav button').disabled && !document.querySelector('.arriving, progress') && !/Adding|Opening/.test(document.querySelector('[role=status]').textContent)", 'idle');
   const canvas = async (name, w, h, colour) => { const p = join(tmp, name); writeFileSync(p, Buffer.from(await page.eval(`(() => { const c = document.createElement('canvas'); c.width = ${w}; c.height = ${h}; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, ${w}, 0); g.addColorStop(0, '${colour}'); g.addColorStop(1, '#808080'); x.fillStyle = g; x.fillRect(0, 0, ${w}, ${h}); return c.toDataURL('image/png').split(',')[1]; })()`), 'base64')); return p; };
   const box = (n, shift = false) => page.eval(`document.querySelector('[aria-label="Select ${n}"]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: ${shift} }))`).then(() => page.settle());
@@ -79,7 +79,7 @@ await run(async ({ page, tmp, URL_, step, shot, status, slide, read, press, has,
 
   await step('sharing several, with a second tap when needed', async () => {
     const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: "window.shared = []; window.late = true; navigator.canShare = () => true; navigator.share = async ({ files }) => { if (window.late) { window.late = false; throw new DOMException('x', 'NotAllowedError'); } window.shared.push(files.map((f) => f.name + ' ' + f.type)); };" });
-    await sleep(700); await page.goto(URL_); await page.wait("!!document.querySelector('.frame canvas')", 'the photo'); await idle(); await grid(); await box('a.png'); await box('c.png'); await page.click('Share or save to Photos', '.panel'); await page.wait("document.querySelector('.panel').textContent.includes('(ready)')", 'second tap'); await page.click('Share 2 photos (ready)'); await page.wait('window.shared.length === 1', 'share');
+    await reopen(); await page.wait("!!document.querySelector('.frame canvas')", 'the photo'); await idle(); await grid(); await box('a.png'); await box('c.png'); await page.click('Share or save to Photos', '.panel'); await page.wait("document.querySelector('.panel').textContent.includes('(ready)')", 'second tap'); await page.click('Share 2 photos (ready)'); await page.wait('window.shared.length === 1', 'share');
     assert.deepEqual(await page.eval('window.shared[0]'), ['same.jpg image/jpeg', 'same.jpg image/jpeg']); await page.settle(); assert.doesNotMatch(await status(), /ready/); await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   });
 

@@ -8,7 +8,7 @@ import { makeDng, makeUnknownDng } from '../fixtures.mjs';
 import { sleep } from './harness.mjs';
 import { run } from './kit.mjs';
 
-await run(async ({ page, tmp, URL_, step, shot, status, slide, read, press, has, value, save, setText, photo, noErrors }) => {
+await run(async ({ page, reopen, tmp, URL_, step, shot, status, slide, read, press, has, value, save, setText, photo, noErrors }) => {
   const canvas = async (w, h, colour, type = 'image/png') => Buffer.from(await page.eval(`(() => { const c = document.createElement('canvas'); c.width = ${w}; c.height = ${h}; const x = c.getContext('2d'); x.fillStyle = '${colour}'; x.fillRect(0, 0, ${w}, ${h}); return c.toDataURL('${type}').split(',')[1]; })()`), 'base64');
   const file = (name, bytes) => { const p = join(tmp, name); writeFileSync(p, bytes); return p; };
   const pick = (...paths) => page.files('input[accept*=".dng"]', paths);
@@ -75,7 +75,7 @@ await run(async ({ page, tmp, URL_, step, shot, status, slide, read, press, has,
   });
 
   await step('a reload brings back every photo and the open one', async () => {
-    await sleep(600); page.dialogs.length = 0; await page.goto(URL_); await page.wait("!!document.querySelector('.frame canvas')", 'the photo'); await idle();
+    await sleep(600); page.dialogs.length = 0; await reopen(); await page.wait("!!document.querySelector('.frame canvas')", 'the photo'); await idle();
     assert.deepEqual(page.dialogs, []); assert.equal(await now(), 'green.png'); assert.equal((await names()).length, 5); assert.equal(await value('exposure'), -30);
     await go('red.png'); assert.equal(await value('exposure'), 40);
   });

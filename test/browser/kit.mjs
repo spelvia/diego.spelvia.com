@@ -85,6 +85,12 @@ export async function run(suite) {
     const has = async (sel) => { await page.settle(); return page.eval(`!!document.querySelector(${JSON.stringify(sel)})`); };
     const value = (id) => page.eval(`+document.getElementById(${JSON.stringify(id)}).value`);
 
+    /** Reload once the app no longer asks before closing: then it says everything is stored. */
+    const reopen = async () => {
+      for (let i = 0; await page.eval("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()"); i++) { assert.ok(i < 300, 'the edits were never saved'); await sleep(100); }
+      await page.goto(URL_);
+    };
+
     await page.goto(URL_);
     // A gradient JPEG made in the page, given EXIF with a location.
     const b64 = await page.eval(`(() => { const c = document.createElement('canvas'); c.width = 1200; c.height = 800; const x = c.getContext('2d');
@@ -103,7 +109,7 @@ export async function run(suite) {
     // Requests the tests expect to be blocked, and one-browser permission names,
     // and speed hints about the tests' own canvases and software rendering.
     const noErrors = () => assert.deepEqual(page.log.filter((l) => !/Content Security Policy|Unrecognized feature|willReadFrequently|GL Driver Message \(OpenGL, Performance/i.test(l)), [], 'console errors');
-    await suite({ page, tmp, URL_, PORT, step, shot, status, open, save, setText, slide, mean, box, colours, read, mouse, click, drag, press, has, value, photo, stopServer, noErrors });
+    await suite({ page, reopen, tmp, URL_, PORT, step, shot, status, open, save, setText, slide, mean, box, colours, read, mouse, click, drag, press, has, value, photo, stopServer, noErrors });
     console.log('PASS');
   } catch (e) {
     console.error('FAIL', e, page?.log.filter((l) => !/Unrecognized feature/.test(l)).slice(-15));
