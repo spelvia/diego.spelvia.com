@@ -1,8 +1,9 @@
 // The library: photos and their edits, kept in this browser's IndexedDB so
 // closing or reloading the page loses nothing. Never sent anywhere.
 //   files:  id -> the original file, written once
-//   photos: { id, name, size, mod, added, rev, thumb, edits, stars, flag, taken }, small, rewritten after each change
+//   photos: { id, name, size, mod, added, rev, thumb, base, edits, stars, flag, taken }, small, rewritten after each change
 //           stars 0-5; flag 1 picked, -1 rejected; taken: ms, 0 not in the file, null not looked up yet
+//           base: the small picture without edits
 import { NEUTRAL_LOOK, cleanLook, sameLook } from './presets.js';
 import { cleanGeo, freshGeo } from './geometry.js';
 import { cleanMasks } from './masks.js';
@@ -77,7 +78,7 @@ export function cleanPhoto(p) {
   return {
     id: p.id, name: typeof p.name === 'string' && p.name ? p.name.slice(0, 255) : 'image',
     size: num(p.size), mod: num(p.mod), added: num(p.added), rev: num(p.rev),
-    thumb: p.thumb instanceof Blob ? p.thumb : null, edited: isEdited(edits), kept: true, ...cleanMarks(p),
+    thumb: p.thumb instanceof Blob ? p.thumb : null, base: p.base instanceof Blob ? p.base : null, edited: isEdited(edits), kept: true, ...cleanMarks(p),
   };
 }
 
@@ -86,7 +87,7 @@ const cleanMarks = (p) => ({
   taken: Number.isFinite(p.taken) && p.taken >= 0 ? p.taken : null,
 });
 
-/** Change { stars, flag, taken } of a stored photo, and nothing else of it. */
+/** Change some fields of a stored photo, such as its stars, and nothing else of it. */
 export const markPhoto = (id, marks) => transact('readwrite', ({ photos }) => {
   const r = photos.get(id);
   r.onsuccess = () => { if (r.result) photos.put({ ...r.result, ...marks, rev: Date.now() }); };
@@ -116,13 +117,13 @@ export async function readPhoto(id) {
  * Save a photo's entry. The file is written only when it is not there yet: the
  * first time, or after another tab removed it. Edits never stay without their photo.
  */
-export function savePhoto({ id, name, size, mod, added, thumb, stars, flag, taken }, edits, file) {
+export function savePhoto({ id, name, size, mod, added, thumb, base = null, stars, flag, taken }, edits, file) {
   return transact('readwrite', ({ photos, files }) => {
     const key = files.getKey(id), old = photos.get(id);
     old.onsuccess = () => {
       if (key.result === undefined) files.put(file, id);
       // Marks already stored stay: another tab may have changed them.
-      photos.put({ id, name, size, mod, added, rev: Date.now(), thumb, edits, ...cleanMarks(old.result ?? { stars, flag, taken }) });
+      photos.put({ id, name, size, mod, added, rev: Date.now(), thumb, base, edits, ...cleanMarks(old.result ?? { stars, flag, taken }) });
     };
   });
 }

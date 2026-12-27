@@ -4,7 +4,7 @@
   import { FLAGS, SORTS } from './library.js';
   import Marks from './Marks.svelte';
   // photos: those that pass the filter, in order; total: how many there are.
-  let { photos, total, current, marked, grid = false, adding, busy, canclose = true, filter, sort, onfilter, onsort, onmark, onpick, onremove, ongrid } = $props();
+  let { photos, total, current, marked, grid = false, adding, busy, canclose = true, filter, sort, onfilter, onsort, onmark, selected, onselect, onpick, onremove, ongrid } = $props();
   const filtered = $derived(filter.flag !== 'all' || filter.stars > 0);
   const all = () => onfilter({ flag: 'all', stars: 0 });
   const said = (p) => [p.stars && `${p.stars} ${p.stars === 1 ? 'star' : 'stars'}`, p.flag === 1 && 'picked', p.flag === -1 && 'rejected', p.edited && 'edited'].filter(Boolean).join(', ');
@@ -22,6 +22,7 @@
 
   function key(e, p) {
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); onremove(p.id); return; }
+    if (e.key === ' ') { e.preventDefault(); onselect(p.id, e.shiftKey); return; }
     const all = [...el.querySelectorAll('.pic')], i = all.indexOf(e.currentTarget);
     const columns = Math.max(1, all.findIndex((b) => b.getBoundingClientRect().top > all[0].getBoundingClientRect().top + 1)) || all.length;
     const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[e.key];
@@ -33,7 +34,8 @@
 
 {#snippet pic(p)}
   <button class={['pic', { out: p.flag === -1 }]} data-id={p.id} disabled={busy} aria-label={p.name} aria-description={said(p) || undefined} title={p.name} aria-current={p.id === current ? 'true' : undefined}
-    onclick={() => onpick(p.id)} onkeydown={grid ? (e) => key(e, p) : undefined}>
+    onclick={(e) => (grid && (e.shiftKey || e.metaKey || e.ctrlKey) ? onselect(p.id, e.shiftKey) : onpick(p.id))} onkeydown={grid ? (e) => key(e, p) : undefined}
+    onkeyup={grid ? (e) => { if (e.key === ' ') e.preventDefault(); } : undefined}>
     {#if p.thumb}<img alt="" loading="lazy" decoding="async" draggable="false" {@attach picture(p.thumb)} />
     {:else}<span class="mono">{p.name.split('.').pop().slice(0, 5)}</span>{/if}
     {#if p.edited}<span class="mark"></span>{/if}
@@ -66,8 +68,9 @@
     {#if !photos.length}<p class="none">No photos match.</p>{/if}
     <ul>
       {#each photos as p (p.id)}
-        <li>
+        <li class={{ chosen: selected.has(p.id) }}>
           {@render pic(p)}
+          <label class="box"><input type="checkbox" disabled={busy} checked={selected.has(p.id)} onclick={(e) => onselect(p.id, e.shiftKey)} aria-label={`Select ${p.name}`} /></label>
           <span class="name">{p.name}</span>
           <button class="x" disabled={busy} onclick={() => onremove(p.id)} aria-label={`Remove ${p.name}`} title="Remove from the library">&times;</button>
         </li>
@@ -121,6 +124,10 @@
   li { position: relative; min-width: 0; }
   .gallery .pic { width: 100%; aspect-ratio: 1; }
   .gallery .pic img { object-fit: contain; min-height: 0; }
+  .box { position: absolute; top: 4px; left: 4px; width: 1.7rem; height: 1.7rem; display: grid; place-items: center; border: 1px solid var(--rule); background: var(--paper); cursor: pointer; }
+  .box input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--ink); cursor: pointer; }
+  .chosen .pic { background: var(--ink); }
+  .chosen .name { color: var(--ink); }
   .name { display: block; margin-top: 0.2rem; font-size: 0.75rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .x { position: absolute; top: 4px; right: 4px; width: 1.7rem; height: 1.7rem; padding: 0; display: grid; place-items: center; line-height: 1; border: 1px solid var(--rule); background: var(--paper); cursor: pointer; }
   @media (max-width: 820px) {

@@ -119,3 +119,6 @@ export function cleanGeo(v) {
   }
   return g;
 }
+
+/** Edits made on another photo, or an older version, may leave the crop outside this turned one. */
+export const readyGeo = (geo, w, h) => (geo.angle ? { ...geo, crop: fitCrop(geo.crop, geo.angle, frameRatio(geo, w, h)) } : geo);
