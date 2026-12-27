@@ -546,6 +546,8 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       texSize = [bitmap.width, bitmap.height];
     },
+    /** Whether graphics memory ran out. Slow, so only for right after an upload. */
+    full() { return gl.isContextLost() || gl.getError() === gl.OUT_OF_MEMORY; },
     /**
      * Draw at width×height using a geometry map and adjustment values (-100..100).
      * adj.masks, adj.spots, if any: see masks.js, heal.js.

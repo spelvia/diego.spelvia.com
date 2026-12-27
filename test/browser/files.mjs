@@ -11,7 +11,7 @@ import { run } from './kit.mjs';
 
 const near = (a, b, by = 6) => a.every((v, i) => Math.abs(v - b[i]) <= by);
 
-await run(async ({ page, tmp, URL_, step, shot, status, open, save, setText, slide, mean, read, has, value, photo, noErrors }) => {
+await run(async ({ page, tmp, URL_, step, shot, status, open, save, setText, slide, mean, read, press, has, value, photo, noErrors }) => {
   const foot = () => page.eval("document.querySelector('footer .mono').textContent.trim()");
   const file = (name, bytes) => { const p = join(tmp, name); writeFileSync(p, bytes); return p; };
   const pick = (path) => page.files('input[accept*=".dng"]', [path]);
@@ -94,9 +94,30 @@ await run(async ({ page, tmp, URL_, step, shot, status, open, save, setText, sli
     await page.click('Remove');
   });
 
-  await step('very large photos are scaled down, and the app says so', async () => {
-    await open(file('huge.png', await canvas(6000, 4000, 'image/png', "x.fillStyle = '#808080'; x.fillRect(0, 0, 6000, 4000)")), 60_000);
-    assert.match(await status(), /6000×4000.* scaled to 50\d\d×33\d\d/);
+  const memory = async (gb) => { const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => ${gb} }); Object.defineProperty(Navigator.prototype, 'brave', { get: () => undefined });` }); await sleep(700); await page.goto(URL_); return () => page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier }); };
+  const coded = '((x, y) => [x & 255, y & 255, ((x >> 8) + (y >> 8) * 16) & 255])'; // every pixel tells where it is
+  let large;
+
+  await step('large photos open and export at full size, pixel for pixel', async () => {
+    const forget = await memory(16);
+    large = file('large.png', await canvas(5200, 4300, 'image/png', `const d = x.createImageData(5200, 4300); for (let i = 0; i < 5200 * 4300; i++) { const [r, g, b] = ${coded}(i % 5200, Math.floor(i / 5200)); d.data[i * 4] = r; d.data[i * 4 + 1] = g; d.data[i * 4 + 2] = b; d.data[i * 4 + 3] = 255; } x.putImageData(d, 0, 0)`));
+    await open(large, 60_000); assert.match(await foot(), /5200×4300/); assert.doesNotMatch(await status(), /scaled/);
+    await page.click('Export'); await page.click('PNG'); await setText('.suffixed input', 'full'); const out = Buffer.from(await save('full.png')).toString('base64');
+    assert.deepEqual(await page.eval(`(async () => { const b = await createImageBitmap(new Blob([Uint8Array.from(atob('${out}'), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(b.width, b.height).getContext('2d'); c.drawImage(b, 0, 0); const d = c.getImageData(0, 0, b.width, b.height).data; let off = 0; for (let i = 0; i < b.width * b.height; i++) { const w = ${coded}(i % b.width, Math.floor(i / b.width)); for (let k = 0; k < 3; k++) if (Math.abs(d[i * 4 + k] - w[k]) > 1) off++; } return [b.width, b.height, off]; })()`), [5200, 4300, 0]);
+    await page.click('JPEG'); await forget();
+  });
+
+  await step('out of graphics memory: the photo reopens smaller, with its edits', async () => {
+    await page.click('Edit'); await slide('exposure', 25); await sleep(300);
+    await page.eval("(async () => { const x = document.querySelector('.frame canvas').getContext('webgl2').getExtension('WEBGL_lose_context'); x.loseContext(); await new Promise((r) => setTimeout(r, 200)); x.restoreContext(); })()");
+    await page.wait("/short of graphics memory/.test(document.querySelector('[role=status]').textContent)", 'the smaller photo'); assert.match(await foot(), /45\d\d×37\d\d/); assert.equal(await page.eval("document.querySelector('#exposure').value"), '25');
+    const [[r, g, b]] = await read([[0.5, 0.5]]); assert.ok(r + g + b > 60, `drawn again: ${r},${g},${b}`);
+  });
+
+  await step('with little memory, large photos are scaled down, and the app says so', async () => {
+    const forget = await memory(4); await open(file('huge.png', await canvas(6000, 4000, 'image/png', "x.fillStyle = '#808080'; x.fillRect(0, 0, 6000, 4000)")), 60_000);
+    assert.match(await status(), /6000×4000.* scaled to 50\d\d×33\d\d/); await page.click('Export'); assert.match(await page.eval("document.querySelector('.panel').textContent"), /original is larger \(6000 × 4000\)/);
+    await press('g'); await press('a', { metaKey: true }); await page.settle(); await page.eval("[...document.querySelectorAll('.panel button')].find((b) => /^Export \\d+ photos? /.test(b.textContent)).click()"); await page.wait("/^Saved .* smaller than the original/.test(document.querySelector('[role=status]').textContent.trim())", 'the batch to say so', 60_000); await press('Escape'); await press('Escape'); await forget();
   });
 
   await step('RAW: colours, highlight headroom, metadata', async () => {

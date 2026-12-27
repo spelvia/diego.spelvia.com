@@ -100,8 +100,10 @@ await run(async ({ page, tmp, URL_, step, shot, open, save, slide, box, read, dr
     await page.click('Add radial mask'); await slide('mask-exposure', 40);
     await page.click('Add brush mask'); await paint(0.5, 0.2, 0.9, 0.8); await slide('mask-saturation', -100); await slide('mask-clarity', 50); await page.click('Add linear mask'); await slide('mask-exposure', -40);
     await chip('Show area'); assert.equal(await masks(), 3); await chip('Show area'); const seen = await read(centres); assert.ok(far(seen, plain) > 40);
-    await sleep(800); await page.goto(URL_); await page.wait("!!document.querySelector('.frame canvas') && !document.querySelector('nav button').disabled", 'the saved photo'); await sleep(300);
-    assert.ok(far(await read(centres), seen) <= 3, 'same picture after a reload'); await page.click('Masks'); assert.equal(await masks(), 3);
+    // Saved, not merely long enough: a busy computer takes longer.
+    for (let i = 0; i < 100 && !await page.eval("new Promise((res) => { const r = indexedDB.open('pandora'); r.onsuccess = () => { const q = r.result.transaction('photos').objectStore('photos').getAll(); q.onsuccess = () => { r.result.close(); res(q.result.some((p) => p.edits.masks.length === 3 && p.edits.masks[2].adj.exposure === -40)); }; }; })"); i++) await sleep(100);
+    await page.goto(URL_); await page.wait("!!document.querySelector('.frame canvas') && !document.querySelector('nav button').disabled", 'the saved photo'); await sleep(300);
+    const again = await read(centres); assert.ok(far(again, seen) <= 3, `same picture after a reload: ${JSON.stringify([seen, again])}`); await page.click('Masks'); assert.equal(await masks(), 3);
   });
 
   await step('at most eight masks, and a preset leaves them alone', async () => {

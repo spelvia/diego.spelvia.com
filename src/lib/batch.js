@@ -30,9 +30,10 @@ export async function thumbWith(base, file, edits, maxTex) {
 /**
  * Export photos one after the other, so only one is in memory at full size.
  *   get(p): { file, edits }    keep(stem, ext, blob): called for each result
+ * onsmaller(): called when a photo did not fit this device at full size.
  * Returns the names that failed, each with the reason. Stops when stopped() is true.
  */
-export async function exportEach(photos, { get, keep, settings, maxTex, onprogress, stopped }) {
+export async function exportEach(photos, { get, keep, settings, maxTex, onprogress, stopped, onsmaller = () => {} }) {
   const failed = [];
   for (const [i, p] of photos.entries()) {
     if (stopped()) break;
@@ -45,6 +46,7 @@ export async function exportEach(photos, { get, keep, settings, maxTex, onprogre
       if (stopped()) break;
       const { blob, ext } = await exportPhoto(loaded, saved.edits, settings);
       await keep(outputName(saved.edits.outName) || `${safeBaseName(p.name)}-pandora`, ext, blob);
+      if (loaded.downscaled) onsmaller();
     } catch (e) { failed.push([p.name, e?.message || 'Export failed.']); } finally { loaded?.bitmap.close(); }
   }
   return failed;

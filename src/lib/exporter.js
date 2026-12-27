@@ -1,5 +1,5 @@
 import { createRenderer } from './renderer.js';
-import { outputSize, readyGeo, sourceMap } from './geometry.js';
+import { outputSize, partMap, readyGeo, sourceMap } from './geometry.js';
 import { buildExif, describe, embedExif } from './metadata.js';
 
 export const FORMATS = {
@@ -7,6 +7,10 @@ export const FORMATS = {
   png: { mime: 'image/png', ext: 'png', label: 'PNG', lossy: false },
   webp: { mime: 'image/webp', ext: 'webp', label: 'WebP', lossy: true },
 };
+
+// Drawn in tiles: browsers quietly shrink a WebGL canvas that is too large.
+const TILE = 4096;
+const NO_ROOM = 'This device ran out of graphics memory. Close other tabs and programs, then try again.';
 
 /**
  * Render the edit at full (or scaled) resolution and encode it.
@@ -21,7 +25,7 @@ export async function exportImage({ bitmap, map, size, adj, format, quality, sca
   const r = createRenderer(glCanvas, { preserve: true });
   try {
     r.upload(bitmap);
-    r.draw(w, h, map, adj);
+    if (r.full()) throw new Error(NO_ROOM);
     const out = document.createElement('canvas');
     out.width = w;
     out.height = h;
@@ -30,7 +34,12 @@ export async function exportImage({ bitmap, map, size, adj, format, quality, sca
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, w, h);
     }
-    ctx.drawImage(glCanvas, 0, 0);
+    for (let y = 0; y < h; y += TILE) for (let x = 0; x < w; x += TILE) {
+      const tw = Math.min(TILE, w - x), th = Math.min(TILE, h - y), part = { x: x / w, y: y / h, w: tw / w, h: th / h };
+      r.draw(tw, th, partMap(map, part), adj, { part, size: { w, h } });
+      if (r.gl.drawingBufferWidth !== tw || r.gl.drawingBufferHeight !== th || r.gl.isContextLost()) throw new Error(NO_ROOM);
+      ctx.drawImage(glCanvas, x, y);
+    }
     const blob = await new Promise((res) => out.toBlob(res, f.mime, f.lossy ? quality : undefined));
     out.width = out.height = 0;
     if (!blob) throw new Error('This browser could not encode the image.');

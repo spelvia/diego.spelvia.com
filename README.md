@@ -31,7 +31,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 - **LibRaw without `eval`.** Its loader generates bindings with `new Function`. `build/plugins.js` replaces both uses with plain closures, and the build fails if the package no longer matches.
 - **No third parties.** No analytics, CDNs or remote fonts.
 - **Isolation.** COOP/COEP/CORP same-origin, `frame-ancestors 'none'`, a deny-all Permissions-Policy, HSTS, `Referrer-Policy: no-referrer`.
-- **Untrusted input.** Files are identified by magic bytes, capped at 200 MB, and scaled to ~16.7 MP. SVG is rejected. Preset files are validated field by field. File names are cleaned.
+- **Untrusted input.** Files are identified by magic bytes, capped at 200 MB, and scaled to at most 64 MP, or ~16.7 MP on phones, tablets and computers with little memory. SVG is rejected. Preset files are validated field by field. File names are cleaned.
 - **The library stays on the device**, as the original files with their metadata, readable by anyone using that browser profile. Saved edits are validated when read back.
 - **Metadata is removed on export by default.** Keeping it is a choice, with or without location. It is rebuilt from an allow-list of EXIF tags, never copied: maker notes, thumbnails, XMP and IPTC are always dropped.
 - **Supply chain.** Exact versions, `ignore-scripts`, `npm audit` in CI, GitHub Actions pinned by commit SHA, Dependabot.
