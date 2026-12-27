@@ -152,6 +152,19 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
     assert.equal(await value('value-mood'), 10);
   });
 
+  await step('leaving at once after typing still keeps the last letters', async () => {
+    const was = await text();
+    // The pause that normally saves never comes.
+    await page.eval("window.__timer = window.setTimeout; window.setTimeout = (f, ms, ...a) => (ms === 600 ? 1e9 : window.__timer(f, ms, ...a))");
+    await focus(); await insert('# last');
+    await page.eval("Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState");
+    const stored = () => page.eval(`new Promise((ok, no) => { const o = indexedDB.open('pandora'); o.onerror = no; o.onsuccess = () => { const q = o.result.transaction('photos').objectStore('photos').getAll(); q.onsuccess = () => { o.result.close(); ok(q.result.map((p) => p.edits?.code?.text ?? '').join()); }; }; })`);
+    await soon(async () => assert.ok((await stored()).includes('# last')));
+    await page.eval('window.setTimeout = window.__timer');
+    await page.click('Undo');
+    assert.equal(await text(), was);
+  });
+
   await step('copied to another photo, the code adapts to that photo', async () => {
     await open(dark);
     await page.eval("document.querySelector('.pic[aria-label=\"bright.jpg\"]').click()");

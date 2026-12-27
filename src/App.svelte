@@ -177,6 +177,7 @@
   }
   function commit() {
     clearTimeout(typing);
+    typing = 0;
     // The sliders moved: the same change in the code. Not possible while it has mistakes.
     if (code && !sameLook(adj, code.look)) code = followSliders(code, $state.snapshot(adj), facts, shelf) ?? code;
     // Once edited by hand, the picture is no longer "that preset".
@@ -379,7 +380,7 @@
   // A phone may drop a background page without closing it properly.
   function onHide() {
     if (document.visibilityState === 'visible') refresh();
-    else if (unsaved) saveNow(false);
+    else if (unsaved) { if (typing) commit(); saveNow(false); }
   }
 
   // ---- loading -------------------------------------------------------------
