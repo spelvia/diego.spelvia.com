@@ -229,7 +229,7 @@ footer .fine { margin: 0; }
   .open main { grid-template-rows: minmax(0, 1fr) auto min(50dvh, 23rem); }
   .all main { grid-template-rows: minmax(0, 1fr) auto auto; }
   .all .panel { max-height: 45dvh; }
-  .open.ide main { grid-template: minmax(0, 1fr) auto min(62dvh, 32rem) / minmax(0, 1fr); }
+  .open.ide main { grid-template: minmax(0, 1fr) auto min(50dvh, 32rem) / minmax(0, 1fr); }
   .open .stage { min-height: 0; }
   .open .tabbar { order: 1; border-bottom: 0; border-top: 1px solid var(--ink); padding-bottom: env(safe-area-inset-bottom); }
   .open header { padding: 0.4rem 0.9rem; }

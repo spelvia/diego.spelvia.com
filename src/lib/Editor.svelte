@@ -27,6 +27,13 @@
     field.setRangeText(insert, from, to, 'end');
     field.setSelectionRange(caret, end);
     onchange(field.value);
+    showCaret();
+  }
+  /** Browsers scroll to the caret by themselves, but not always by the whole line. */
+  async function showCaret() {
+    await tick();
+    const row = field.value.slice(0, field.selectionEnd).split('\n').length;
+    field.closest('.editor').querySelector(`[data-line="${row}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   function suggest(asked = false) {
@@ -86,7 +93,7 @@
     <pre aria-hidden="true">{#each lines as line, i (i)}<div class={{ bad: bad.has(i + 1) }}>{#each colour(line) as [kind, text], k (k)}<span class={kind}>{text}</span>{/each}{'\n'}</div>{/each}</pre>
     <textarea bind:this={field} maxlength={MAX_TEXT} aria-label="Code" aria-invalid={errors.length > 0} aria-describedby="code-problems" aria-autocomplete="list" aria-controls={popup ? 'code-suggestions' : undefined} aria-activedescendant={popup ? `code-suggestion-${chosen}` : undefined}
       wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" {@attach (el) => { el.value = value; }}
-      oninput={() => { onchange(field.value); suggest(); }} onkeydown={key} onkeyup={(e) => e.stopPropagation()} onpointerdown={() => (popup = null)} onblur={() => { popup = null; leaving = false; oncommit(); }}></textarea>
+      oninput={() => { onchange(field.value); showCaret(); suggest(); }} onkeydown={key} onkeyup={(e) => e.stopPropagation()} onpointerdown={() => (popup = null)} onblur={() => { popup = null; leaving = false; oncommit(); }}></textarea>
     {#if popup}
       <ul id="code-suggestions" role="listbox" aria-label="Suggestions" style:top={`calc(${popup.row} * var(--line) + 0.5rem)`} style:left={`${popup.column}ch`}>
         {#each popup.items as item, i (item.label)}

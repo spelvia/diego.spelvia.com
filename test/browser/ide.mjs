@@ -117,6 +117,14 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
     assert.equal(await page.eval("document.activeElement.tagName !== 'TEXTAREA'"), true, 'Esc, then Tab leaves');
   });
 
+  await step('a long file scrolls with the caret, down and up', async () => {
+    const seen = (t) => page.eval(`(() => { const e = document.querySelector('.editor').getBoundingClientRect(), r = [...document.querySelectorAll('.editor pre > div')].find((d) => d.textContent.includes(${JSON.stringify(t)})).getBoundingClientRect(); return r.top >= e.top && r.bottom <= e.bottom; })()`);
+    await type(`${H}${'\n'.repeat(80)}`); await insert('# end'); await page.settle();
+    assert.ok(await seen('# end'));
+    await page.eval("document.querySelector('.editor textarea').setSelectionRange(0, 0)"); await insert('# top '); await page.settle();
+    assert.ok(await seen('# top') && !await seen('# end'));
+  });
+
   await step('files: open an example that extends another, save it, open it again, delete it', async () => {
     const pick = (p) => page.eval(`(() => { const s = document.querySelector('[aria-label="Open a file"]'); s.value = ${JSON.stringify(p)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     await pick('night-street.yaml'); await page.settle();
