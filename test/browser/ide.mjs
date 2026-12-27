@@ -36,7 +36,7 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
     await soon(async () => assert.ok((await mean())[0] > plain[0] + 15));
     assert.match(await problems(), /No problems/);
     await shot('ide');
-    await page.click('Darkroom');
+    await page.click('Manual');
     assert.equal(await value('brightness'), 60);
   });
 
@@ -44,12 +44,12 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
     await page.click('IDE');
     const mine = `${H}values:\n  mood: { default: 40, min: 0, max: 80, label: Mood }\nlook:\n  contrast: = values.mood / 2   # half\n  brightness: 10\n`;
     await type(mine);
-    await page.click('Darkroom');
+    await page.click('Manual');
     assert.equal(await value('contrast'), 20);
     await page.eval("(() => { const s = document.getElementById('brightness'); s.value = 33; for (const t of ['input', 'change']) s.dispatchEvent(new Event(t, { bubbles: true })); })()");
     await page.click('IDE');
     assert.equal(await text(), mine.replace('brightness: 10', 'brightness: 33'));
-    await page.click('Darkroom');
+    await page.click('Manual');
     await page.eval("(() => { const s = document.getElementById('contrast'); s.value = -7; for (const t of ['input', 'change']) s.dispatchEvent(new Event(t, { bubbles: true })); })()");
     await page.click('IDE');
     assert.match(await text(), /contrast: -7 {3}# half/);
@@ -57,7 +57,7 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
     assert.match(await text(), /contrast: = values\.mood \/ 2 {3}# half/);
     await page.eval("(() => { const s = document.getElementById('value-mood'); s.value = 80; for (const t of ['input', 'change']) s.dispatchEvent(new Event(t, { bubbles: true })); })()");
     assert.equal(await text(), mine.replace('brightness: 10', 'brightness: 33'), 'a value slider does not touch the text');
-    await page.click('Darkroom');
+    await page.click('Manual');
     assert.equal(await value('contrast'), 40);
     await page.click('IDE');
   });
@@ -71,7 +71,7 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
     assert.ok(near(await mean(), good));
     assert.equal(await page.eval("document.querySelector('.gutter .bad')?.textContent"), '3');
     await shot('ide-mistake');
-    await page.click('Darkroom');
+    await page.click('Manual');
     await page.eval("(() => { const s = document.getElementById('fade'); s.value = 20; for (const t of ['input', 'change']) s.dispatchEvent(new Event(t, { bubbles: true })); })()");
     await page.click('IDE');
     assert.match(await text(), /brightnes: 50/, 'your text is not thrown away');
@@ -169,7 +169,7 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
     await open(dark);
     await page.eval("document.querySelector('.pic[aria-label=\"bright.jpg\"]').click()");
     await page.wait("document.querySelector('.editor textarea')?.value.includes('by ISO')", 'the bright photo', 8000);
-    await page.click('Darkroom');
+    await page.click('Manual');
     assert.equal(await value('brightness'), 60);
     await press('g'); await press('a', { metaKey: true }); await page.settle();
     await page.eval("[...document.querySelectorAll('.panel button')].find((b) => /^(Apply|Copy)/.test(b.textContent.trim())).click()");
@@ -192,7 +192,7 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
   });
 
   await step('a preset replaces the code; the phone has a Code tab', async () => {
-    await page.click('Darkroom');
+    await page.click('Manual');
     await press('l'); await page.settle();
     await page.click('Matte'); await page.click('IDE');
     assert.match(await text(), /name: Matte\nlook:/);

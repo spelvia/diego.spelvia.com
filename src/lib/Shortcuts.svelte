@@ -2,7 +2,7 @@
   let { onclose } = $props();
   const KEYS = [
     ['File', [['Cmd/Ctrl + O', 'Open photos'], ['Cmd/Ctrl + V', 'Paste a photo'], ['Left / Right', 'Previous or next photo'], ['G', 'All photos'], ['Cmd/Ctrl + S', 'Export settings, then export']]],
-    ['Edit', [['Cmd/Ctrl + Z', 'Undo'], ['Shift + Cmd/Ctrl + Z', 'Redo'], ['L', 'Presets'], ['E', 'Edit'], ['H', 'Heal'], ['M', 'Masks'], ['C', 'Crop'], ['W', 'White balance picker'], ['I', 'Darkroom or IDE'], ['Enter / Esc', 'Apply or cancel the crop']]],
+    ['Edit', [['Cmd/Ctrl + Z', 'Undo'], ['Shift + Cmd/Ctrl + Z', 'Redo'], ['L', 'Presets'], ['E', 'Edit'], ['H', 'Heal'], ['M', 'Masks'], ['C', 'Crop'], ['W', 'White balance picker'], ['I', 'Manual or IDE'], ['Enter / Esc', 'Apply or cancel the crop']]],
     ['Sorting', [['1 to 5, 0', 'Stars, or none'], ['P / X / U', 'Pick, reject, or no flag'], ['Shift + any of these', 'Mark it and go to the next']]],
     ['All photos', [['Space', 'Select or not'], ['Shift + click', 'Select up to here'], ['Cmd/Ctrl + A', 'Select all'], ['Cmd/Ctrl + Z', 'Undo copied edits']]],
     ['Masks', [['[ / ]', 'Smaller or larger brush or spot'], ['X', 'Paint or erase'], ['O', 'Show the area in red'], ['Two fingers, wheel', 'Move and zoom while painting']]],

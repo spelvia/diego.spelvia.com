@@ -61,7 +61,7 @@
   let code = $state.raw(null); // the Pandora file behind the sliders, see code.js; replaced, never changed in place
   let facts = $state.raw({}); // what formulas can ask about this photo
   let files = $state.raw({}); // your Pandora files: { path: text }
-  let ide = $state(false); // IDE mode, instead of the sliders ("Darkroom")
+  let ide = $state(false); // IDE mode, instead of the sliders ("Manual")
   let pointer = $state.raw(null); // the mouse over the stage, for the brush outline
 
   let tab = $state('edit');
@@ -946,7 +946,7 @@
     if (task || on === ide) return;
     if (on) { setTab('edit'); grid = false; } else commit();
     ide = on;
-    try { localStorage.setItem('pandora.mode', on ? 'ide' : 'darkroom'); } catch { /* storage blocked */ }
+    try { localStorage.setItem('pandora.mode', on ? 'ide' : 'manual'); } catch { /* storage blocked */ }
   }
 
   let typing = 0;
@@ -1301,7 +1301,7 @@
       <span class="kicker">Photo editor &middot; nothing leaves this device</span>
     </div>
     <div class="modes wide-only" role="group" aria-label="Mode">
-      <button class={{ on: !ide }} aria-pressed={!ide} disabled={!img || grid} onclick={() => setIde(false)} title="Edit with sliders (I)">Darkroom</button>
+      <button class={{ on: !ide }} aria-pressed={!ide} disabled={!img || grid} onclick={() => setIde(false)} title="Edit with sliders (I)">Manual</button>
       <button class={{ on: ide }} aria-pressed={ide} disabled={!img || grid} onclick={() => setIde(true)} title="Edit as code (I)">IDE</button>
     </div>
     <nav aria-label="File">
