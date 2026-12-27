@@ -2,6 +2,7 @@
 // (wrangler dev), opens a throwaway browser, and offers helpers to drive the app.
 //   PORT=n      run several at once on different ports
 //   SHOTS=dir   save screenshots
+//   THROTTLE=n  a processor n times slower, to find tests that rely on speed
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
@@ -33,6 +34,7 @@ export async function run(suite) {
       await sleep(300);
     }
     page = await launch({ port: PORT + 500 });
+    if (process.env.THROTTLE) await page.send('Emulation.setCPUThrottlingRate', { rate: +process.env.THROTTLE });
     await page.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: tmp });
     const shot = (n) => shots && page.screenshot(join(shots, `${n}.png`));
     const status = () => page.eval("document.querySelector('[role=status]').textContent.trim()");
