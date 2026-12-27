@@ -101,7 +101,8 @@ await run(async ({ page, tmp, URL_, step, shot, status, slide, read, press, has,
   await step('another tab: its photos appear, and removing the open one there does not lose it here', async () => {
     await db("const p = photos.getAll(), k = files.getAllKeys(), f = files.getAll(); f.onsuccess = () => { const b = p.result.find((x) => x.name === 'blue.jpg'); photos.put({ ...b, id: 'other', name: 'other.jpg', added: b.added + 1e9 }); files.put(f.result[k.result.indexOf(b.id)], 'other'); photos.delete(b.id); files.delete(b.id); }");
     await front(); assert.deepEqual(await names(), ['green.png', 'blue.jpg', 'grey.dng', 'other.jpg']);
-    await slide('exposure', 15); await sleep(800); assert.deepEqual((await stored()).photos.map((p) => p.join()), ['blue.jpg,15', 'green.png,-30', 'grey.dng,0', 'other.jpg,0']); assert.equal((await stored()).files, 4);
+    await slide('exposure', 15); const saved = async () => (await stored()).photos.map((p) => p.join()).join(' '); for (let i = 0; i < 50 && !/blue/.test(await saved()); i++) await sleep(100);
+    assert.equal(await saved(), 'blue.jpg,15 green.png,-30 grey.dng,0 other.jpg,0'); assert.equal((await stored()).files, 4);
     await go('other.jpg'); assert.equal(await value('exposure'), 0);
   });
 
@@ -142,7 +143,10 @@ await run(async ({ page, tmp, URL_, step, shot, status, slide, read, press, has,
     // Hold drawing back, ask for one, remove the photo, then let the drawing run.
     await press('Escape'); if (await has('.gallery')) await page.click('Done'); await page.click('Edit'); const name = await now();
     await page.eval("(() => { const raf = window.requestAnimationFrame, stop = window.cancelAnimationFrame; let id = 1e6; window.waiting = new Map(); window.requestAnimationFrame = (f) => { waiting.set(++id, f); return id; }; window.cancelAnimationFrame = (i) => waiting.delete(i); window.release = () => { window.requestAnimationFrame = raf; window.cancelAnimationFrame = stop; const all = [...waiting.values()]; waiting.clear(); all.forEach((f) => f(performance.now())); }; })()");
-    await slide('exposure', 44); await sleep(50); await page.click('Export'); await sleep(50); await page.click('Remove this photo'); await sleep(50); await page.eval('release()'); await idle();
+    await slide('exposure', 44); await sleep(50); await page.click('Export'); await sleep(50);
+    // It runs right after the photo closes, before the next one opens.
+    await page.eval("(async () => { [...document.querySelectorAll('.panel button')].find((b) => b.textContent.trim() === 'Remove this photo').click(); await new Promise((r) => setTimeout(r)); window.none = !document.querySelector('.frame'); window.had = waiting.size; release(); })()");
+    assert.deepEqual(await page.eval('[none, had > 0]'), [true, true], 'a drawing waited while no photo was open'); await idle();
     assert.equal(await has('.frame canvas'), true, `another photo opens after ${name}: ${await page.eval("document.querySelector('.stage').textContent.trim().slice(0, 80)")}`); assert.notEqual(await now(), name);
   });
 
