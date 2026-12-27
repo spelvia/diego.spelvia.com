@@ -22,7 +22,7 @@ precision highp float;
 // The grain hash needs full 32-bit integers. Fragment-shader ints default to
 // mediump, which phone GPUs may run as 16-bit, collapsing the hash to 0.
 precision highp int;
-uniform sampler2D u_img, u_curve;
+uniform highp sampler2D u_img, u_curve;
 uniform float u_base;   // default exposure gain; above 1 only for RAW
 uniform bool u_raw, u_curved, u_clipping, u_edges;
 uniform vec2 u_origin, u_ax, u_ay, u_texel, u_size;
@@ -354,13 +354,14 @@ function compile(gl, type, src) {
   return s;
 }
 
-export function maxTextureSize() {
+/** { maxTexture, deep }: the largest photo side, 0 without WebGL 2, and whether it can draw more than 10 bits per channel. */
+export function graphics() {
   const c = document.createElement('canvas');
   const gl = c.getContext('webgl2');
-  if (!gl) return 0;
-  const n = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  if (!gl) return { maxTexture: 0, deep: false };
+  const out = { maxTexture: gl.getParameter(gl.MAX_TEXTURE_SIZE), deep: !!(gl.getExtension('EXT_texture_norm16') || gl.getExtension('EXT_color_buffer_float')) };
   gl.getExtension('WEBGL_lose_context')?.loseContext();
-  return n;
+  return out;
 }
 
 export function createRenderer(canvas, { preserve = false } = {}) {
@@ -389,6 +390,15 @@ export function createRenderer(canvas, { preserve = false } = {}) {
   const tex = gl.createTexture();
   let texSize = [1, 1], aspect = 1;
   let base = 1, raw = false;
+  // How the photo is stored: RAW in 10 bits, or 16 for an export, anything else in 8.
+  const norm16 = gl.getExtension('EXT_texture_norm16');
+  const BYTES = { type: gl.UNSIGNED_BYTE, make: (n) => new Uint8Array(n * 4), top: 255 };
+  const TEN = { type: gl.UNSIGNED_INT_2_10_10_10_REV, make: (n) => new Uint32Array(n), top: 1023 };
+  // Without 16-bit integers, half floats: as large, and finer than 10 bits everywhere.
+  const DEEP = norm16 ? { type: gl.UNSIGNED_SHORT, make: (n) => new Uint16Array(n * 4), top: 65535, photo: norm16.RGBA16_EXT, target: norm16.RGBA16_EXT }
+    : gl.getExtension('EXT_color_buffer_float') ? { type: gl.FLOAT, make: (n) => new Float32Array(n * 4), top: 1, photo: gl.RGBA16F, target: gl.RGBA32F } : null;
+  let store = BYTES;
+  let target = null, targetSize = ''; // where 16-bit results are drawn; the canvas has 8 bits
 
   // Curves are a 1-pixel-high half-float texture on unit 1.
   const curveTex = gl.createTexture();
@@ -474,19 +484,19 @@ export function createRenderer(canvas, { preserve = false } = {}) {
   // What was there before is kept, to take spots back out.
   const fbo = gl.createFramebuffer();
   let healed = []; // [{ spot, x, y, w, h, old }], in the order they were applied
-  /** Raw pixels of one mip level: bytes, or packed 10-bit for RAW. */
+  /** Raw pixels of one mip level: as `store` says. */
   function peek(level, x, y, w, h) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, level);
-    const px = raw ? new Uint32Array(w * h) : new Uint8Array(w * h * 4);
-    gl.readPixels(x, y, w, h, gl.RGBA, raw ? gl.UNSIGNED_INT_2_10_10_10_REV : gl.UNSIGNED_BYTE, px);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const px = store.make(w * h);
+    gl.readPixels(x, y, w, h, gl.RGBA, store.type, px);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target?.fbo ?? null);
     return px;
   }
-  const poke = (x, y, w, h, px) => gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RGBA, raw ? gl.UNSIGNED_INT_2_10_10_10_REV : gl.UNSIGNED_BYTE, px);
+  const poke = (x, y, w, h, px) => gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RGBA, store.type, px);
   function toRgb(px, n) {
     const out = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) out[i * 3 + c] = raw ? ((px[i] >>> (c * 10)) & 1023) / 1023 : px[i * 4 + c] / 255;
+    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) out[i * 3 + c] = store === TEN ? ((px[i] >>> (c * 10)) & 1023) / 1023 : px[i * 4 + c] / store.top;
     return out;
   }
   /** The healed photo at w×h, from the next larger mip level. */
@@ -517,8 +527,8 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       heal(dst, src, win, spot.clone);
       const now = old.slice();
       for (let i = 0; i < w * h; i++) {
-        if (raw) now[i] = ((old[i] & 0xc0000000) | (Math.round(dst[i * 3 + 2] * 1023) << 20) | (Math.round(dst[i * 3 + 1] * 1023) << 10) | Math.round(dst[i * 3] * 1023)) >>> 0;
-        else for (let c = 0; c < 3; c++) now[i * 4 + c] = Math.round(dst[i * 3 + c] * 255);
+        if (store === TEN) now[i] = ((old[i] & 0xc0000000) | (Math.round(dst[i * 3 + 2] * 1023) << 20) | (Math.round(dst[i * 3 + 1] * 1023) << 10) | Math.round(dst[i * 3] * 1023)) >>> 0;
+        else for (let c = 0; c < 3; c++) { const v = dst[i * 3 + c] * store.top; now[i * 4 + c] = store.type === gl.FLOAT ? v : Math.round(v); }
       }
       poke(x, y, w, h, now);
       healed.push({ spot, x, y, w, h, old });
@@ -546,7 +556,8 @@ export function createRenderer(canvas, { preserve = false } = {}) {
   return {
     gl,
     /**
-     * An ImageBitmap, or decoded RAW: { width, height, data: Uint32Array (10-bit), base }.
+     * An ImageBitmap, or decoded RAW: { width, height, base } with data (Uint32Array,
+     * 10-bit) or deep (Uint16Array, RGB).
      * ratio: the full photo's width / height, when this is a small copy.
      */
     upload(bitmap, ratio = bitmap.width / bitmap.height) {
@@ -556,13 +567,23 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-      if (bitmap.data) {
+      store = bitmap.deep ? DEEP : bitmap.data ? TEN : BYTES;
+      if (bitmap.deep) {
+        // In rows, so that no second copy of the whole photo is needed.
+        const { width: w, height: h, deep } = bitmap, k = DEEP.top / 65535, ROWS = 256, rows = DEEP.make(w * Math.min(ROWS, h));
+        gl.texImage2D(gl.TEXTURE_2D, 0, DEEP.photo, w, h, 0, gl.RGBA, DEEP.type, null);
+        for (let y = 0; y < h; y += ROWS) {
+          const n = Math.min(ROWS, h - y);
+          for (let i = 0, from = y * w * 3; i < w * n * 4; i += 4, from += 3) { rows[i] = deep[from] * k; rows[i + 1] = deep[from + 1] * k; rows[i + 2] = deep[from + 2] * k; rows[i + 3] = DEEP.top; }
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, w, n, gl.RGBA, DEEP.type, rows);
+        }
+      } else if (bitmap.data) {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB10_A2, bitmap.width, bitmap.height, 0, gl.RGBA, gl.UNSIGNED_INT_2_10_10_10_REV, bitmap.data);
       } else {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
       }
       base = bitmap.base ?? 1;
-      raw = !!bitmap.data;
+      raw = store !== BYTES;
       healed = [];
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -586,8 +607,8 @@ export function createRenderer(canvas, { preserve = false } = {}) {
      * plain: leave out the lens's corners and fringes too.
      */
     draw(width, height, map, adj, { part = null, size = null, before = 0, clip = false, edges = false, show = null, live = false, plain = false } = {}) {
-      if (canvas.width !== width) canvas.width = width;
-      if (canvas.height !== height) canvas.height = height;
+      if (!target && canvas.width !== width) canvas.width = width;
+      if (!target && canvas.height !== height) canvas.height = height;
       gl.viewport(0, 0, width, height);
       gl.uniform1i(u('u_img'), 0);
       gl.uniform1f(u('u_base'), base);
@@ -628,6 +649,24 @@ export function createRenderer(canvas, { preserve = false } = {}) {
         gl.disable(gl.SCISSOR_TEST);
       }
     },
+    /** Like draw(), but returns the pixels: 16-bit RGBA, the bottom row first. Every later draw goes there too. */
+    drawDeep(width, height, ...rest) {
+      if (!DEEP) throw new Error('This browser cannot draw 16 bits per colour.');
+      target ??= { fbo: gl.createFramebuffer(), tex: gl.createTexture() };
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+      if (targetSize !== `${width}x${height}`) {
+        targetSize = `${width}x${height}`;
+        gl.activeTexture(gl.TEXTURE5);
+        gl.bindTexture(gl.TEXTURE_2D, target.tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, DEEP.target, width, height, 0, gl.RGBA, DEEP.type, null);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.tex, 0);
+        gl.activeTexture(gl.TEXTURE0);
+      }
+      this.draw(width, height, ...rest);
+      const px = DEEP.make(width * height);
+      gl.readPixels(0, 0, width, height, gl.RGBA, DEEP.type, px);
+      return DEEP.top === 65535 ? px : Uint16Array.from(px, (v) => Math.min(1, Math.max(0, v)) * 65535 + 0.5);
+    },
     /**
      * A good source for a spot at (x, y) with radius r, as [sx, sy] in photo
      * units, or null. avoid: [[x, y], ...] sources already tried.
@@ -645,6 +684,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     },
     destroy() {
       gl.deleteFramebuffer(fbo);
+      if (target) { gl.deleteFramebuffer(target.fbo); gl.deleteTexture(target.tex); }
       gl.deleteTexture(tex);
       gl.deleteTexture(curveTex);
       maps.forEach((t) => gl.deleteTexture(t));

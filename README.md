@@ -14,8 +14,8 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 - Zoom up to 800% (pinch, Ctrl + wheel, double-click), press and hold to see the original, before/after divider.
 - Histogram with clipping warnings, white balance picker, copy and paste settings between photos.
 - Presets with an amount slider, each previewed on your photo. Your own are kept in this browser (`localStorage`) and can be exported and imported as JSON. Lightroom `.xmp` presets import too: basic sliders, curves, colour mixer, colour grading, texture, clarity, dehaze, noise reduction, grain and vignette map across; camera calibration and perspective do not, and the app says so.
-- Camera RAW (LibRaw): decoded at 16 bits, edited at 10 bits per channel with the sensor's highlight headroom. Sensors over 40 MP are decoded at half size. Unsupported formats open the JPEG preview inside the file.
-- Export as JPEG, PNG or WebP with your own file name.
+- Camera RAW (LibRaw): decoded at 16 bits, edited at 10 bits per channel with the sensor's highlight headroom. On phones and computers with little memory, sensors over 40 MP are decoded at half size. Unsupported formats open the JPEG preview inside the file.
+- Export as JPEG, PNG or WebP with your own file name, or on computers as TIFF with 16 bits per colour. For that, RAW files are decoded again at full depth, so opening a photo needs no more memory than before.
 - Library: open many photos at once and move between them in a filmstrip or grid. Each keeps its own edits, file name and, while the page is open, undo steps.
 - Stars, picks and rejects, with Lightroom's keys; filter by them, and sort by date taken or name.
 - Lens and perspective: distortion, dark corners, colour fringes, and leaning buildings; masks and spots stay on their subject.
@@ -44,7 +44,7 @@ npm ci --ignore-scripts
 npm run dev        # http://localhost:5173
 npm test               # unit tests
 npm run test:app       # builds, then drives the site in Brave with its production headers (test/browser/all.mjs)
-npm run test:app -- files   # one suite: flows-1, flows-2, files, controls, masks, heal, library, sorting, batch, lens, grain
+npm run test:app -- files   # one suite: flows-1, flows-2, files, controls, masks, heal, library, sorting, batch, lens, tiff, grain
 RAW_SAMPLES=dir node test/browser/app.mjs   # decodes your own RAW files (raw.pixls.us has CC0 ones)
 npm run build && npx wrangler dev   # serves dist/ with the production headers
 ```

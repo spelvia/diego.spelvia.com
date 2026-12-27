@@ -34,7 +34,14 @@ function shrink(src, w, h, dw, dh) {
   return out;
 }
 
-/** Pack to 10 bits per channel, gamma 2.2, and find the default exposure gain. */
+/** The default exposure: brightens until 1% of the pixels reach white. */
+function gain(hist, n) {
+  let v = 1023;
+  for (let left = n * 0.01; v > 1 && left > 0; v--) left -= hist[v];
+  return Math.min(8, Math.max(1, (1023 / v) ** 2.2));
+}
+
+/** Pack to 10 bits per channel, gamma 2.2. */
 function pack(rgb, n) {
   const lut = new Uint16Array(65536);
   for (let i = 0; i < 65536; i++) lut[i] = Math.round((i / 65535) ** (1 / 2.2) * 1023);
@@ -44,12 +51,23 @@ function pack(rgb, n) {
     hist[Math.max(r, g, b)]++;
     out[i] = (3 << 30 | b << 20 | g << 10 | r) >>> 0;
   }
-  let v = 1023;
-  for (let left = n * 0.01; v > 1 && left > 0; v--) left -= hist[v];
-  return { data: out, base: Math.min(8, Math.max(1, (1023 / v) ** 2.2)) };
+  return { data: out, base: gain(hist, n) };
 }
 
-async function decode({ buffer, maxPixels, maxTexture }, small = maxPixels < HALF_ABOVE) {
+/** All 16 bits per channel, gamma 2.2, changed in place. The gain is the one pack() finds, so both look alike. */
+function deepen(rgb, n) {
+  const lut = new Uint16Array(65536), hist = new Uint32Array(1024);
+  for (let i = 0; i < 65536; i++) lut[i] = Math.round((i / 65535) ** (1 / 2.2) * 65535);
+  for (let i = 0; i < n * 3; i += 3) {
+    const r = rgb[i], g = rgb[i + 1], b = rgb[i + 2];
+    hist[Math.round((Math.max(r, g, b) / 65535) ** (1 / 2.2) * 1023)]++;
+    rgb[i] = lut[r]; rgb[i + 1] = lut[g]; rgb[i + 2] = lut[b];
+  }
+  // Only a buffer of its own can be handed over.
+  return { deep: rgb.byteLength === rgb.buffer.byteLength && rgb.length === n * 3 ? rgb : rgb.slice(0, n * 3), base: gain(hist, n) };
+}
+
+async function decode({ buffer, maxPixels, maxTexture, deep }, small = maxPixels < HALF_ABOVE) {
   const lib = await createLibRaw({ print() {}, printErr() {} });
   const raw = new lib.LibRaw();
   const bytes = new Uint8Array(buffer);
@@ -85,10 +103,9 @@ async function decode({ buffer, maxPixels, maxTexture }, small = maxPixels < HAL
       const dw = Math.max(1, Math.floor(w * s)), dh = Math.max(1, Math.floor(h * s));
       rgb = shrink(rgb, w, h, dw, dh); w = dw; h = dh;
     }
-    const { data, base } = pack(rgb, w * h);
-    return { width: w, height: h, data, base, original };
+    return { width: w, height: h, ...(deep ? deepen : pack)(rgb, w * h), original };
   } catch (err) {
-    if (large && !small) return decode({ buffer, maxPixels, maxTexture }, true); // out of memory, most likely
+    if (large && !small) return decode({ buffer, maxPixels, maxTexture, deep }, true); // out of memory, most likely
     if (preview) return { preview };
     throw err;
   }
@@ -97,7 +114,7 @@ async function decode({ buffer, maxPixels, maxTexture }, small = maxPixels < HAL
 self.onmessage = async ({ data }) => {
   try {
     const out = await decode(data);
-    self.postMessage({ out }, [out.data?.buffer ?? out.preview]);
+    self.postMessage({ out }, [(out.data ?? out.deep)?.buffer ?? out.preview]);
   } catch (err) {
     self.postMessage({ error: String(err?.message ?? err) });
   }

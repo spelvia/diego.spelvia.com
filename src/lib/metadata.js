@@ -212,12 +212,38 @@ export function buildExif(meta, { location, w, h }) {
   exif.set(0xa002, long(w));
   exif.set(0xa003, long(h));
 
+  const out = block(ifd0, exif, gps);
+  return out.length > MAX_EXIF ? null : out;
+}
+
+/**
+ * The start of a TIFF file: 16-bit RGB in strips of `rows` lines, stored as they
+ * are; the strips follow it directly. meta: as for buildExif, or null.
+ */
+export function buildTiff(meta, { location, w, h, rows, icc }) {
+  const n = Math.ceil(h / rows), list = (values) => ({ type: 4, count: values.length, data: new Uint8Array(new Uint32Array(values).buffer) });
+  const shorts = (...v) => ({ type: 3, count: v.length, data: new Uint8Array(new Uint16Array(v).buffer) }), dpi = { type: 5, count: 1, data: new Uint8Array(new Uint32Array([300, 1]).buffer) };
+  const ifd0 = new Map([[0x011a, dpi], [0x011b, dpi], [0x0128, short(2)], ...(meta?.ifd0 ?? [])]);
+  const sizes = Array.from({ length: n }, (_, i) => Math.min(rows, h - i * rows) * w * 6);
+  for (const [tag, value] of [
+    [0x0100, long(w)], [0x0101, long(h)], [0x0102, shorts(16, 16, 16)], [0x0103, short(1)], [0x0106, short(2)], [0x0112, short(1)],
+    [0x0115, short(3)], [0x0116, long(rows)], [0x0117, list(sizes)], [0x011c, short(1)], [0x0153, shorts(1, 1, 1)],
+    [0x8773, { type: 7, count: icc.length, data: icc }],
+  ]) ifd0.set(tag, value);
+  const exif = new Map(meta?.exif);
+  if (meta) for (const [tag, value] of [[0x9000, { type: 7, count: 4, data: text('0232') }], [0xa001, short(1)], [0xa002, long(w)], [0xa003, long(h)]]) exif.set(tag, value);
+  const at = (start) => { let p = start; return list(sizes.map((s) => (p += s) - s)); };
+  const write = (start) => block(new Map(ifd0).set(0x0111, at(start)), exif, location ? new Map(meta?.gps) : new Map());
+  return write(write(0).length); // the length does not depend on the positions in it
+}
+
+/** A little-endian TIFF block of these tags. */
+function block(ifd0, exif, gps) {
   const length = (m) => 6 + m.size * 12 + [...m.values()].reduce((s, e) => s + (e.data.length > 4 ? e.data.length + (e.data.length & 1) : 0), 0);
-  ifd0.set(0x8769, long(0));
+  if (exif.size) ifd0.set(0x8769, long(0));
   if (gps.size) ifd0.set(0x8825, long(0));
-  const at0 = 8, at1 = at0 + length(ifd0), at2 = at1 + length(exif), total = at2 + (gps.size ? length(gps) : 0);
-  if (total > MAX_EXIF) return null;
-  ifd0.set(0x8769, long(at1));
+  const at0 = 8, at1 = at0 + length(ifd0), at2 = at1 + (exif.size ? length(exif) : 0), total = at2 + (gps.size ? length(gps) : 0);
+  if (exif.size) ifd0.set(0x8769, long(at1));
   if (gps.size) ifd0.set(0x8825, long(at2));
 
   const out = new Uint8Array(total);
@@ -233,7 +259,8 @@ export function buildExif(meta, { location, w, h }) {
       data += e.data.length + (e.data.length & 1);
     });
   };
-  write(ifd0, at0); write(exif, at1);
+  write(ifd0, at0);
+  if (exif.size) write(exif, at1);
   if (gps.size) write(gps, at2);
   return out;
 }
