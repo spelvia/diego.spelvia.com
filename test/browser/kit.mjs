@@ -38,6 +38,8 @@ export async function run(suite) {
     await page.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: tmp });
     const shot = (n) => shots && page.screenshot(join(shots, `${n}.png`));
     const status = () => page.eval("document.querySelector('[role=status]').textContent.trim()");
+    /** Try a check until it passes, for what the app does in its own time. Fails after 10 s. */
+    const soon = async (check) => { for (const end = Date.now() + 10_000 * +(process.env.SLOW ?? 1); ; await sleep(100)) { try { return await check(); } catch (e) { if (Date.now() > end) throw e; } } };
     let touched = Date.now() / 1000;
     const open = async (path, ms) => {
       utimesSync(path, ++touched, touched); // a new date makes it a new photo, not the one already in the library
@@ -109,7 +111,7 @@ export async function run(suite) {
     // Requests the tests expect to be blocked, and one-browser permission names,
     // and speed hints about the tests' own canvases and software rendering.
     const noErrors = () => assert.deepEqual(page.log.filter((l) => !/Content Security Policy|Unrecognized feature|willReadFrequently|GL Driver Message \(OpenGL, Performance/i.test(l)), [], 'console errors');
-    await suite({ page, reopen, tmp, URL_, PORT, step, shot, status, open, save, setText, slide, mean, box, colours, read, mouse, click, drag, press, has, value, photo, stopServer, noErrors });
+    await suite({ page, soon, reopen, tmp, URL_, PORT, step, shot, status, open, save, setText, slide, mean, box, colours, read, mouse, click, drag, press, has, value, photo, stopServer, noErrors });
     console.log('PASS');
   } catch (e) {
     console.error('FAIL', e, page?.log.filter((l) => !/Unrecognized feature/.test(l)).slice(-15));
