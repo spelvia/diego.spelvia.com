@@ -1,7 +1,7 @@
 <script>
   import { onMount, tick } from 'svelte';
   import { dateOf, inspect, loadImage, outputName, ImageError, RAW_EXTENSIONS, SMALL_PIXELS, staySmall } from './lib/image.js';
-  import { createRenderer, maxTextureSize, ADJUSTMENTS } from './lib/renderer.js';
+  import { createRenderer, graphics, ADJUSTMENTS } from './lib/renderer.js';
   import { NEUTRAL_LOOK, loadCopied, sameLook, scaleLook, storeCopied } from './lib/presets.js';
   import { describe, takenAt } from './lib/metadata.js';
   import { FULL, LENS, MAX_ANGLE, coverage, fitCrop, freshGeo, limitCrop, readyGeo, sourceMap, orientedSize, outputSize, rotateCW, rotateCCW, flipH, flipV } from './lib/geometry.js';
@@ -119,6 +119,7 @@
   let stageH = $state(0);
   let renderer = null;
   let maxTex = 0;
+  let deep = $state(false); // can save 16 bits per colour
   let glError = $state('');
 
   onMount(() => {
@@ -131,7 +132,10 @@
     };
     onDpr();
     mq.addEventListener('change', onWidth);
-    maxTex = maxTextureSize();
+    const gpu = graphics();
+    maxTex = gpu.maxTexture;
+    // Phones and tablets have too little memory for it.
+    deep = gpu.deep && !matchMedia('(pointer: coarse)').matches;
     try {
       const m = localStorage.getItem('pandora.metadata');
       if (META.some(([k]) => k === m)) metaMode = m;
@@ -1080,13 +1084,13 @@
     busy = true;
     error = notice = '';
     try {
-      const { blob, ext, kept: held } = await exportPhoto(img, { adj: $state.snapshot(adj), geo: $state.snapshot(geo), masks, spots }, settings());
+      const { blob, ext, kept: held, smaller } = await exportPhoto(img, { adj: $state.snapshot(adj), geo: $state.snapshot(geo), masks, spots }, settings());
       const kept = { none: ' This photo had no metadata to keep.', location: ' It includes the location.' }[held] ?? '';
       const filename = `${outputName(outName) || `${img.name}-pandora`}.${ext}`;
       if (share) return new File([blob], filename, { type: blob.type });
       download(blob, filename);
       unsaved = false;
-      notice = `Saved ${filename}.${kept}`;
+      notice = `Saved ${filename}.${kept}${smaller ? ' It is smaller than the original, to fit this device.' : ''}`;
     } catch (e) {
       error = e?.message || 'Export failed.';
     } finally {
@@ -1171,12 +1175,16 @@
 
 {#snippet outputs()}
   <div class="chips">
-    {#each Object.entries(FORMATS) as [key, f] (key)}
+    {#each Object.entries(FORMATS).filter(([, f]) => deep || !f.deep) as [key, f] (key)}
       <button class={['chip', { on: format === key }]} onclick={() => (format = key)}>{f.label}</button>
     {/each}
   </div>
   {#if FORMATS[format].lossy}
     <Slider id="quality" label="Quality" min={40} max={100} zero={90} bind:value={quality} />
+  {/if}
+  {#if FORMATS[format].deep}
+    <p class="fine">{grid ? '16 bits per colour from RAW photos, for printing or more editing. Other photos hold only 8, so for them it adds size, not detail.'
+      : img?.format === 'raw' ? '16 bits per colour, for printing or more editing.' : 'This photo holds 8 bits per colour, so TIFF adds size, not detail.'}{exportSize && !grid ? ` The file will be about ${bytes(exportSize.w * exportSize.h * scale * scale * 6)}.` : ''}</p>
   {/if}
   <div class="chips">
     {#each SCALES as s (s)}

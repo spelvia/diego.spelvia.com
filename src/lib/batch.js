@@ -1,5 +1,5 @@
 // Work on many photos: the same edits, and exporting them together.
-import { exportPhoto } from './exporter.js';
+import { FORMATS, exportPhoto } from './exporter.js';
 import { NEUTRAL_LOOK } from './presets.js';
 import { freshGeo, readyGeo } from './geometry.js';
 import { inspect, loadImage, outputName, safeBaseName } from './image.js';
@@ -42,7 +42,7 @@ export async function exportEach(photos, { get, keep, settings, maxTex, onprogre
     try {
       const saved = await get(p);
       if (!saved) throw new Error('It is no longer in this browser\'s storage.');
-      loaded = await loadImage(saved.file, maxTex);
+      loaded = await loadImage(saved.file, maxTex, FORMATS[settings.format]?.deep);
       if (stopped()) break;
       const { blob, ext } = await exportPhoto(loaded, saved.edits, settings);
       await keep(outputName(saved.edits.outName) || `${safeBaseName(p.name)}-pandora`, ext, blob);

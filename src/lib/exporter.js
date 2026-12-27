@@ -1,11 +1,13 @@
 import { createRenderer } from './renderer.js';
 import { outputSize, partMap, readyGeo, sourceMap } from './geometry.js';
-import { buildExif, describe, embedExif } from './metadata.js';
+import { buildExif, buildTiff, describe, embedExif } from './metadata.js';
+import { srgbProfile } from './icc.js';
 
 export const FORMATS = {
   jpeg: { mime: 'image/jpeg', ext: 'jpg', label: 'JPEG', lossy: true },
   png: { mime: 'image/png', ext: 'png', label: 'PNG', lossy: false },
   webp: { mime: 'image/webp', ext: 'webp', label: 'WebP', lossy: true },
+  tiff: { mime: 'image/tiff', ext: 'tif', label: 'TIFF', lossy: false, deep: true }, // 16 bits per colour
 };
 
 // Drawn in tiles: browsers quietly shrink a WebGL canvas that is too large.
@@ -51,12 +53,63 @@ export async function exportImage({ bitmap, map, size, adj, format, quality, sca
   }
 }
 
+const STRIP = 512; // rows
+
+/** The same as 16-bit TIFF, uncompressed: { blob, ext, kept }. Empty and see-through areas become white. */
+async function exportTiff({ bitmap, map, size, adj, scale, meta, location }) {
+  const w = Math.max(1, Math.round(size.w * scale)), h = Math.max(1, Math.round(size.h * scale));
+  const glCanvas = document.createElement('canvas');
+  const r = createRenderer(glCanvas);
+  try {
+    r.upload(bitmap);
+    if (bitmap.deep) bitmap.close(); // on the GPU now
+    if (r.full()) throw new Error(NO_ROOM);
+    const known = buildExif(meta, { location, w, h }) ? meta : null; // not when it is too large
+    const parts = [buildTiff(known, { location, w, h, rows: STRIP, icc: srgbProfile() })];
+    for (let y = 0; y < h; y += STRIP) {
+      const th = Math.min(STRIP, h - y), out = new Uint16Array(w * th * 3);
+      for (let x = 0; x < w; x += TILE) {
+        const tw = Math.min(TILE, w - x), part = { x: x / w, y: y / h, w: tw / w, h: th / h };
+        const px = r.drawDeep(tw, th, partMap(map, part), adj, { part, size: { w, h } });
+        if (r.gl.isContextLost()) throw new Error(NO_ROOM);
+        for (let j = 0; j < th; j++) for (let i = 0, from = (th - 1 - j) * tw * 4, to = (j * w + x) * 3; i < tw; i++, from += 4, to += 3) {
+          const a = px[from + 3];
+          if (a === 65535) { out[to] = px[from]; out[to + 1] = px[from + 1]; out[to + 2] = px[from + 2]; }
+          else for (let c = 0; c < 3; c++) out[to + c] = Math.round(65535 - a + px[from + c] * a / 65535);
+        }
+      }
+      parts.push(new Blob([out])); // the browser may keep it on disk
+    }
+    if (r.full()) throw new Error(NO_ROOM);
+    return { blob: new Blob(parts, { type: FORMATS.tiff.mime }), ext: FORMATS.tiff.ext, known };
+  } finally {
+    r.destroy();
+    glCanvas.width = glCanvas.height = 0;
+  }
+}
+
 /**
  * A decoded photo (see loadImage) with its edits as a finished file:
  * { blob, ext, kept }. metaMode 'strip' | 'noloc' | 'all'; kept: 'none' if there
  * was no metadata to keep, 'location' if the file says where it was taken.
+ * smaller: it had to be decoded at a smaller size than the photo given.
  */
-export async function exportPhoto({ bitmap, meta }, { adj, geo, masks, spots }, { format, quality, scale, metaMode }) {
+export async function exportPhoto({ bitmap, meta, deepen }, edits, settings) {
+  if (!FORMATS[settings.format]?.deep) return exportNormal({ bitmap, meta }, edits, settings);
+  // RAW holds more than the 10 bits it is edited in, so it is decoded again.
+  const again = bitmap.deep ? null : (await deepen?.())?.bitmap, full = again ?? bitmap;
+  try {
+    const { adj, geo, masks, spots } = edits, { scale, metaMode } = settings, size = { w: full.width, h: full.height }, g = readyGeo(geo, size.w, size.h);
+    const { blob, ext, known } = await exportTiff({
+      bitmap: full, scale, adj: { ...adj, masks, spots }, map: sourceMap(g, g.crop, size), size: outputSize(g, size.w, size.h),
+      meta: metaMode === 'strip' ? null : meta, location: metaMode === 'all',
+    });
+    const kept = metaMode === 'strip' ? '' : !known ? 'none' : metaMode === 'all' && describe(meta).location ? 'location' : '';
+    return { blob, ext, kept, smaller: size.w < bitmap.width };
+  } finally { again?.close(); }
+}
+
+async function exportNormal({ bitmap, meta }, { adj, geo, masks, spots }, { format, quality, scale, metaMode }) {
   const g = readyGeo(geo, bitmap.width, bitmap.height);
   const { blob, ext, w, h } = await exportImage({
     bitmap, format, quality, scale, adj: { ...adj, masks, spots },
