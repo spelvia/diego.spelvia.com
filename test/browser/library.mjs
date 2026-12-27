@@ -88,7 +88,10 @@ await run(async ({ page, tmp, URL_, step, shot, status, slide, read, press, has,
     await page.eval("document.querySelector('.gallery .pic').focus()"); await key('ArrowRight'); await key('ArrowRight'); assert.equal(await focus(), 'blue.jpg'); await key('ArrowLeft'); assert.equal(await focus(), 'green.png');
     page.dialogs.length = 0; await page.click('Remove odd.dng'); await sleep(300); assert.deepEqual(page.dialogs, [], 'nothing to lose'); assert.equal((await names()).length, 4);
     page.accept = false; await page.click('Remove green.png'); await sleep(300); assert.match(page.dialogs.join(), /Remove green\.png and its edits/); assert.equal((await names()).length, 4);
-    page.accept = true; await page.click('Remove red.png'); await idle(); assert.deepEqual(await names(), ['green.png', 'blue.jpg', 'grey.dng']); assert.equal(await now(), 'green.png', 'the next one opens behind the grid'); assert.ok(await has('.gallery'));
+    page.accept = true;
+    // Storage that takes its time: until the copy is gone, nothing else can be asked for.
+    await page.eval("new Promise((res) => { const r = indexedDB.open('pandora'); r.onsuccess = () => { const d = r.result, s = d.transaction(['photos', 'files'], 'readwrite').objectStore('photos'), end = Date.now() + 700; const hold = () => { if (Date.now() < end) s.count().onsuccess = hold; else d.close(); }; hold(); res(); }; })");
+    await page.click('Remove red.png'); await sleep(100); assert.ok(await page.eval("document.querySelector('nav button').disabled && [...document.querySelectorAll('.pic')].every((b) => b.disabled)"), 'busy while removing'); await idle(); assert.deepEqual(await names(), ['green.png', 'blue.jpg', 'grey.dng']); assert.equal(await now(), 'green.png', 'the next one opens behind the grid'); assert.ok(await has('.gallery'));
     await go('blue.jpg'); page.grid = false; assert.equal(await has('.gallery'), false); assert.ok(near(await mid(), [48, 48, 176], 8)); await sleep(300);
     assert.deepEqual((await stored()).photos.map((p) => p[0]), ['blue.jpg', 'green.png', 'grey.dng']); assert.equal((await stored()).files, 3);
   });
