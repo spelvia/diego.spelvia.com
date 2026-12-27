@@ -1,0 +1,135 @@
+// What the code editor knows: colours for each line, suggestions, and keys that
+// write more than one character. No page, no state.
+import { CURVES, FUNCTIONS, PHOTO, SETTINGS } from 'pandorabox';
+
+const FORMULA = /("[^"]*"?|'[^']*'?)|(\d+(?:\.\d+)?)|(\b(?:values|photo)\.\w*)|([A-Za-z_]\w*)|(\s+|.)/g;
+
+/** A line as [kind, text] pairs that add up to exactly that line. */
+export function colour(line) {
+  const out = [];
+  let rest = line;
+  const take = (re, kind) => { const m = re.exec(rest); if (!m?.[0]) return false; out.push([kind, m[0]]); rest = rest.slice(m[0].length); return true; };
+  take(/^\s+/, '');
+  if (take(/^#.*/, 'note')) return out;
+  while (take(/^-\s+/, '')) { /* a list in a list */ }
+  if (take(/^(?:\w+|"[^"]*"|'[^']*')(?=\s*:(?:\s|$))/, 'key')) take(/^\s*:\s*/, '');
+  while (rest) {
+    const before = out.at(-1)?.[1] ?? '';
+    if ((!before || /\s$/.test(before)) && take(/^#.*/, 'note')) break;
+    if (/^['"]?=/.test(rest) && !/[\w)]$/.test(before)) {
+      // Up to a comment; in a list also up to its comma.
+      const inList = out.some(([, t]) => /[[{]/.test(t)), sign = /^['"]?=/.exec(rest)[0];
+      out.push(['op', sign]);
+      rest = rest.slice(sign.length);
+      const end = rest.search(inList ? /\s#|[,\]}]/ : /\s#/), part = end < 0 ? rest : rest.slice(0, end);
+      for (const [t, text, num, ref, name] of part.matchAll(FORMULA)) out.push([text ? 'text' : num ? 'num' : ref ? 'ref' : name ? 'name' : 'op', t]);
+      rest = rest.slice(part.length);
+      if (!part) take(/^[\s\S]/, '');
+      continue;
+    }
+    if (take(/^(?:"[^"]*"?|'[^']*'?)/, 'text')) continue;
+    if (take(/^\w+(?=\s*:\s)/, 'key')) continue;
+    if (take(/^-?\d+(?:\.\d+)?(?![\w.])/, 'num')) continue;
+    if (take(/^(?:true|false)\b/, 'num')) continue;
+    if (take(/^[^\s[\]{},:#"'=]+/, '')) continue;
+    take(/^(?:\s+|[\s\S])/, '');
+  }
+  return out;
+}
+
+const TOP = { pandora: 'version', name: 'text', description: 'text', extends: 'file', values: 'group', look: 'group' };
+const groups = new Map([['', new Map()]]);
+for (const s of SETTINGS) {
+  s.path.forEach((name, i) => {
+    const at = s.path.slice(0, i).join('.');
+    if (!groups.has(at)) groups.set(at, new Map());
+    groups.get(at).set(name, i === s.path.length - 1 ? `${s.min} to ${s.max}` : 'group');
+  });
+}
+groups.get('').set('curves', 'group');
+groups.set('curves', new Map(Object.keys(CURVES).map((k) => [k, 'points'])));
+const DEFINITION = new Map([['default', ''], ['min', ''], ['max', ''], ['label', 'text'], ['options', 'list']]);
+
+/** The names a line is inside of, from its indentation: ['look', 'mixer', 'red']. */
+export function pathAt(lines, row) {
+  const path = [];
+  let indent = /^\s*/.exec(lines[row])[0].length;
+  for (let i = row - 1; i >= 0 && indent > 0; i--) {
+    const m = /^(\s*)(\w+)\s*:/.exec(lines[i]);
+    if (m && m[1].length < indent) { path.unshift(m[2]); indent = m[1].length; }
+  }
+  return path;
+}
+
+/**
+ * Suggestions for the caret: { from, items: [{ label, note, insert }] } or null.
+ * asked: also without a letter typed (Ctrl+Space).
+ */
+export function complete(text, caret, { values = [], files = [], asked = false } = {}) {
+  const lines = text.slice(0, caret).split('\n'), row = lines.length - 1, line = lines[row];
+  if (/(^|\s)#/.test(line) || /^[\w.]/.test(text.slice(caret))) return null;
+  const pick = (word, list) => {
+    if (!word && !asked) return null;
+    const w = word.toLowerCase(), at = (o) => o.label.toLowerCase().indexOf(w);
+    const items = [...list.filter((o) => at(o) === 0), ...(w.length > 1 ? list.filter((o) => at(o) > 0) : [])].filter((o) => o.label !== word).slice(0, 40);
+    return items.length ? { from: caret - word.length, items } : null;
+  };
+
+  const formula = /(?:^|[:\-,[\s])['"]?=(?!=)(.*)$/.exec(line)?.[1];
+  if (formula !== undefined) {
+    if (/["']/.test(formula.replace(/"[^"]*"|'[^']*'/g, ''))) return null; // inside a text
+    const ref = /\b(values|photo)\.(\w*)$/.exec(formula);
+    if (ref) {
+      const list = ref[1] === 'photo' ? Object.entries(PHOTO).map(([label, note]) => ({ label, note, insert: label })) : values.map((d) => ({ label: d.key, note: d.type, insert: d.key }));
+      return ref[2] ? pick(ref[2], list) : list.length ? { from: caret, items: list } : null;
+    }
+    return pick(/(?:[A-Za-z_]\w*)?$/.exec(formula)[0], [
+      { label: 'values.', note: 'your sliders', insert: 'values.' }, { label: 'photo.', note: 'this photo', insert: 'photo.' },
+      ...FUNCTIONS.map((label) => ({ label, note: 'function', insert: `${label}(` })),
+    ]);
+  }
+  const ext = /^extends:\s+(\S*)$/.exec(line);
+  if (ext) return pick(ext[1], files.map((label) => ({ label, note: 'file', insert: label })));
+
+  const m = /^(\s*)(\w*)$/.exec(line);
+  if (!m) return null;
+  const path = pathAt(lines, row);
+  let known = null;
+  if (!path.length) known = m[1] ? null : new Map(Object.entries(TOP));
+  else if (path[0] === 'look') known = groups.get(path.slice(1).join('.'));
+  else if (path[0] === 'values' && path.length === 2) known = DEFINITION;
+  if (!known) return null;
+  // Not what this group already has.
+  const all = text.split('\n'), used = new Set();
+  for (const by of [-1, 1]) {
+    for (let i = row + by; i >= 0 && i < all.length; i += by) {
+      const n = /^(\s*)(\w+)\s*:/.exec(all[i]);
+      if (!n) continue;
+      if (n[1].length < m[1].length) break;
+      if (n[1].length === m[1].length) used.add(n[2]);
+    }
+  }
+  return pick(m[2], [...known].filter(([k]) => !used.has(k)).map(([label, note]) => ({
+    label, note, insert: note === 'group' ? `${label}:\n${m[1]}  ` : `${label}: `,
+  })));
+}
+
+/** Text for Enter: the same indentation, one step more inside a group. */
+export function newLine(text, caret) {
+  const line = text.slice(text.lastIndexOf('\n', caret - 1) + 1, caret), indent = /^\s*/.exec(line)[0];
+  return `\n${indent}${/^\s*[\w"']+\s*:\s*(#.*)?$/.test(line) ? '  ' : ''}`;
+}
+
+/** Tab over lines: { from, to, insert } with every line two spaces further in or out. */
+export function indentLines(text, start, end, out) {
+  const from = start ? text.lastIndexOf('\n', start - 1) + 1 : 0, stop = end > start && text[end - 1] === '\n' ? end - 1 : end;
+  const n = text.indexOf('\n', stop), to = n < 0 ? text.length : n;
+  return { from, to, insert: text.slice(from, to).split('\n').map((l) => (out ? l.replace(/^ {1,2}/, '') : l && `  ${l}`)).join('\n') };
+}
+
+/** The place in b just after its last difference with a. */
+export function changedAt(a, b) {
+  let i = 0;
+  while (i < a.length && i < b.length && a[a.length - 1 - i] === b[b.length - 1 - i]) i++;
+  return b.length - i;
+}

@@ -4,6 +4,7 @@
 //   photos: { id, name, size, mod, added, rev, thumb, base, edits, stars, flag, taken }, small, rewritten after each change
 //           stars 0-5; flag 1 picked, -1 rejected; taken: ms, 0 not in the file, null not looked up yet
 //           base: the small picture without edits
+import { cleanCode } from './code.js';
 import { NEUTRAL_LOOK, cleanLook, sameLook } from './presets.js';
 import { cleanGeo, freshGeo } from './geometry.js';
 import { cleanMasks } from './masks.js';
@@ -146,8 +147,8 @@ export function bytes(n) {
   return n < 1e9 ? `${Math.round(n / 1e6)} MB` : `${(n / 1e9).toFixed(n < 1e10 ? 1 : 0)} GB`;
 }
 
-export const isEdited = ({ adj, geo, masks, spots }) =>
-  !sameLook(adj, NEUTRAL_LOOK) || JSON.stringify(cleanGeo(geo)) !== JSON.stringify(cleanGeo(freshGeo())) || !!masks.length || !!spots.length;
+export const isEdited = ({ adj, geo, masks, spots, code }) =>
+  !!code || !sameLook(adj, NEUTRAL_LOOK) || JSON.stringify(cleanGeo(geo)) !== JSON.stringify(cleanGeo(freshGeo())) || !!masks.length || !!spots.length;
 
 /** Stored data is checked like any other input. */
 export function cleanEdits(e) {
@@ -159,6 +160,7 @@ export function cleanEdits(e) {
     spots: cleanSpots(e?.spots),
     applied: a && typeof a.id === 'string' && Number.isFinite(a.amount)
       ? { id: a.id.slice(0, 80), look: cleanLook(a.look), amount: Math.min(200, Math.max(0, a.amount)) } : null,
+    code: cleanCode(e?.code),
     outName: typeof e?.outName === 'string' ? e.outName.slice(0, 120) : '',
   };
 }
