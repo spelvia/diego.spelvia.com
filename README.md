@@ -18,6 +18,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 - Export as JPEG, PNG or WebP with your own file name.
 - Library: open many photos at once and move between them in a filmstrip or grid. Each keeps its own edits, file name and, while the page is open, undo steps.
 - Stars, picks and rejects, with Lightroom's keys; filter by them, and sort by date taken or name.
+- Lens and perspective: distortion, dark corners, colour fringes, and leaning buildings; masks and spots stay on their subject.
 - Many at once: copy edits to selected photos, mark or remove them, and export them in a ZIP file made in the browser.
 - Autosave: photos and their edits are kept in this browser (IndexedDB) and come back when the page is reopened. The app shows the space used and warns when it runs out. It can be turned off, and the copies deleted, in the app. It is a workspace, not a backup: browsers may clear it.
 - Works offline after the first visit.
@@ -43,7 +44,7 @@ npm ci --ignore-scripts
 npm run dev        # http://localhost:5173
 npm test               # unit tests
 npm run test:app       # builds, then drives the site in Brave with its production headers (test/browser/all.mjs)
-npm run test:app -- files   # one suite: flows-1, flows-2, files, controls, masks, heal, library, sorting, batch, grain
+npm run test:app -- files   # one suite: flows-1, flows-2, files, controls, masks, heal, library, sorting, batch, lens, grain
 RAW_SAMPLES=dir node test/browser/app.mjs   # decodes your own RAW files (raw.pixls.us has CC0 ones)
 npm run build && npx wrangler dev   # serves dist/ with the production headers
 ```

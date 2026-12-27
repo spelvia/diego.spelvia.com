@@ -4,7 +4,7 @@
   let { chosen, count, source, what = $bindable(), task, busy, ready, canShare, output, onall, onclear, onmark, onapply, onexport, onshare, onremove, oncancel } = $props();
   const n = $derived(chosen.length), many = $derived(`${n} ${n === 1 ? 'photo' : 'photos'}`);
   const same = (key) => (chosen.every((p) => p[key] === chosen[0][key]) ? chosen[0][key] : 0);
-  const PARTS = [['look', 'Light and colour'], ['crop', 'Crop and rotation'], ['masks', 'Masks'], ['spots', 'Spots']];
+  const PARTS = [['look', 'Light and colour'], ['crop', 'Crop, rotation and perspective'], ['lens', 'Lens fixes'], ['masks', 'Masks'], ['spots', 'Spots']];
   const others = $derived(chosen.filter((p) => p.id !== source?.id).length);
 </script>
 

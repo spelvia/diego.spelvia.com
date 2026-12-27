@@ -4,7 +4,7 @@
   import { createRenderer, maxTextureSize, ADJUSTMENTS } from './lib/renderer.js';
   import { NEUTRAL_LOOK, loadCopied, sameLook, scaleLook, storeCopied } from './lib/presets.js';
   import { describe, takenAt } from './lib/metadata.js';
-  import { FULL, MAX_ANGLE, fitCrop, frameRatio, freshGeo, limitCrop, readyGeo, sourceMap, orientedSize, outputSize, rotateCW, rotateCCW, flipH, flipV } from './lib/geometry.js';
+  import { FULL, LENS, MAX_ANGLE, coverage, fitCrop, freshGeo, limitCrop, readyGeo, sourceMap, orientedSize, outputSize, rotateCW, rotateCCW, flipH, flipV } from './lib/geometry.js';
   import { FORMATS, exportPhoto, download } from './lib/exporter.js';
   import { SORTS, askToStay, autosaveOn, bytes, cleanEdits, clearLibrary, freeSpace, isEdited, lastOpen, listPhotos, markPhoto, markRestoring, matches, readPhoto, removePhotos, restoreCrashed, savePhoto, setAutosave, setLastOpen, sortPhotos } from './lib/library.js';
   import { exportEach, exportZips, thumbWith, withParts } from './lib/batch.js';
@@ -38,7 +38,7 @@
   const META_MANY = { strip: 'The files carry no camera, date or location details.', noloc: 'Keeps camera details and dates. Locations are removed.', all: 'Keeps camera details, dates and, where a photo has one, the location.' };
   const SCALES = [1, 0.75, 0.5, 0.25];
   const TABS = [['presets', 'Presets'], ['edit', 'Edit'], ['heal', 'Heal'], ['masks', 'Masks'], ['crop', 'Crop'], ['export', 'Export']];
-  const SECTIONS = ADJUSTMENTS.flatMap((g) => (g.group === 'Light' ? [g, { group: 'Curves' }] : [g]));
+  const SECTIONS = ADJUSTMENTS.flatMap((g) => (g.group === 'Light' ? [g, { group: 'Curves' }] : [g])).concat({ group: 'Lens', lens: LENS });
 
   let img = $state.raw(null); // see loadImage()
   let proxy = $state.raw(null); // small copy for previews, see proxy.js
@@ -65,7 +65,7 @@
   let section = $state('Light');
   let help = $state(false);
   let cropDraft = $state({ ...FULL });
-  let angleDraft = $state(0);
+  let draft = $state.raw({ angle: 0, tilt: { v: 0, h: 0 }, fill: true }); // turned and tilted, until applied
   let cropBase = { ...FULL }; // the box as last set by hand; turning the angle back restores it
   let aspect = $state(null);
   let comparing = $state(false);
@@ -214,7 +214,7 @@
     let thumb = null, base = null;
     if (picture) {
       try {
-        thumb = await proxy?.thumb(geo, { ...adj, masks, spots });
+        thumb = await proxy?.thumb(finished, { ...adj, masks, spots });
         if (!mine.based) { base = await proxy?.thumb(freshGeo(), NEUTRAL_LOOK); mine.based = true; }
       } catch { /* keeps the ones it had */ }
     }
@@ -399,7 +399,6 @@
     masks = edits?.masks ?? [];
     spots = edits?.spots ?? [];
     maskId = spotId = null;
-    geo = readyGeo(geo, img.bitmap.width, img.bitmap.height);
     if (!edits) tab = 'edit';
     committed = snapshot();
     const h = histories.get(id), same = h && JSON.stringify(cleanEdits(JSON.parse(h.at))) === JSON.stringify(cleanEdits(JSON.parse(committed)));
@@ -457,7 +456,7 @@
 
   let selected = $state.raw(new Set()); // ids
   const chosen = $derived(listed.filter((p) => selected.has(p.id))); // never a photo the filter hides
-  let what = $state({ look: true, crop: false, masks: false, spots: false }); // the parts to copy
+  let what = $state({ look: true, crop: false, lens: false, masks: false, spots: false }); // the parts to copy
   let task = $state.raw(null); // { name, done, total, stopping } while one runs
   let undone = $state.raw(null); // what the last copying replaced: [{ id, before, after, thumb }]
   let readyFiles = $state.raw(null); // exported Files waiting for a second tap on Share
@@ -703,7 +702,10 @@
 
   // ---- preview -------------------------------------------------------------
 
-  const size = $derived(img ? outputSize(geo, img.bitmap.width, img.bitmap.height, mode === 'crop' ? FULL : geo.crop) : null);
+  // The photo as it is shown and saved; see readyGeo().
+  const shape = $derived(img ? readyGeo({ ...$state.snapshot(geo), ...(mode === 'crop' && { ...draft, fill: false, crop: FULL }) }, img.bitmap.width, img.bitmap.height) : null);
+  const finished = $derived(img && mode === 'crop' ? readyGeo($state.snapshot(geo), img.bitmap.width, img.bitmap.height) : shape); // without unapplied crop changes
+  const size = $derived(img ? outputSize(shape, img.bitmap.width, img.bitmap.height) : null);
 
   const stage = $derived({ w: stageW, h: stageH });
   // Room for the view buttons below the photo; on a phone they lie on top of it.
@@ -734,7 +736,7 @@
   // ---- masks -----------------------------------------------------------------
 
   const mask = $derived(masks.find((m) => m.id === maskId));
-  const space = $derived(img && box ? photoSpace(sourceMap($state.snapshot(geo), geo.crop, { w: img.bitmap.width, h: img.bitmap.height }), box, img.bitmap.width, img.bitmap.height) : null);
+  const space = $derived(img && box ? photoSpace(sourceMap(shape, shape.crop, { w: img.bitmap.width, h: img.bitmap.height }), box, img.bitmap.width, img.bitmap.height) : null);
   const painting = $derived(tab === 'masks' && mask?.type === 'brush');
   // Until a mask changes something, its area is the only thing to see.
   const showing = $derived(tab === 'masks' && mask && (showArea || isFlat(mask)) ? mask.id : null);
@@ -808,7 +810,8 @@
     if (phase === 'start') {
       if (isFull(mask)) { notice = 'This mask has as many strokes as it can hold. Add another brush.'; before = null; return; }
       before = mask.strokes;
-      const stroke = { r: Math.min(1, Math.max(0.0002, brushRadius * space.unit)), soft: brush.soft, erase: brush.erase, pts: space.fromStage(at[0].x, at[0].y) };
+      const pts = space.fromStage(at[0].x, at[0].y);
+      const stroke = { r: Math.min(1, Math.max(0.0002, brushRadius * space.unitAt(...pts))), soft: brush.soft, erase: brush.erase, pts };
       patchMask({ strokes: [...before, stroke] });
     } else if (!before || !mask?.strokes) before = null;
     else if (phase === 'move') {
@@ -830,7 +833,7 @@
     if (!picking || !box || !proxy) return false;
     const u = (x - box.x) / box.w, v = (y - box.y) / box.h;
     if (u < 0 || v < 0 || u > 1 || v > 1) return true;
-    const wb = neutralise(proxy.sample($state.snapshot(geo), u, v));
+    const wb = neutralise(proxy.sample(shape, u, v));
     if (!wb) { notice = 'That spot is pure white or black. Pick something grey.'; return true; }
     picking = false;
     adj.temperature = wb.temperature;
@@ -844,7 +847,7 @@
   let counting = 0;
   $effect(() => {
     if (!proxy || tab !== 'edit' || (narrow && section !== 'Light')) return;
-    const look = { ...$state.snapshot(adj), masks, spots }, g = $state.snapshot(geo), from = proxy;
+    const look = { ...$state.snapshot(adj), masks, spots }, g = shape, from = proxy;
     cancelAnimationFrame(counting);
     counting = requestAnimationFrame(() => { if (from === proxy) histogram = from.histogram(g, look); });
   });
@@ -882,10 +885,9 @@
     revived;
     if (!img || !canvas || !vis || !size) return;
     const a = comparing ? NEUTRAL_LOOK : { ...(hovered ?? $state.snapshot(adj)), masks, spots };
-    const g = { ...$state.snapshot(geo), ...(mode === 'crop' && { angle: angleDraft }) };
     const { px: w, py: h, part } = vis;
-    const map = sourceMap(g, subCrop(mode === 'crop' ? FULL : g.crop, part), { w: img.bitmap.width, h: img.bitmap.height });
-    const opts = { part, size, before: split && !comparing && mode !== 'crop' ? splitAt : 0, clip: clip && !comparing && mode !== 'crop', edges: mode === 'crop', show: comparing ? null : showing, live: spotLive };
+    const map = sourceMap(shape, subCrop(shape.crop, part), { w: img.bitmap.width, h: img.bitmap.height });
+    const opts = { part, size, before: split && !comparing && mode !== 'crop' ? splitAt : 0, clip: clip && !comparing && mode !== 'crop', plain: comparing, show: comparing ? null : showing, live: spotLive };
     const bitmap = img.bitmap;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
@@ -909,7 +911,7 @@
 
   // Reads the photo and its crop, so previews follow both.
   function drawPreview(el, look) {
-    try { proxy?.square(el, $state.snapshot(geo), { ...look, masks, spots }, Math.round(92 * Math.min(dpr, 2))); } catch { /* the name still works */ }
+    try { proxy?.square(el, shape, { ...look, masks, spots }, Math.round(92 * Math.min(dpr, 2))); } catch { /* the name still works */ }
   }
 
   function applyPreset(p) {
@@ -930,7 +932,7 @@
 
   function transform(fn) {
     const g = $state.snapshot(geo);
-    geo = fn(mode === 'crop' ? { ...g, angle: angleDraft, crop: { ...cropDraft } } : g);
+    geo = fn(mode === 'crop' ? { ...g, ...draft, crop: { ...cropBase } } : g);
     // A turned 4:5 box is a 5:4 box.
     if (geo.rot !== g.rot && aspect !== 1) aspect = null;
     startDraft();
@@ -968,17 +970,21 @@
     tab = t;
   }
   function startDraft() {
-    cropDraft = { ...geo.crop };
-    cropBase = { ...geo.crop };
-    angleDraft = geo.angle;
+    const { angle, tilt, fill, crop } = $state.snapshot(geo);
+    draft = { angle, tilt, fill };
+    cropBase = crop;
+    fitDraft();
   }
-  function setAngle(a) {
-    angleDraft = a;
-    cropDraft = fitCrop(cropBase, a, photoRatio);
+  const covered = $derived(img ? coverage({ ...$state.snapshot(geo), ...draft }, img.bitmap.width, img.bitmap.height) : () => true);
+  const fitDraft = () => (cropDraft = fitCrop(cropBase, covered));
+  function setDraft(patch) {
+    draft = { ...draft, ...patch };
+    fitDraft();
   }
   function keepCrop() {
-    if (JSON.stringify(geo.crop) !== JSON.stringify(cropDraft)) zoom = null;
-    geo = { ...$state.snapshot(geo), angle: angleDraft, crop: { ...cropDraft } };
+    const was = JSON.stringify(finished.crop);
+    geo = { ...$state.snapshot(geo), ...draft, crop: { ...cropBase } }; // as it was set, not as it was fitted
+    if (JSON.stringify(readyGeo($state.snapshot(geo), img.bitmap.width, img.bitmap.height).crop) !== was) zoom = null;
     commit();
   }
   const applyCrop = () => setTab('edit');
@@ -988,14 +994,13 @@
   }
 
   const isOpen = (g) => (narrow ? section === g.group : !folded[g.group]);
-  const changedIn = (g) => (g.items ? g.items.some(([k]) => adj[k] !== 0) : !!adj.curves);
+  const changedIn = (g) => (g.items ? g.items.some(([k]) => adj[k] !== 0) : g.lens ? g.lens.some(([k]) => geo.lens[k] !== 0) : !!adj.curves);
   function resetSection(g) {
     if (g.items) for (const [k] of g.items) adj[k] = 0;
+    else if (g.lens) geo.lens = freshGeo().lens;
     else adj.curves = null;
     commit();
   }
-
-  const photoRatio = $derived(img ? frameRatio(geo, img.bitmap.width, img.bitmap.height) : 1);
 
   // Aspect in normalised units for the crop box.
   const ratio = $derived.by(() => {
@@ -1019,10 +1024,10 @@
       y: Math.min(1 - h, Math.max(0, cy - h / 2)),
       w, h,
     };
-    cropDraft = fitCrop(cropBase, angleDraft, photoRatio);
+    fitDraft();
   }
 
-  const exportSize = $derived(img ? outputSize(geo, img.bitmap.width, img.bitmap.height) : null);
+  const exportSize = $derived(size);
 
   const metaNote = $derived.by(() => {
     if (!img) return '';
@@ -1256,7 +1261,7 @@
         <div class="frame" style:left={`${vis?.x ?? 0}px`} style:top={`${vis?.y ?? 0}px`} style:width={`${vis?.w ?? 0}px`} style:height={`${vis?.h ?? 0}px`}>
           <canvas bind:this={canvas} {@attach keepContext} aria-label="Edited image"></canvas>
           {#if mode === 'crop'}
-            <Crop bind:rect={cropDraft} {ratio} limit={(from, to) => limitCrop(from, to, angleDraft, photoRatio)} onchange={() => (cropBase = { ...cropDraft })} />
+            <Crop bind:rect={cropDraft} {ratio} limit={(from, to) => limitCrop(from, to, covered)} onchange={() => (cropBase = { ...cropDraft })} />
           {/if}
           {#if comparing}<span class="badge">Original</span>
           {:else if split && mode !== 'crop'}<Split bind:at={splitAt} />{/if}
@@ -1264,7 +1269,7 @@
         {#if tab === 'heal' && space && !comparing}
           <Spots {spots} selected={spotId} {space} onselect={(id) => { spotId = id; spotSize = sizeOf(spots.find((s) => s.id === id).r); tried = []; }}
             onmove={(...a) => { spotLive = true; moveSpot(...a); }} oncommit={() => { spotLive = false; commit(); }} />
-          {#if pointer && !spot}<div class="cursor" style:left={`${pointer.x}px`} style:top={`${pointer.y}px`} style:width={`${radiusOf(spotSize) * 2 / space.unit}px`}></div>{/if}
+          {#if pointer && !spot}<div class="cursor" style:left={`${pointer.x}px`} style:top={`${pointer.y}px`} style:width={`${radiusOf(spotSize) * 2 / space.unitAt(...space.fromStage(pointer.x, pointer.y))}px`}></div>{/if}
         {/if}
         {#if tab === 'masks' && mask && space && !comparing}
           {#if mask.type !== 'brush'}<MaskShape {mask} {space} onchange={patchMask} oncommit={commit} />
@@ -1351,7 +1356,10 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18" /><path d="M7 9 17 3v6z" /><path d="m7 15 10 6v-6z" class="fill" /></svg>
             </button>
           </div>
-          <Slider id="angle" label="Straighten" min={-MAX_ANGLE} max={MAX_ANGLE} step={0.1} bind:value={() => angleDraft, setAngle} />
+          <Slider id="angle" label="Straighten" min={-MAX_ANGLE} max={MAX_ANGLE} step={0.1} bind:value={() => draft.angle, (angle) => setDraft({ angle })} />
+          <Slider id="tilt-v" label="Vertical perspective" bind:value={() => draft.tilt.v, (v) => setDraft({ tilt: { ...draft.tilt, v } })} />
+          <Slider id="tilt-h" label="Horizontal perspective" bind:value={() => draft.tilt.h, (h) => setDraft({ tilt: { ...draft.tilt, h } })} />
+          <label class="check"><input type="checkbox" checked={draft.fill} onchange={(e) => setDraft({ fill: e.currentTarget.checked })} /><span>Crop away empty edges</span></label>
           <div class="chips">
             {#each ASPECTS as [label, a] (label)}
               <button class={['chip', { on: aspect === a }]} onclick={() => setAspect(a)}>{label}</button>
@@ -1359,7 +1367,7 @@
           </div>
           <p class="fine">Drag the box or its corners.{narrow ? '' : ' Arrow keys move it. Enter applies, Esc cancels.'}</p>
           <div class="row">
-            <button class="pill ghost" onclick={() => { cropDraft = { ...FULL }; cropBase = { ...FULL }; angleDraft = 0; aspect = null; }}>Reset</button>
+            <button class="pill ghost" onclick={() => { cropBase = { ...FULL }; aspect = null; setDraft({ angle: 0, tilt: { v: 0, h: 0 }, fill: true }); }}>Reset</button>
             <button class="pill ghost" onclick={cancelCrop}>Cancel</button>
             <button class="pill solid" onclick={applyCrop}>Apply</button>
           </div>
@@ -1400,6 +1408,12 @@
                   <Mixer bind:adj oncommit={commit} />
                 {:else if g.group === 'Grading'}
                   <Grading bind:adj oncommit={commit} />
+                {:else if g.lens}
+                  <div class="sliders">
+                    {#each g.lens as [key, label, min = -100, max = 100] (key)}
+                      <Slider id={`lens-${key}`} {label} {min} {max} bind:value={geo.lens[key]} oncommit={commit} />
+                    {/each}
+                  </div>
                 {:else}
                   {#if narrow && g.group === 'Light'}<Histogram data={histogram} {clip} onclip={() => (clip = !clip)} />{/if}
                   {#if g.group === 'Colour'}
@@ -1417,7 +1431,7 @@
         {/each}
         <div class="block">
           <div class="row">
-            <button class="pill ghost" onclick={copyLook} disabled={sameLook(adj, NEUTRAL_LOOK)} aria-label="Copy settings" title="Copy these settings (not the crop)">Copy</button>
+            <button class="pill ghost" onclick={copyLook} disabled={sameLook(adj, NEUTRAL_LOOK)} aria-label="Copy settings" title="Copy these settings (not the crop or the lens fixes)">Copy</button>
             <button class="pill ghost" onclick={pasteLook} disabled={!copied} aria-label="Paste settings" title="Use the copied settings on this photo">Paste</button>
             <button class="pill ghost" onclick={resetAll}>Reset all</button>
           </div>

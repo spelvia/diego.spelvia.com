@@ -11,14 +11,14 @@ import { run } from './kit.mjs';
 
 const near = (a, b, by = 6) => a.every((v, i) => Math.abs(v - b[i]) <= by);
 
-await run(async ({ page, tmp, URL_, step, shot, status, open, save, setText, slide, mean, read, press, has, value, photo, noErrors }) => {
+await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, open, save, setText, slide, mean, read, press, has, value, photo, noErrors }) => {
   const foot = () => page.eval("document.querySelector('footer .mono').textContent.trim()");
   const file = (name, bytes) => { const p = join(tmp, name); writeFileSync(p, bytes); return p; };
   const pick = (path) => page.files('input[accept*=".dng"]', [path]);
   const canvas = async (w, h, type, draw) => Buffer.from(await page.eval(`(() => { const c = document.createElement('canvas'); c.width = ${w}; c.height = ${h}; const x = c.getContext('2d'); ${draw}; return c.toDataURL('${type}').split(',')[1]; })()`), 'base64');
   const refused = async (what, message) => {
     await page.wait("!!document.querySelector('footer .err')", `${what} to be refused`);
-    assert.match(await status(), message, what);
+    await soon(async () => assert.match(await status(), message, what));
     await page.click('Dismiss');
     assert.equal(await has('footer .err'), false);
   };
@@ -94,14 +94,14 @@ await run(async ({ page, tmp, URL_, step, shot, status, open, save, setText, sli
     await page.click('Remove');
   });
 
-  const memory = async (gb) => { const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => ${gb} }); Object.defineProperty(Navigator.prototype, 'brave', { get: () => undefined });` }); await sleep(700); await page.goto(URL_); return () => page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier }); };
+  const memory = async (gb) => { const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => ${gb} }); Object.defineProperty(Navigator.prototype, 'brave', { get: () => undefined });` }); await reopen(); return () => page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier }); };
   const coded = '((x, y) => [x & 255, y & 255, ((x >> 8) + (y >> 8) * 16) & 255])'; // every pixel tells where it is
   let large;
 
   await step('large photos open and export at full size, pixel for pixel', async () => {
     const forget = await memory(16);
     large = file('large.png', await canvas(5200, 4300, 'image/png', `const d = x.createImageData(5200, 4300); for (let i = 0; i < 5200 * 4300; i++) { const [r, g, b] = ${coded}(i % 5200, Math.floor(i / 5200)); d.data[i * 4] = r; d.data[i * 4 + 1] = g; d.data[i * 4 + 2] = b; d.data[i * 4 + 3] = 255; } x.putImageData(d, 0, 0)`));
-    await open(large, 60_000); assert.match(await foot(), /5200×4300/); assert.doesNotMatch(await status(), /scaled/);
+    await open(large, 60_000); assert.match(await foot(), /5200×4300/); await soon(async () => assert.doesNotMatch(await status(), /scaled/));
     await page.click('Export'); await page.click('PNG'); await setText('.suffixed input', 'full'); const out = Buffer.from(await save('full.png')).toString('base64');
     assert.deepEqual(await page.eval(`(async () => { const b = await createImageBitmap(new Blob([Uint8Array.from(atob('${out}'), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(b.width, b.height).getContext('2d'); c.drawImage(b, 0, 0); const d = c.getImageData(0, 0, b.width, b.height).data; let off = 0; for (let i = 0; i < b.width * b.height; i++) { const w = ${coded}(i % b.width, Math.floor(i / b.width)); for (let k = 0; k < 3; k++) if (Math.abs(d[i * 4 + k] - w[k]) > 1) off++; } return [b.width, b.height, off]; })()`), [5200, 4300, 0]);
     await page.click('JPEG'); await forget();
@@ -116,7 +116,7 @@ await run(async ({ page, tmp, URL_, step, shot, status, open, save, setText, sli
 
   await step('with little memory, large photos are scaled down, and the app says so', async () => {
     const forget = await memory(4); await open(file('huge.png', await canvas(6000, 4000, 'image/png', "x.fillStyle = '#808080'; x.fillRect(0, 0, 6000, 4000)")), 60_000);
-    assert.match(await status(), /6000×4000.* scaled to 50\d\d×33\d\d/); await page.click('Export'); assert.match(await page.eval("document.querySelector('.panel').textContent"), /original is larger \(6000 × 4000\)/);
+    await soon(async () => assert.match(await status(), /6000×4000.* scaled to 50\d\d×33\d\d/)); await page.click('Export'); assert.match(await page.eval("document.querySelector('.panel').textContent"), /original is larger \(6000 × 4000\)/);
     await press('g'); await press('a', { metaKey: true }); await page.settle(); await page.eval("[...document.querySelectorAll('.panel button')].find((b) => /^Export \\d+ photos? /.test(b.textContent)).click()"); await page.wait("/^Saved .* smaller than the original/.test(document.querySelector('[role=status]').textContent.trim())", 'the batch to say so', 60_000); await press('Escape'); await press('Escape'); await forget();
   });
 
@@ -138,7 +138,7 @@ await run(async ({ page, tmp, URL_, step, shot, status, open, save, setText, sli
   await step('RAW of an unknown kind opens the preview inside it, and says so', async () => {
     const preview = await canvas(320, 240, 'image/jpeg', "x.fillStyle = '#208020'; x.fillRect(0, 0, 320, 240)");
     await open(file('odd.dng', makeUnknownDng(640, 480, new Uint8Array(preview), 320, 240)), 60_000);
-    assert.match(await status(), /could not be decoded, so the preview JPEG/); assert.match(await foot(), /320×240/);
+    await soon(async () => assert.match(await status(), /could not be decoded, so the preview JPEG/)); assert.match(await foot(), /320×240/);
     const [c] = await read([[0.5, 0.5]]); assert.ok(near(c, [32, 128, 32], 10), `${c}`);
   });
 
@@ -172,7 +172,7 @@ await run(async ({ page, tmp, URL_, step, shot, status, open, save, setText, sli
   await step('damaged saved data does not break the page', async () => {
     await page.eval("new Promise((res) => { const r = indexedDB.open('pandora'); r.onsuccess = () => { const t = r.result.transaction(['photos', 'files'], 'readwrite'), p = t.objectStore('photos'), f = t.objectStore('files'); p.clear(); f.clear(); p.put({ id: 'a', name: 7, size: 'x', added: {}, thumb: 'no', edits: { adj: 5, geo: 'x' } }); f.put('not a file', 'a'); t.oncomplete = () => { r.result.close(); res(); }; }; })");
     await page.eval("localStorage.setItem('pandora.presets', '{oops'); localStorage.setItem('pandora.copied', '[[')");
-    await page.goto(URL_); await sleep(500); assert.equal(await has('.frame'), false); assert.match(await status(), /no longer in this browser/);
+    await page.goto(URL_); await sleep(500); assert.equal(await has('.frame'), false); await soon(async () => assert.match(await status(), /no longer in this browser/));
     await open(photo); assert.equal(await value('exposure'), 0);
   });
   noErrors();
@@ -180,12 +180,12 @@ await run(async ({ page, tmp, URL_, step, shot, status, open, save, setText, sli
   await step('no storage: editing works, the app says so, and leaving asks', async () => {
     const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: "indexedDB.open = () => { throw new Error('blocked'); }; Storage.prototype.setItem = () => { throw new Error('full'); };" });
     await page.goto(URL_); await open(photo); await sleep(300);
-    assert.match(await status(), /would not keep a copy/);
-    const before = await mean(); await slide('exposure', 40); await sleep(600); assert.ok((await mean())[1] > before[1] + 10);
+    await soon(async () => assert.match(await status(), /would not keep a copy/));
+    const before = await mean(); await slide('exposure', 40); await soon(async () => assert.ok((await mean())[1] > before[1] + 10));
     await page.click('Presets'); await page.click('Save as preset'); await sleep(100); await setText('.name input', 'Temp'); await page.click('Save'); await sleep(100);
-    assert.match(await status(), /would not save the preset/); await page.click('Dismiss');
+    await soon(async () => assert.match(await status(), /would not save the preset/)); await page.click('Dismiss');
     await page.files('input[accept*=".xmp"]', [file('p.json', JSON.stringify({ app: 'pandora', presets: [{ name: 'In', look: { exposure: 5 } }] }))]); await sleep(200);
-    assert.match(await status(), /would not save the preset/); assert.ok(await page.eval("[...document.querySelectorAll('.preset span')].some((s) => s.textContent === 'In')"));
+    await soon(async () => assert.match(await status(), /would not save the preset/)); assert.ok(await page.eval("[...document.querySelectorAll('.preset span')].some((s) => s.textContent === 'In')"));
     // Browsers ask only after a real click on the page.
     const { x, y } = await page.eval("(() => { const r = document.querySelector('.tabbar .on').getBoundingClientRect(); return { x: r.x + 5, y: r.y + 5 }; })()");
     for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });

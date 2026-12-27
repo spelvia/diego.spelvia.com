@@ -7,7 +7,7 @@ import { sleep } from './harness.mjs';
 import { MASK_SLIDERS } from '../../src/lib/masks.js';
 import { run } from './kit.mjs';
 
-await run(async ({ page, tmp, URL_, step, shot, open, save, slide, box, read, drag, press, has, value, photo, noErrors }) => {
+await run(async ({ page, reopen, tmp, URL_, step, shot, open, save, slide, box, read, drag, press, has, value, photo, noErrors }) => {
   // Colour patches with a fine pattern, so every slider has something to change.
   const file = join(tmp, 'field.png');
   writeFileSync(file, Buffer.from(await page.eval(`(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 400; const x = c.getContext('2d');
@@ -100,9 +100,7 @@ await run(async ({ page, tmp, URL_, step, shot, open, save, slide, box, read, dr
     await page.click('Add radial mask'); await slide('mask-exposure', 40);
     await page.click('Add brush mask'); await paint(0.5, 0.2, 0.9, 0.8); await slide('mask-saturation', -100); await slide('mask-clarity', 50); await page.click('Add linear mask'); await slide('mask-exposure', -40);
     await chip('Show area'); assert.equal(await masks(), 3); await chip('Show area'); const seen = await read(centres); assert.ok(far(seen, plain) > 40);
-    // Saved, not merely long enough: a busy computer takes longer.
-    for (let i = 0; i < 100 && !await page.eval("new Promise((res) => { const r = indexedDB.open('pandora'); r.onsuccess = () => { const q = r.result.transaction('photos').objectStore('photos').getAll(); q.onsuccess = () => { r.result.close(); res(q.result.some((p) => p.edits.masks.length === 3 && p.edits.masks[2].adj.exposure === -40)); }; }; })"); i++) await sleep(100);
-    await page.goto(URL_); await page.wait("!!document.querySelector('.frame canvas') && !document.querySelector('nav button').disabled", 'the saved photo'); await sleep(300);
+    await reopen(); await page.wait("!!document.querySelector('.frame canvas') && !document.querySelector('nav button').disabled", 'the saved photo'); await sleep(300);
     const again = await read(centres); assert.ok(far(again, seen) <= 3, `same picture after a reload: ${JSON.stringify([seen, again])}`); await page.click('Masks'); assert.equal(await masks(), 3);
   });
 

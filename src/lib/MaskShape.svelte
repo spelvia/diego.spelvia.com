@@ -6,10 +6,9 @@
 
   const view = $derived.by(() => {
     if (mask.type === 'linear') {
-      const a = space.toStage(mask.x0, mask.y0), b = space.toStage(mask.x1, mask.y1), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      const d = [b[0] - a[0], b[1] - a[1]], len = Math.hypot(...d) || 1, n = [-d[1] / len * 4000, d[0] / len * 4000];
-      const across = (p) => line([[p[0] - n[0], p[1] - n[1]], [p[0] + n[0], p[1] + n[1]]]);
-      return { lines: [across(a), across(b)], faint: [across(mid)], handles: [['move', mid, 'Move the gradient'], ['a', a, 'Full effect'], ['b', b, 'No effect']] };
+      const { x0, y0, x1, y1 } = mask, mx = (x0 + x1) / 2, my = (y0 + y1) / 2, a = space.toStage(x0, y0), b = space.toStage(x1, y1);
+      const across = (x, y) => line(space.across(x, y, y0 - y1, x1 - x0));
+      return { lines: [across(x0, y0), across(x1, y1)], faint: [across(mx, my)], handles: [['move', space.toStage(mx, my), 'Move the gradient'], ['a', a, 'Full effect'], ['b', b, 'No effect']] };
     }
     const c = Math.cos(mask.turn), s = Math.sin(mask.turn);
     const at = (x, y) => space.toStage(mask.cx + c * x * mask.rx - s * y * mask.ry, mask.cy + s * x * mask.rx + c * y * mask.ry);

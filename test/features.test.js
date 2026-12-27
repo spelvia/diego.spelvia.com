@@ -151,12 +151,14 @@ test('the LibRaw patch refuses a loader it does not recognise', () => {
 });
 
 test('saved edits are checked before use', () => {
-  const bad = cleanEdits({ adj: { exposure: 1e9 }, geo: { rot: 7, fh: 'yes', crop: { x: 0.5, y: 0, w: 2, h: 1 } }, applied: { id: 3 }, outName: {} });
+  const bad = cleanEdits({ adj: { exposure: 1e9 }, geo: { rot: 7, fh: 'yes', crop: { x: 0.5, y: 0, w: 2, h: 1 }, tilt: { v: 1e9, h: 'x' }, lens: { bend: NaN, purple: -5, extra: 1 }, fill: 'no' }, applied: { id: 3 }, outName: {} });
   assert.equal(bad.adj.exposure, 100);
-  assert.deepEqual(bad.geo, { rot: 0, fh: false, fv: false, angle: 0, crop: { x: 0, y: 0, w: 1, h: 1 } });
+  assert.deepEqual(bad.geo, { rot: 0, fh: false, fv: false, angle: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, tilt: { v: 100, h: 0 }, lens: { bend: 0, corners: 0, purple: 0, green: 0 }, fill: true });
   assert.equal(bad.applied, null); assert.equal(bad.outName, '');
   const geo = { rot: 3, fh: true, fv: false, angle: -3.5, crop: { x: 0.25, y: 0, w: 0.75, h: 0.5 } };
-  assert.deepEqual(cleanEdits({ geo }).geo, geo);
+  // Edits from before there was tilt and lens correction.
+  assert.deepEqual(cleanEdits({ geo }).geo, { ...geo, tilt: { v: 0, h: 0 }, lens: { bend: 0, corners: 0, purple: 0, green: 0 }, fill: true });
+  const all = { ...geo, tilt: { v: -20, h: 5.5 }, lens: { bend: 12, corners: -3, purple: 40, green: 1 }, fill: false }; assert.deepEqual(cleanEdits({ geo: all }).geo, all);
   assert.ok(sameLook(cleanEdits(null).adj, NEUTRAL_LOOK));
 });
 

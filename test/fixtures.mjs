@@ -76,11 +76,13 @@ export function makeCr3({ ifd0, exif, gps }) {
 }
 
 /** A 24-bit BMP of one colour. */
-export function makeBmp(w, h, [r, g, b]) {
+/** colour: [r, g, b], or (x, y) => [r, g, b]. */
+export function makeBmp(w, h, colour) {
+  const at = typeof colour === 'function' ? colour : () => colour;
   const row = (w * 3 + 3) & ~3, out = new Uint8Array(54 + row * h), v = new DataView(out.buffer);
   out.set(enc('BM')); v.setUint32(2, out.length, true); v.setUint32(10, 54, true); v.setUint32(14, 40, true);
   v.setInt32(18, w, true); v.setInt32(22, h, true); v.setUint16(26, 1, true); v.setUint16(28, 24, true);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out.set([b, g, r], 54 + y * row + x * 3);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out.set(at(x, h - 1 - y).toReversed(), 54 + y * row + x * 3);
   return out;
 }
 

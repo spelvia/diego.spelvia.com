@@ -3,9 +3,8 @@ import test from 'node:test';
 import { withParts } from '../src/lib/batch.js';
 
 test('copying edits takes only the chosen parts, never the file name', () => {
-  const of = (n) => ({ adj: n, applied: n, geo: n, masks: n, spots: n, outName: n }), a = of(1), b = of(2);
+  const of = (n) => ({ adj: n, applied: n, geo: { crop: n, tilt: n, lens: n }, masks: n, spots: n, outName: n }), a = of(1), b = of(2);
   assert.deepEqual(withParts(b, a, {}), b);
-  for (const [part, keys] of Object.entries({ look: ['adj', 'applied'], crop: ['geo'], masks: ['masks'], spots: ['spots'] })) {
-    const got = withParts(b, a, { [part]: true }); for (const k of Object.keys(b)) assert.equal(got[k], keys.includes(k) ? 1 : 2, `${part}: ${k}`);
-  }
+  const parts = { look: { adj: 1, applied: 1 }, crop: { geo: { crop: 1, tilt: 1, lens: 2 } }, lens: { geo: { crop: 2, tilt: 2, lens: 1 } }, masks: { masks: 1 }, spots: { spots: 1 } };
+  for (const [part, changed] of Object.entries(parts)) assert.deepEqual(withParts(b, a, { [part]: true }), { ...b, ...changed }, part);
 });

@@ -2,7 +2,7 @@
 // balance picker: drawing twenty looks from it
 // is instant, and the full photo stays in one place on the GPU.
 import { createRenderer } from './renderer.js';
-import { orientedSize, sourceMap } from './geometry.js';
+import { mapPoint, orientedSize, sourceMap } from './geometry.js';
 import { subCrop } from './view.js';
 import { countPixels } from './histogram.js';
 import { readPixels, shrinkRaw } from './pixels.js';
@@ -32,7 +32,10 @@ export async function createProxy(bitmap) {
       const o = orientedSize(geo, w, h), c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(o.w * geo.crop.w)); c.height = Math.max(1, Math.round(o.h * geo.crop.h));
       renderer.draw(c.width, c.height, sourceMap(geo, geo.crop, { w, h }), look);
-      c.getContext('2d').drawImage(gl, 0, 0);
+      const x = c.getContext('2d');
+      x.fillStyle = '#fff'; // empty edges, as in an exported JPEG
+      x.fillRect(0, 0, c.width, c.height);
+      x.drawImage(gl, 0, 0);
       return toJpeg(c);
     },
     histogram(geo, look) {
@@ -45,7 +48,7 @@ export async function createProxy(bitmap) {
     /** Average colour of the original around a point (0..1) of the edited photo. */
     sample(geo, u, v) {
       const m = sourceMap(geo, geo.crop, { w, h });
-      const x = Math.floor((m.origin[0] + m.ax[0] * u + m.ay[0] * v) * w), y = Math.floor((m.origin[1] + m.ax[1] * u + m.ay[1] * v) * h);
+      const at = mapPoint(m, u, v), x = Math.floor(at[0] * w), y = Math.floor(at[1] * h);
       const sum = [0, 0, 0];
       let n = 0;
       for (let j = y - 1; j <= y + 1; j++) for (let i = x - 1; i <= x + 1; i++) {

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { sleep } from './harness.mjs';
 import { run } from './kit.mjs';
 
-await run(async ({ page, tmp, step, status, open, save, colours, setText, slide, mean, box, read, drag, press, has, value, photo, noErrors }) => {
+await run(async ({ page, soon, tmp, step, status, open, save, colours, setText, slide, mean, box, read, drag, press, has, value, photo, noErrors }) => {
   const HUES = [0, 30, 60, 120, 180, 240, 280, 320];
   // Top: eight colours. Bottom: greys from nearly black to nearly white.
   const chart = join(tmp, 'chart.png');
@@ -119,7 +119,7 @@ await run(async ({ page, tmp, step, status, open, save, colours, setText, slide,
     await pointer('pointerleave', "document.querySelector('.grid')"); assert.ok(same(await read(spots), none), 'leaving takes it away');
     await page.click('Vivid'); await page.click('None'); assert.ok(same(await read(spots), none), 'None');
     const keep = async (preset, name) => { await page.click('Classic', '.tabs'); await page.click(preset); await page.click('Save as preset'); await sleep(80); await setText('.name input', name); await page.click('Save'); await sleep(120); };
-    await keep('Warm', 'Mine'); await keep('Cool', 'Second'); await keep('Matte', 'Mine'); assert.match(await status(), /"Mine" updated/);
+    await keep('Warm', 'Mine'); await keep('Cool', 'Second'); await keep('Matte', 'Mine'); await soon(async () => assert.match(await status(), /"Mine" updated/));
     assert.deepEqual((await names()).sort(), ['Mine', 'None', 'Second']);
     await page.click('Export all'); const path = join(tmp, 'pandora-presets.json'); for (let i = 0; i < 50 && !existsSync(path); i++) await sleep(100); await sleep(100);
     const saved = JSON.parse(readFileSync(path, 'utf8')); assert.equal(saved.presets.find((p) => p.name === 'Mine').look.fade, 45);
@@ -127,7 +127,7 @@ await run(async ({ page, tmp, step, status, open, save, colours, setText, slide,
     page.accept = true; await page.click('Delete selected'); await sleep(100); assert.deepEqual((await names()).sort(), ['None', 'Second']);
     const give = (n, text) => { const p = join(tmp, n); writeFileSync(p, text); return page.files('input[accept*=".xmp"]', [p]); };
     await page.files('input[accept*=".xmp"]', [path]); await sleep(300); assert.deepEqual((await names()).sort(), ['Mine', 'None', 'Second']);
-    for (const [n, text, message] of [['a.json', '{oops', /Not a preset file/], ['b.json', '{"app":"other"}', /No presets found/], ['c.xmp', '<x/>', /no Lightroom settings/]]) { await give(n, text); await page.wait("!!document.querySelector('footer .err')", n); assert.match(await status(), message); await page.click('Dismiss'); }
+    for (const [n, text, message] of [['a.json', '{oops', /Not a preset file/], ['b.json', '{"app":"other"}', /No presets found/], ['c.xmp', '<x/>', /no Lightroom settings/]]) { await give(n, text); await page.wait("!!document.querySelector('footer .err')", n); await soon(async () => assert.match(await status(), message)); await page.click('Dismiss'); }
     await page.click('Edit'); await page.click('Reset all');
   });
 
@@ -154,7 +154,7 @@ await run(async ({ page, tmp, step, status, open, save, colours, setText, slide,
     await press('w'); assert.ok(await has('.picking')); await press('Escape'); assert.equal(await has('.picking'), false);
     await page.click('Light', '.head'); assert.equal(await has('#exposure'), false); await page.click('Light', '.head'); assert.ok(await has('#exposure'));
     await page.click('Copy settings').then(() => assert.fail('nothing to copy'), () => {});
-    await slide('exposure', 5); await page.click('Copy settings'); await sleep(50); assert.match(await status(), /copied/);
+    await slide('exposure', 5); await page.click('Copy settings'); await sleep(50); await soon(async () => assert.match(await status(), /copied/));
     await page.wait("document.querySelector('[role=status]').textContent === ''", 'the message to go away', 15_000); await page.click('Reset all');
   });
 

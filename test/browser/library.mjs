@@ -8,7 +8,7 @@ import { makeDng, makeUnknownDng } from '../fixtures.mjs';
 import { sleep } from './harness.mjs';
 import { run } from './kit.mjs';
 
-await run(async ({ page, tmp, URL_, step, shot, status, slide, read, press, has, value, save, setText, photo, noErrors }) => {
+await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, slide, read, press, has, value, save, setText, photo, noErrors }) => {
   const canvas = async (w, h, colour, type = 'image/png') => Buffer.from(await page.eval(`(() => { const c = document.createElement('canvas'); c.width = ${w}; c.height = ${h}; const x = c.getContext('2d'); x.fillStyle = '${colour}'; x.fillRect(0, 0, ${w}, ${h}); return c.toDataURL('${type}').split(',')[1]; })()`), 'base64');
   const file = (name, bytes) => { const p = join(tmp, name); writeFileSync(p, bytes); return p; };
   const pick = (...paths) => page.files('input[accept*=".dng"]', paths);
@@ -30,13 +30,13 @@ await run(async ({ page, tmp, URL_, step, shot, status, slide, read, press, has,
       await new Promise((res) => { const r = indexedDB.open('pandora', 1); r.onupgradeneeded = () => r.result.createObjectStore('session'); r.onsuccess = () => { const t = r.result.transaction('session', 'readwrite'), s = t.objectStore('session'); s.put({ id: 'one', file: f }, 'photo'); s.put({ id: 'one', adj: { exposure: 25 }, outName: 'kept' }, 'edits'); t.oncomplete = () => { r.result.close(); res(); }; }; }); })()`);
     await page.goto(URL_); await page.wait("!!document.querySelector('#exposure')", 'the old photo'); await idle();
     assert.equal(await value('exposure'), 25); assert.match(await page.eval("document.querySelector('footer .mono').textContent"), /old\.png/); assert.equal(await has('.strip'), false, 'one photo needs no strip');
-    await page.click('Export'); assert.equal(await page.eval("document.querySelector('.suffixed input').value"), 'kept'); await page.click('Remove this photo'); await sleep(300); assert.deepEqual(await stored(), { photos: [], files: 0 });
+    await page.click('Export'); assert.equal(await page.eval("document.querySelector('.suffixed input').value"), 'kept'); await page.click('Remove this photo'); await sleep(300); await soon(async () => assert.deepEqual(await stored(), { photos: [], files: 0 }));
   });
 
   await step('several files at once: the first opens, the rest follow, others are refused by name', async () => {
     await pick(red, green, bad, blue, raw, odd); await page.wait("document.querySelectorAll('.pic').length === 5 && !!document.querySelector('footer .err')", 'five photos');
-    assert.deepEqual(await names(), ['red.png', 'green.png', 'blue.jpg', 'grey.dng', 'odd.dng']); assert.match(await status(), /1 of 6 files was not added\. notes\.txt: Not a supported/); await page.click('Dismiss');
-    assert.equal(await now(), 'red.png'); assert.ok(near(await mid(), [176, 48, 48])); assert.equal((await stored()).files, 5); await shot('strip');
+    assert.deepEqual(await names(), ['red.png', 'green.png', 'blue.jpg', 'grey.dng', 'odd.dng']); await soon(async () => assert.match(await status(), /1 of 6 files was not added\. notes\.txt: Not a supported/)); await page.click('Dismiss');
+    assert.equal(await now(), 'red.png'); assert.ok(near(await mid(), [176, 48, 48])); await soon(async () => assert.equal((await stored()).files, 5)); await shot('strip');
     const t = await thumb('green.png'); assert.ok(near(t.px, [48, 160, 48], 10) && t.h > t.w, JSON.stringify(t)); assert.ok(near((await thumb('odd.dng')).px, [160, 128, 32], 14), 'the preview inside a RAW'); assert.equal(await thumb('grey.dng'), null, 'no preview inside');
   });
 
@@ -70,12 +70,12 @@ await run(async ({ page, tmp, URL_, step, shot, status, slide, read, press, has,
   });
 
   await step('a file that is there already is opened, not added again', async () => {
-    await pick(green); await idle(); assert.equal(await now(), 'green.png'); assert.match(await status(), /already in the library/); assert.equal(await value('exposure'), -30);
+    await pick(green); await idle(); assert.equal(await now(), 'green.png'); await soon(async () => assert.match(await status(), /already in the library/)); assert.equal(await value('exposure'), -30);
     await pick(red, blue); await page.wait("/already in the library/.test(document.querySelector('[role=status]').textContent)", 'the message'); assert.equal((await names()).length, 5);
   });
 
   await step('a reload brings back every photo and the open one', async () => {
-    await sleep(600); page.dialogs.length = 0; await page.goto(URL_); await page.wait("!!document.querySelector('.frame canvas')", 'the photo'); await idle();
+    await sleep(600); page.dialogs.length = 0; await reopen(); await page.wait("!!document.querySelector('.frame canvas')", 'the photo'); await idle();
     assert.deepEqual(page.dialogs, []); assert.equal(await now(), 'green.png'); assert.equal((await names()).length, 5); assert.equal(await value('exposure'), -30);
     await go('red.png'); assert.equal(await value('exposure'), 40);
   });
@@ -94,7 +94,7 @@ await run(async ({ page, tmp, URL_, step, shot, status, slide, read, press, has,
     await page.click('Remove red.png'); await page.settle();
     assert.ok(await page.eval("document.querySelector('nav button').disabled && [...document.querySelectorAll('.pic')].every((b) => b.disabled)"), 'busy while removing'); await page.eval('window.held = false'); await idle(); assert.deepEqual(await names(), ['green.png', 'blue.jpg', 'grey.dng']); assert.equal(await now(), 'green.png', 'the next one opens behind the grid'); assert.ok(await has('.gallery'));
     await go('blue.jpg'); page.grid = false; assert.equal(await has('.gallery'), false); assert.ok(near(await mid(), [48, 48, 176], 8)); await sleep(300);
-    assert.deepEqual((await stored()).photos.map((p) => p[0]), ['blue.jpg', 'green.png', 'grey.dng']); assert.equal((await stored()).files, 3);
+    await soon(async () => assert.deepEqual((await stored()).photos.map((p) => p[0]), ['blue.jpg', 'green.png', 'grey.dng'])); await soon(async () => assert.equal((await stored()).files, 3));
   });
 
   const front = () => page.eval("document.dispatchEvent(new Event('visibilitychange'))").then(() => sleep(400));
@@ -102,24 +102,24 @@ await run(async ({ page, tmp, URL_, step, shot, status, slide, read, press, has,
     await db("const p = photos.getAll(), k = files.getAllKeys(), f = files.getAll(); f.onsuccess = () => { const b = p.result.find((x) => x.name === 'blue.jpg'); photos.put({ ...b, id: 'other', name: 'other.jpg', added: b.added + 1e9 }); files.put(f.result[k.result.indexOf(b.id)], 'other'); photos.delete(b.id); files.delete(b.id); }");
     await front(); assert.deepEqual(await names(), ['green.png', 'blue.jpg', 'grey.dng', 'other.jpg']);
     await slide('exposure', 15); const saved = async () => (await stored()).photos.map((p) => p.join()).join(' '); for (let i = 0; i < 50 && !/blue/.test(await saved()); i++) await sleep(100);
-    assert.equal(await saved(), 'blue.jpg,15 green.png,-30 grey.dng,0 other.jpg,0'); assert.equal((await stored()).files, 4);
+    await soon(async () => assert.equal(await saved(), 'blue.jpg,15 green.png,-30 grey.dng,0 other.jpg,0')); await soon(async () => assert.equal((await stored()).files, 4));
     await go('other.jpg'); assert.equal(await value('exposure'), 0);
   });
 
   await step('a photo missing from storage is reported, and the open one stays', async () => {
     await db("const p = photos.getAll(); p.onsuccess = () => files.delete(p.result.find((x) => x.name === 'grey.dng').id)");
-    await page.click('grey.dng', '.strip'); await page.wait("!!document.querySelector('footer .err')", 'the message'); assert.match(await status(), /grey\.dng is no longer/); assert.equal(await now(), 'other.jpg'); assert.ok(near(await mid(), [48, 48, 176], 8));
+    await page.click('grey.dng', '.strip'); await page.wait("!!document.querySelector('footer .err')", 'the message'); await soon(async () => assert.match(await status(), /grey\.dng is no longer/)); assert.equal(await now(), 'other.jpg'); assert.ok(near(await mid(), [48, 48, 176], 8));
     await page.click('Dismiss'); await press('g'); await page.click('Remove grey.dng'); await sleep(300); await press('g');
   });
 
   await step('not keeping photos: they work until the page closes, and edits ask first', async () => {
     await page.click('Export'); page.accept = false; page.dialogs.length = 0; await page.eval("document.querySelector('.check input').click()"); await sleep(200);
-    assert.match(page.dialogs.join(), /the other 2 photos leave/); assert.ok(await page.eval("document.querySelector('.check input').checked")); assert.equal((await stored()).files, 3);
-    page.accept = true; await page.eval("document.querySelector('.check input').click()"); await sleep(400); assert.equal((await stored()).files, 0); assert.equal(await has('.strip'), false);
-    await pick(red, green); await page.wait("document.querySelectorAll('.pic').length === 3", 'three'); await idle(); assert.equal(await now(), 'red.png'); assert.equal((await stored()).files, 0);
+    assert.match(page.dialogs.join(), /the other 2 photos leave/); assert.ok(await page.eval("document.querySelector('.check input').checked")); await soon(async () => assert.equal((await stored()).files, 3));
+    page.accept = true; await page.eval("document.querySelector('.check input').click()"); await sleep(400); await soon(async () => assert.equal((await stored()).files, 0)); assert.equal(await has('.strip'), false);
+    await pick(red, green); await page.wait("document.querySelectorAll('.pic').length === 3", 'three'); await idle(); assert.equal(await now(), 'red.png'); await soon(async () => assert.equal((await stored()).files, 0));
     await page.click('Edit'); await slide('exposure', 22); await go('green.png'); assert.equal(await value('exposure'), 0); await go('red.png'); assert.equal(await value('exposure'), 22); await go('green.png');
     assert.equal(await page.eval("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()"), true, 'the edited one is not open, but would be lost');
-    await page.click('Export'); await page.eval("document.querySelector('.check input').click()"); await sleep(800); assert.deepEqual((await stored()).photos, [['green.png', 0], ['other.jpg', 0], ['red.png', 22]]);
+    await page.click('Export'); await page.eval("document.querySelector('.check input').click()"); await sleep(800); await soon(async () => assert.deepEqual((await stored()).photos, [['green.png', 0], ['other.jpg', 0], ['red.png', 22]]));
     assert.equal(await page.eval("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()"), false);
   });
 
@@ -127,8 +127,8 @@ await run(async ({ page, tmp, URL_, step, shot, status, slide, read, press, has,
     await page.eval("navigator.storage.estimate = async () => ({ quota: 1000, usage: 900 })"); page.dialogs.length = 0; page.accept = false; await pick(blue, raw); await sleep(400);
     assert.match(page.dialogs.join(), /has room for about 1 KB/); assert.equal((await names()).length, 3);
     await page.eval("(() => { const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (v, k) { if (this.name === 'files') queueMicrotask(() => this.transaction.abort()); return put.call(this, v, k); }; })()");
-    page.accept = true; await pick(blue, raw); await page.wait("document.querySelectorAll('.pic').length === 5", 'five'); await idle(); assert.match(await status(), /would not keep a copy/); assert.equal((await stored()).files, 3);
-    await page.click('Edit'); await slide('exposure', 12); await go('red.png'); await slide('exposure', 33); await go('blue.jpg'); assert.equal(await value('exposure'), 12); assert.deepEqual((await stored()).photos, [['green.png', 0], ['other.jpg', 0], ['red.png', 33]], 'kept photos still save');
+    page.accept = true; await pick(blue, raw); await page.wait("document.querySelectorAll('.pic').length === 5", 'five'); await idle(); await soon(async () => assert.match(await status(), /would not keep a copy/)); await soon(async () => assert.equal((await stored()).files, 3));
+    await page.click('Edit'); await slide('exposure', 12); await go('red.png'); await slide('exposure', 33); await go('blue.jpg'); assert.equal(await value('exposure'), 12); await soon(async () => assert.deepEqual((await stored()).photos, [['green.png', 0], ['other.jpg', 0], ['red.png', 33]], 'kept photos still save'));
     await page.click('Export'); assert.match(await page.eval("document.querySelector('.panel').textContent"), /2 photos could not be kept/);
   });
 
@@ -151,7 +151,7 @@ await run(async ({ page, tmp, URL_, step, shot, status, slide, read, press, has,
   });
 
   await step('remove all: asks, then nothing is left', async () => {
-    page.dialogs.length = 0; await page.click('Export'); await page.click('Remove all 4'); await sleep(400); assert.match(page.dialogs.join(), /Remove all 4 photos/); assert.deepEqual(await stored(), { photos: [], files: 0 });
+    page.dialogs.length = 0; await page.click('Export'); await page.click('Remove all 4'); await sleep(400); assert.match(page.dialogs.join(), /Remove all 4 photos/); await soon(async () => assert.deepEqual(await stored(), { photos: [], files: 0 }));
     await page.goto(URL_); await sleep(400); assert.equal(await has('.frame'), false); assert.equal(await has('.strip'), false);
     await pick(photo); await page.wait("!!document.querySelector('#exposure')", 'a new start');
   });

@@ -12,7 +12,7 @@ import { run } from './kit.mjs';
 
 const PART = +(process.env.PART ?? 0);
 
-await run(async ({ page, tmp, URL_, step: always, shot, status, open, save, setText, slide, mean, photo, click, stopServer, noErrors }) => {
+await run(async ({ page, soon, reopen, tmp, URL_, step: always, shot, status, open, save, setText, slide, mean, photo, click, stopServer, noErrors }) => {
   const step = async (name, fn, part = 0) => { if (!PART || !part || part === PART) await always(name, fn); };
 
   await step('opens a JPEG', async () => { await open(photo); assert.match(await page.eval("document.querySelector('footer .mono').textContent"), /1200×800/); });
@@ -58,7 +58,7 @@ await run(async ({ page, tmp, URL_, step: always, shot, status, open, save, setT
     writeFileSync(xmp, `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Exposure2012="+1.00" crs:Clarity2012="+20" crs:PerspectiveVertical="-10"><crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Bright LR</rdf:li></rdf:Alt></crs:Name><crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 30</rdf:li><rdf:li>255, 255</rdf:li></rdf:Seq></crs:ToneCurvePV2012></rdf:Description></rdf:RDF></x:xmpmeta>`);
     await page.files('input[accept*=".xmp"]', [xmp]);
     await page.wait("[...document.querySelectorAll('.preset')].some((b) => b.textContent === 'Bright LR')", 'imported preset');
-    assert.match(await status(), /left out: perspective/);
+    await soon(async () => assert.match(await status(), /left out: perspective/));
     await page.click('Bright LR'); await sleep(200);
     await page.click('Edit');
     assert.equal(await page.eval("document.querySelector('#exposure').value"), '50');
@@ -70,10 +70,9 @@ await run(async ({ page, tmp, URL_, step: always, shot, status, open, save, setT
     const value = () => page.eval("document.querySelector('#exposure')?.value");
     const saved = () => page.eval("new Promise((res) => { const r = indexedDB.open('pandora'); r.onsuccess = () => { const q = r.result.transaction('files').objectStore('files').count(); q.onsuccess = () => { r.result.close(); res(q.result); }; }; })");
     await slide('exposure', 40); await page.click('Crop'); await page.click('Rotate left', '.tools'); await page.click('Export');
-    await setText('.suffixed input', 'kept name'); await sleep(900);
-    const before = await mean();
+    await setText('.suffixed input', 'kept name'); const before = await mean();
     page.dialogs.length = 0;
-    await page.goto(URL_); await page.wait("!!document.querySelector('#exposure')", 'photo to come back');
+    await reopen(); await page.wait("!!document.querySelector('#exposure')", 'photo to come back');
     assert.deepEqual(page.dialogs, [], 'saved edits must not ask on reload');
     assert.equal(await value(), '40');
     await page.click('Export'); assert.equal(await page.eval("document.querySelector('.suffixed input').value"), 'kept name'); await page.click('Edit');
@@ -88,11 +87,11 @@ await run(async ({ page, tmp, URL_, step: always, shot, status, open, save, setT
     // Turned off: nothing stored.
     await page.click('Export');
     await page.eval("document.querySelector('.check input').click()"); await sleep(300);
-    assert.equal(await saved(), 0);
+    await soon(async () => assert.equal(await saved(), 0));
     await page.eval("document.querySelector('.check input').click()"); await sleep(500);
-    assert.equal(await saved(), 1);
+    await soon(async () => assert.equal(await saved(), 1));
     await page.click('Remove this photo'); await sleep(500);
-    assert.equal(await saved(), 0);
+    await soon(async () => assert.equal(await saved(), 0));
     await page.goto(URL_); await sleep(500);
     assert.equal(await value(), undefined);
     await open(photo);
