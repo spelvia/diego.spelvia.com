@@ -78,6 +78,10 @@ export function orientedSize(g, w, h) {
   return g.rot % 2 ? { w: h, h: w } : { w, h };
 }
 
+/** The map for a part (x, y, w, h: 0..1) of what `m` covers. */
+export const partMap = (m, p) => ({
+  origin: [0, 1].map((i) => m.origin[i] + m.ax[i] * p.x + m.ay[i] * p.y), ax: m.ax.map((v) => v * p.w), ay: m.ay.map((v) => v * p.h),
+});
 export function outputSize(g, w, h, crop = g.crop) {
   const o = orientedSize(g, w, h);
   return { w: Math.max(1, Math.round(o.w * crop.w)), h: Math.max(1, Math.round(o.h * crop.h)) };

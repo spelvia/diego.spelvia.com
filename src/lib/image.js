@@ -7,8 +7,17 @@ import { orientation, readMetadata, takenAt } from './metadata.js';
 import { findPreview } from './preview.js';
 
 export const MAX_FILE_BYTES = 200 * 1024 * 1024; // 200 MB
-// iOS Safari caps canvases at ~16.7 MP; keep every canvas under that.
-export const MAX_PIXELS = 16_777_216;
+// Phones and tablets have little memory, and iOS Safari caps canvases at ~16.7 MP.
+// Computers open photos at full size; past 64 MP, memory gets tight there too.
+export const SMALL_PIXELS = 16_777_216, FULL_PIXELS = 64_000_000;
+let small = false;
+/** From now on, until a reload: this device could not hold a full-size photo. */
+export const staySmall = () => { small = true; };
+export function pixelLimit() {
+  // Brave reports a made-up amount of memory, to make visitors harder to tell apart.
+  const little = !navigator.brave && navigator.deviceMemory < 8;
+  return small || little || matchMedia('(pointer: coarse)').matches ? SMALL_PIXELS : FULL_PIXELS;
+}
 
 // Extensions for the file picker; the bytes decide what a file really is.
 export const RAW_EXTENSIONS = ['dng', 'cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'sr2', 'srf', 'raf', 'orf', 'rw2', 'raw', 'pef', 'srw', 'x3f', 'iiq', '3fr', 'fff', 'erf', 'rwl', 'mos', 'kdc', 'dcr', 'mef', 'gpr'];
@@ -129,7 +138,7 @@ export async function loadImage(file, maxTexture) {
 
   const original = { w: bitmap.width, h: bitmap.height };
   const scale = Math.min(1, maxTexture / original.w, maxTexture / original.h,
-    Math.sqrt(MAX_PIXELS / (original.w * original.h)));
+    Math.sqrt(pixelLimit() / (original.w * original.h)));
   if (scale < 1) {
     const w = Math.max(1, Math.floor(original.w * scale));
     const h = Math.max(1, Math.floor(original.h * scale));
@@ -172,7 +181,7 @@ function decodeRaw(buffer, maxTexture) {
     const finish = (fn, value) => { clearTimeout(timer); worker.terminate(); fn(value); };
     worker.onerror = (e) => { e.preventDefault(); finish(reject, new ImageError('The RAW decoder could not start. Reload the page and try again.')); };
     worker.onmessage = ({ data }) => {
-      if (data.ready) worker.postMessage({ buffer, maxTexture, maxPixels: MAX_PIXELS }, [buffer]);
+      if (data.ready) worker.postMessage({ buffer, maxTexture, maxPixels: pixelLimit() }, [buffer]);
       else if (data.out) finish(resolve, data.out);
       else finish(reject, new ImageError('This RAW file could not be decoded. It may be damaged, or from a camera that is not supported.'));
     };

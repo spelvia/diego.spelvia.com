@@ -2,7 +2,7 @@
 // own CSP (see /raw/* in public/_headers): wasm is allowed here and only here.
 import createLibRaw from './libraw.js';
 
-const HALF_ABOVE = 40e6; // sensor pixels; above this, decode at half size
+const HALF_ABOVE = 40e6; // sensor pixels; above this, decode at half size where photos are kept small
 
 // 16-bit linear RGB, camera white balance, sRGB primaries, no auto-brightening:
 // 65535 is where the sensor clips, so highlight headroom survives.
@@ -49,16 +49,17 @@ function pack(rgb, n) {
   return { data: out, base: Math.min(8, Math.max(1, (1023 / v) ** 2.2)) };
 }
 
-async function decode({ buffer, maxPixels, maxTexture }) {
+async function decode({ buffer, maxPixels, maxTexture }, small = maxPixels < HALF_ABOVE) {
   const lib = await createLibRaw({ print() {}, printErr() {} });
   const raw = new lib.LibRaw();
   const bytes = new Uint8Array(buffer);
-  let preview = null;
+  let preview = null, large = false;
   try {
     raw.open(bytes, SETTINGS);
     const meta = raw.metadata(true); // the full set includes the sensor pattern
     const original = { w: meta.width, h: meta.height };
-    const halfSize = meta.width * meta.height > HALF_ABOVE;
+    large = meta.width * meta.height > HALF_ABOVE;
+    const halfSize = large && small;
     // Fuji X-Trans (pattern 9): one pass instead of three, over twice as fast.
     const xtrans = /"filters":9\b/.test(JSON.stringify(meta));
     if (halfSize || xtrans) raw.open(bytes, { ...SETTINGS, halfSize, userQual: xtrans ? 2 : SETTINGS.userQual });
@@ -87,6 +88,7 @@ async function decode({ buffer, maxPixels, maxTexture }) {
     const { data, base } = pack(rgb, w * h);
     return { width: w, height: h, data, base, original };
   } catch (err) {
+    if (large && !small) return decode({ buffer, maxPixels, maxTexture }, true); // out of memory, most likely
     if (preview) return { preview };
     throw err;
   }

@@ -1,6 +1,6 @@
 <script>
   import { onMount, tick } from 'svelte';
-  import { dateOf, inspect, loadImage, outputName, ImageError, RAW_EXTENSIONS } from './lib/image.js';
+  import { dateOf, inspect, loadImage, outputName, ImageError, RAW_EXTENSIONS, SMALL_PIXELS, staySmall } from './lib/image.js';
   import { createRenderer, maxTextureSize, ADJUSTMENTS } from './lib/renderer.js';
   import { NEUTRAL_LOOK, loadCopied, sameLook, scaleLook, storeCopied } from './lib/presets.js';
   import { describe, takenAt } from './lib/metadata.js';
@@ -530,8 +530,8 @@
     task = { name: 'Exporting', done: 0, total: list.length };
     busy = true;
     error = notice = '';
-    let failed = [], zips = 0;
-    const how = { get: readAny, settings: settings(), maxTex, onprogress: (done) => (task = { ...task, done }), stopped: () => !!task.stopping };
+    let failed = [], zips = 0, smaller = 0;
+    const how = { get: readAny, settings: settings(), maxTex, onprogress: (done) => (task = { ...task, done }), stopped: () => !!task.stopping, onsmaller: () => { smaller++; } };
     try {
       if (share || list.length === 1) failed = await exportEach(list, { ...how, keep: (stem, ext, blob) => { files.push(new File([blob], `${stem}.${ext}`, { type: blob.type })); } });
       else ({ failed, zips } = await exportZips(list, { ...how, limit: (narrow ? 200 : 800) * 1e6, onzip: (blob, n) => download(blob, n === 1 ? 'pandora-photos.zip' : `pandora-photos-${n}.zip`) }));
@@ -546,7 +546,7 @@
     const done = list.length - failed.length, bad = new Set(failed.map(([name]) => name));
     if (list.some((p) => p.id === current) && !failed.length) unsaved = false;
     photos = photos.map((p) => (p.unsaved && list.some((q) => q.id === p.id) && !bad.has(p.name) ? { ...p, unsaved: false } : p));
-    if (!failed.length) notice = `Saved ${plural(done)}${zips > 1 ? ` in ${zips} ZIP files` : ''}.`;
+    if (!failed.length) notice = `Saved ${plural(done)}${zips > 1 ? ` in ${zips} ZIP files` : ''}.${smaller ? ` ${smaller === 1 ? 'One is' : `${smaller} are`} smaller than the original, to fit this device.` : ''}`;
   }
   async function shareFiles(files) {
     try { await navigator.share({ files }); readyFiles = null; notice = ''; } catch (e) {
@@ -852,7 +852,8 @@
   // Phones may take the GPU away from a background page and give it back later.
   let revived = $state(0);
   const keepContext = (el) => {
-    el.addEventListener('webglcontextlost', (e) => e.preventDefault());
+    // In plain sight, it is more likely that a large photo did not fit.
+    el.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (document.visibilityState === 'visible') openSmaller(); });
     el.addEventListener('webglcontextrestored', async () => {
       renderer = null;
       revived++;
@@ -860,6 +861,21 @@
       if (small && img === of) { proxy?.destroy(); proxy = small; } else small?.destroy();
     });
   };
+
+  /** Graphics memory ran out: open the same photo at the size phones use, and stay there. */
+  async function openSmaller() {
+    const of = img, from = session;
+    if (!of || of.bitmap.width * of.bitmap.height <= SMALL_PIXELS) return;
+    staySmall();
+    const loaded = await loadImage(from.file, maxTex).catch(() => null);
+    const next = loaded && await createProxy(loaded.bitmap).catch(() => null);
+    if (!loaded || img !== of) { loaded?.bitmap.close(); next?.destroy(); return; }
+    img = loaded;
+    of.bitmap.close();
+    proxy?.destroy();
+    proxy = next;
+    notice = 'This device is short of graphics memory, so photos are kept at 16.7 megapixels until you reload the page.';
+  }
 
   let frame = 0;
   $effect(() => {
@@ -877,7 +893,11 @@
       try {
         if (renderer && renderer.canvas !== canvas) { renderer.destroy(); renderer = null; }
         if (!renderer) { renderer = createRenderer(canvas); renderer.canvas = canvas; }
-        if (renderer.bitmap !== bitmap) { renderer.upload(bitmap); renderer.bitmap = bitmap; }
+        if (renderer.bitmap !== bitmap) {
+          renderer.upload(bitmap);
+          renderer.bitmap = bitmap;
+          if (renderer.full()) openSmaller();
+        }
         renderer.draw(w, h, map, a, opts);
       } catch (e) {
         glError = 'The preview could not be drawn: ' + (e?.message ?? 'WebGL error');
@@ -1160,6 +1180,7 @@
   </div>
   {#if exportSize && !grid}
     <p class="fine mono">{Math.round(exportSize.w * scale)} × {Math.round(exportSize.h * scale)} px</p>
+    {#if img.downscaled}<p class="fine">The original is larger ({img.original.w} × {img.original.h}). It was scaled down to fit this device.</p>{/if}
   {/if}
   <div class="field">
     <span>Metadata</span>

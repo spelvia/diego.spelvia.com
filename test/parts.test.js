@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { gestures } from '../src/lib/gestures.js';
 import { buildExif, describe, parseTiff, readMetadata, takenAt } from '../src/lib/metadata.js';
-import { loadImage } from '../src/lib/image.js';
+import { loadImage, FULL_PIXELS, SMALL_PIXELS, pixelLimit } from '../src/lib/image.js';
 import { findPreview } from '../src/lib/preview.js';
 import { peak } from '../src/lib/histogram.js';
 import { BUILT_IN, cleanName, loadCopied, NEUTRAL_LOOK, sameLook, storeCopied } from '../src/lib/presets.js';
@@ -144,4 +144,12 @@ test('takenAt reads the date and refuses nonsense', () => {
   assert.equal(at('2026:12:25 10:20:30'), new Date(2026, 11, 25, 10, 20, 30).getTime());
   for (const bad of ['0000:00:00 00:00:00', '    :  :     :  :  ', '2026-12-25', '']) assert.equal(at(bad), 0, bad);
   assert.equal(takenAt(null), 0);
+});
+
+test('size limit: full on computers, small on phones and with little memory, but not on what Brave makes up', () => {
+  const as = (coarse, nav) => { globalThis.matchMedia = () => ({ matches: coarse }); Object.defineProperty(globalThis, 'navigator', { configurable: true, value: nav }); return pixelLimit(); }, was = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  try {
+    assert.equal(as(false, { deviceMemory: 16 }), FULL_PIXELS); assert.equal(as(false, {}), FULL_PIXELS, 'Safari and Firefox do not say');
+    assert.equal(as(true, {}), SMALL_PIXELS); assert.equal(as(false, { deviceMemory: 4 }), SMALL_PIXELS); assert.equal(as(false, { deviceMemory: 4, brave: {} }), FULL_PIXELS);
+  } finally { delete globalThis.matchMedia; if (was) Object.defineProperty(globalThis, 'navigator', was); }
 });
