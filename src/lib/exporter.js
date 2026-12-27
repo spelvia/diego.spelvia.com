@@ -1,4 +1,6 @@
 import { createRenderer } from './renderer.js';
+import { outputSize, readyGeo, sourceMap } from './geometry.js';
+import { buildExif, describe, embedExif } from './metadata.js';
 
 export const FORMATS = {
   jpeg: { mime: 'image/jpeg', ext: 'jpg', label: 'JPEG', lossy: true },
@@ -38,6 +40,24 @@ export async function exportImage({ bitmap, map, size, adj, format, quality, sca
     r.destroy();
     glCanvas.width = glCanvas.height = 0;
   }
+}
+
+/**
+ * A decoded photo (see loadImage) with its edits as a finished file:
+ * { blob, ext, kept }. metaMode 'strip' | 'noloc' | 'all'; kept: 'none' if there
+ * was no metadata to keep, 'location' if the file says where it was taken.
+ */
+export async function exportPhoto({ bitmap, meta }, { adj, geo, masks, spots }, { format, quality, scale, metaMode }) {
+  const g = readyGeo(geo, bitmap.width, bitmap.height);
+  const { blob, ext, w, h } = await exportImage({
+    bitmap, format, quality, scale, adj: { ...adj, masks, spots },
+    map: sourceMap(g, g.crop, { w: bitmap.width, h: bitmap.height }), size: outputSize(g, bitmap.width, bitmap.height),
+  });
+  if (metaMode === 'strip') return { blob, ext, kept: '' };
+  const exif = buildExif(meta, { location: metaMode === 'all', w, h });
+  if (!exif) return { blob, ext, kept: 'none' };
+  const full = new Blob([embedExif(new Uint8Array(await blob.arrayBuffer()), ext, exif, w, h)], { type: blob.type });
+  return { blob: full, ext, kept: metaMode === 'all' && describe(meta).location ? 'location' : '' };
 }
 
 export function download(blob, filename) {

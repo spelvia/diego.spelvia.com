@@ -3,10 +3,12 @@
   import { dateOf, inspect, loadImage, outputName, ImageError, RAW_EXTENSIONS } from './lib/image.js';
   import { createRenderer, maxTextureSize, ADJUSTMENTS } from './lib/renderer.js';
   import { NEUTRAL_LOOK, loadCopied, sameLook, scaleLook, storeCopied } from './lib/presets.js';
-  import { buildExif, describe, embedExif, takenAt } from './lib/metadata.js';
-  import { FULL, MAX_ANGLE, fitCrop, frameRatio, freshGeo, limitCrop, sourceMap, orientedSize, outputSize, rotateCW, rotateCCW, flipH, flipV } from './lib/geometry.js';
-  import { FORMATS, exportImage, download } from './lib/exporter.js';
+  import { describe, takenAt } from './lib/metadata.js';
+  import { FULL, MAX_ANGLE, fitCrop, frameRatio, freshGeo, limitCrop, readyGeo, sourceMap, orientedSize, outputSize, rotateCW, rotateCCW, flipH, flipV } from './lib/geometry.js';
+  import { FORMATS, exportPhoto, download } from './lib/exporter.js';
   import { SORTS, askToStay, autosaveOn, bytes, cleanEdits, clearLibrary, freeSpace, isEdited, lastOpen, listPhotos, markPhoto, markRestoring, matches, readPhoto, removePhotos, restoreCrashed, savePhoto, setAutosave, setLastOpen, sortPhotos } from './lib/library.js';
+  import { exportEach, exportZips, thumbWith, withParts } from './lib/batch.js';
+  import Batch from './lib/Batch.svelte';
   import Library from './lib/Library.svelte';
   import { picture } from './lib/picture.js';
   import { closeScale, fitScale, pan, photoBox, subCrop, visible, zoomTo } from './lib/view.js';
@@ -33,6 +35,7 @@
     RAW_EXTENSIONS.map((e) => '.' + e).join(',');
   const ASPECTS = [['Free', null], ['Original', 'orig'], ['1:1', 1], ['4:5', 4 / 5], ['3:2', 3 / 2], ['16:9', 16 / 9], ['9:16', 9 / 16]];
   const META = [['strip', 'Remove'], ['noloc', 'Keep, no location'], ['all', 'Keep all']];
+  const META_MANY = { strip: 'The files carry no camera, date or location details.', noloc: 'Keeps camera details and dates. Locations are removed.', all: 'Keeps camera details, dates and, where a photo has one, the location.' };
   const SCALES = [1, 0.75, 0.5, 0.25];
   const TABS = [['presets', 'Presets'], ['edit', 'Edit'], ['heal', 'Heal'], ['masks', 'Masks'], ['crop', 'Crop'], ['export', 'Export']];
   const SECTIONS = ADJUSTMENTS.flatMap((g) => (g.group === 'Light' ? [g, { group: 'Curves' }] : [g]));
@@ -208,11 +211,16 @@
     if (!session) return;
     const mine = session, at = committed, { adj, geo, masks, spots, applied } = JSON.parse(at);
     const edits = { adj, geo, masks, spots, applied, outName };
-    let thumb = null;
-    if (picture) { try { thumb = await proxy?.thumb(geo, { ...adj, masks, spots }); } catch { /* keeps the one it had */ } }
+    let thumb = null, base = null;
+    if (picture) {
+      try {
+        thumb = await proxy?.thumb(geo, { ...adj, masks, spots });
+        if (!mine.based) { base = await proxy?.thumb(freshGeo(), NEUTRAL_LOOK); mine.based = true; }
+      } catch { /* keeps the ones it had */ }
+    }
     if (!findPhoto(mine.id)) return; // removed meanwhile
     // Until it is stored, this page holds the photo itself.
-    patchPhoto(mine.id, { edited: isEdited(edits), ...(thumb && { thumb }), ...(!findPhoto(mine.id).kept && { file: mine.file, edits }) });
+    patchPhoto(mine.id, { edited: isEdited(edits), ...(thumb && { thumb }), ...(base && { base }), ...(!findPhoto(mine.id).kept && { file: mine.file, edits }) });
     if (await store(mine.id, edits, mine.file) && session === mine && committed === at) unsaved = false;
   }
 
@@ -298,16 +306,17 @@
     if (!error) notice = `Removed ${p.name}.`;
   }
   const rejected = $derived(photos.filter((p) => p.flag === -1));
-  async function removeRejected() {
-    const n = rejected.length, ids = new Set(rejected.map((p) => p.id)), was = ids.has(current);
-    if (busy || !n || !confirm(`Remove ${n === 1 ? 'the rejected photo' : `the ${n} rejected photos`} and any edits? Your original files are not touched.`)) return;
+  const removeRejected = () => removeMany(rejected, rejected.length === 1 ? 'the rejected photo' : `the ${rejected.length} rejected photos`);
+  async function removeMany(list, called) {
+    const n = list.length, ids = new Set(list.map((p) => p.id)), was = ids.has(current);
+    if (busy || !n || !confirm(`Remove ${called} and any edits? Your original files are not touched.`)) return;
     if (was) closePhoto();
     if (ids.has(lastPhoto?.id)) { lastPhoto = null; markRestoring(null); }
     photos = photos.filter((p) => !ids.has(p.id));
     for (const id of ids) histories.delete(id);
     full = false;
     if (!photos.length) grid = false;
-    if (filter.flag === 'rejected') filter = { ...filter, flag: 'all' };
+    if (!listed.length) filter = { flag: 'all', stars: 0 };
     if (!await deleted(removePhotos([...ids]))) return;
     if (was && photos.length) await show((listed[0] ?? order[0]).id, grid);
     if (!error) notice = `Removed ${plural(n)}.`;
@@ -350,7 +359,7 @@
   }
 
   // Edits that nothing holds: ask before the page closes.
-  function beforeUnload(e) { if ((img && unsaved) || photos.some((p) => p.unsaved)) e.preventDefault(); }
+  function beforeUnload(e) { if (task || (img && unsaved) || photos.some((p) => p.unsaved)) e.preventDefault(); }
   // A phone may drop a background page without closing it properly.
   function onHide() {
     if (document.visibilityState === 'visible') refresh();
@@ -390,7 +399,7 @@
     masks = edits?.masks ?? [];
     spots = edits?.spots ?? [];
     maskId = spotId = null;
-    if (geo.angle) geo.crop = fitCrop(geo.crop, geo.angle, frameRatio(geo, img.bitmap.width, img.bitmap.height));
+    geo = readyGeo(geo, img.bitmap.width, img.bitmap.height);
     if (!edits) tab = 'edit';
     committed = snapshot();
     const h = histories.get(id), same = h && JSON.stringify(cleanEdits(JSON.parse(h.at))) === JSON.stringify(cleanEdits(JSON.parse(committed)));
@@ -444,6 +453,123 @@
     if (next) show(next.id);
   }
 
+  // ---- many at once --------------------------------------------------------------
+
+  let selected = $state.raw(new Set()); // ids
+  const chosen = $derived(listed.filter((p) => selected.has(p.id))); // never a photo the filter hides
+  let what = $state({ look: true, crop: false, masks: false, spots: false }); // the parts to copy
+  let task = $state.raw(null); // { name, done, total, stopping } while one runs
+  let undone = $state.raw(null); // what the last copying replaced: [{ id, before, after, thumb }]
+  let readyFiles = $state.raw(null); // exported Files waiting for a second tap on Share
+
+  const now = (e) => { const { adj, geo, masks, spots, applied } = cleanEdits(e); return JSON.stringify({ adj, geo, masks, spots, applied }); };
+  const openEdits = () => ({ ...JSON.parse(committed), outName });
+  const readAny = async (p) => (p.id === current && session ? { file: session.file, edits: cleanEdits(openEdits()) }
+    : p.kept ? readPhoto(p.id) : { file: p.file, edits: cleanEdits(p.edits) });
+
+  /** Give a photo that is not open other edits. */
+  async function putEdits(p, edits, thumb, base) {
+    const patch = { thumb, ...(base && { base }), edited: isEdited(edits) };
+    histories.delete(p.id);
+    if (p.kept) { await markPhoto(p.id, { edits, thumb, ...(base && { base }) }); patchPhoto(p.id, patch); } else patchPhoto(p.id, { ...patch, edits, unsaved: true });
+  }
+
+  async function run(name, list, each) {
+    task = { name, done: 0, total: list.length };
+    busy = true;
+    error = notice = '';
+    const failed = [];
+    for (const [i, p] of list.entries()) {
+      if (task.stopping) break;
+      task = { ...task, done: i };
+      try { await each(p); } catch (e) { failed.push([p.name, e?.message || 'It could not be changed.']); }
+    }
+    const stopped = task.stopping;
+    task = null;
+    busy = false;
+    return { failed, stopped };
+  }
+  const problems = (failed, did) => { if (failed.length) error = `${plural(failed.length)} could not be ${did}. ${failed[0][0]}: ${failed[0][1]}`; };
+
+  async function applyToChosen() {
+    if (!session || busy) return;
+    commit();
+    const from = openEdits(), parts = { ...what }, before = [];
+    const { failed, stopped } = await run('Copying edits', chosen.filter((p) => p.id !== current), async (p) => {
+      const saved = await readAny(p);
+      if (!saved) throw new Error('It is no longer in this browser\'s storage.');
+      const after = withParts(saved.edits, from, parts), { thumb, base } = await thumbWith(p.base, saved.file, after, maxTex);
+      await putEdits(p, after, thumb, base);
+      before.push({ id: p.id, before: saved.edits, after: now(after), thumb: p.thumb });
+    });
+    if (before.length) undone = before;
+    notice = failed.length ? '' : `${stopped ? 'Stopped. ' : ''}Edits copied to ${plural(before.length)}. Undo takes it back.`;
+    problems(failed, 'changed');
+  }
+
+  async function undoBatch() {
+    if (!undone || busy) return;
+    const list = undone.filter((u) => findPhoto(u.id));
+    undone = null;
+    let changedSince = 0;
+    const { failed } = await run('Undoing', list.map((u) => ({ ...findPhoto(u.id), u })), async ({ u, ...p }) => {
+      const saved = await readAny(p);
+      if (!saved || now(saved.edits) !== u.after) { changedSince++; return; }
+      if (p.id === current) { past = [...past.slice(-99), committed]; future = []; restore(now(u.before)); changed(); } else await putEdits(p, u.before, u.thumb);
+    });
+    notice = failed.length ? '' : `Undone for ${plural(list.length - changedSince)}.${changedSince ? ` ${plural(changedSince)} edited since kept ${changedSince === 1 ? 'its' : 'their'} edits.` : ''}`;
+    problems(failed, 'changed back');
+  }
+
+  const settings = () => ({ format, quality: quality / 100, scale, metaMode });
+  async function exportChosen(share = false) {
+    if (busy || !chosen.length) return;
+    if (share && readyFiles) return shareFiles(readyFiles);
+    commit();
+    const list = chosen, files = [];
+    task = { name: 'Exporting', done: 0, total: list.length };
+    busy = true;
+    error = notice = '';
+    let failed = [], zips = 0;
+    const how = { get: readAny, settings: settings(), maxTex, onprogress: (done) => (task = { ...task, done }), stopped: () => !!task.stopping };
+    try {
+      if (share || list.length === 1) failed = await exportEach(list, { ...how, keep: (stem, ext, blob) => { files.push(new File([blob], `${stem}.${ext}`, { type: blob.type })); } });
+      else ({ failed, zips } = await exportZips(list, { ...how, limit: (narrow ? 200 : 800) * 1e6, onzip: (blob, n) => download(blob, n === 1 ? 'pandora-photos.zip' : `pandora-photos-${n}.zip`) }));
+    } catch (e) { failed = [['Export', e?.message || 'It failed.']]; }
+    const stopped = task.stopping;
+    task = null;
+    busy = false;
+    if (stopped) { notice = zips ? 'Stopped. The first ZIP file was saved.' : 'Export stopped.'; return; }
+    problems(failed, 'exported');
+    if (share) { if (files.length) await shareFiles(files); return; }
+    if (files.length) download(files[0], files[0].name);
+    const done = list.length - failed.length, bad = new Set(failed.map(([name]) => name));
+    if (list.some((p) => p.id === current) && !failed.length) unsaved = false;
+    photos = photos.map((p) => (p.unsaved && list.some((q) => q.id === p.id) && !bad.has(p.name) ? { ...p, unsaved: false } : p));
+    if (!failed.length) notice = `Saved ${plural(done)}${zips > 1 ? ` in ${zips} ZIP files` : ''}.`;
+  }
+  async function shareFiles(files) {
+    try { await navigator.share({ files }); readyFiles = null; notice = ''; } catch (e) {
+      readyFiles = null;
+      if (e?.name === 'AbortError') return;
+      if (e?.name === 'NotAllowedError') { readyFiles = files; if (!error) notice = 'Photos ready. Tap "Share" once more.'; return; }
+      error = 'Sharing failed. Use Export instead.';
+    }
+  }
+  // Any change makes prepared files stale.
+  $effect(() => { chosen; format; quality; scale; metaMode; readyFiles = null; });
+
+  let anchor = null; // the last one selected, for Shift
+  function select(id, range = false) {
+    const next = new Set(selected), a = listed.findIndex((p) => p.id === anchor), b = listed.findIndex((p) => p.id === id);
+    if (range && a >= 0 && selected.has(anchor)) for (const p of listed.slice(Math.min(a, b), Math.max(a, b) + 1)) next.add(p.id);
+    else if (!next.delete(id)) next.add(id);
+    selected = next;
+    anchor = id;
+  }
+  const selectAll = () => (selected = new Set(listed.map((p) => p.id)));
+  const selectNone = () => (selected = new Set());
+
   // ---- stars, flags, order -----------------------------------------------------
 
   function mark(id, marks) {
@@ -463,6 +589,7 @@
     if (!id) return false;
     e.preventDefault();
     const next = beside(id, 1) ?? beside(id, -1);
+    if (grid && selected.has(id) && chosen.length > 1) { for (const p of chosen) mark(p.id, marks); return true; }
     mark(id, marks);
     if (!grid) { if (e.shiftKey && mode !== 'crop' && beside(id, 1)) show(beside(id, 1).id); return true; }
     // Stay in the grid, also when the photo no longer passes the filter.
@@ -487,7 +614,7 @@
     finding = false;
   }
 
-  const entry = (file) => ({ id: crypto.randomUUID(), name: file.name || 'image', size: file.size, mod: file.lastModified, added: Math.max(Date.now(), (photos.at(-1)?.added ?? 0) + 1), rev: 0, thumb: null, edited: false, kept: false, stars: 0, flag: 0, taken: null });
+  const entry = (file) => ({ id: crypto.randomUUID(), name: file.name || 'image', size: file.size, mod: file.lastModified, added: Math.max(Date.now(), (photos.at(-1)?.added ?? 0) + 1), rev: 0, thumb: null, base: null, edited: false, kept: false, stars: 0, flag: 0, taken: null });
   const already = (file) => photos.find((p) => p.name === file.name && p.size === file.size && p.mod === file.lastModified);
 
   /** Open a file that is not in the library yet and add it. Returns what went wrong, or ''. */
@@ -546,7 +673,7 @@
     while (queue.length) {
       const file = queue.shift(), before = emptied;
       try {
-        const p = { ...entry(file), ...await inspect(file), file, edits: cleanEdits(null) };
+        const seen = await inspect(file), p = { ...entry(file), ...seen, base: seen.thumb, file, edits: cleanEdits(null) };
         if (before === emptied && !already(file)) { photos = [...photos, p]; added++; await store(p.id, p.edits, file); }
       } catch (e) { refused.push([file.name, e instanceof ImageError ? e.message : 'The image could not be opened.']); }
       adding = { ...adding, done: adding.done + 1 };
@@ -811,6 +938,7 @@
   }
 
   function setTab(t) {
+    if (task) return;
     grid = false;
     if (t === tab) return;
     picking = false;
@@ -927,23 +1055,8 @@
     busy = true;
     error = notice = '';
     try {
-      const g = $state.snapshot(geo);
-      const { blob: encoded, ext, w, h } = await exportImage({
-        bitmap: img.bitmap,
-        map: sourceMap(g, g.crop, { w: img.bitmap.width, h: img.bitmap.height }),
-        size: outputSize(g, img.bitmap.width, img.bitmap.height),
-        adj: { ...$state.snapshot(adj), masks, spots },
-        format,
-        quality: quality / 100,
-        scale,
-      });
-      let blob = encoded, kept = '';
-      if (metaMode !== 'strip') {
-        const exif = buildExif(img.meta, { location: metaMode === 'all', w, h });
-        if (exif && metaMode === 'all' && describe(img.meta).location) kept = ' It includes the location.';
-        if (exif) blob = new Blob([embedExif(new Uint8Array(await encoded.arrayBuffer()), ext, exif, w, h)], { type: encoded.type });
-        else kept = ' This photo had no metadata to keep.';
-      }
+      const { blob, ext, kept: held } = await exportPhoto(img, { adj: $state.snapshot(adj), geo: $state.snapshot(geo), masks, spots }, settings());
+      const kept = { none: ' This photo had no metadata to keep.', location: ' It includes the location.' }[held] ?? '';
       const filename = `${outputName(outName) || `${img.name}-pandora`}.${ext}`;
       if (share) return new File([blob], filename, { type: blob.type });
       download(blob, filename);
@@ -958,12 +1071,14 @@
 
   function onKey(e) {
     if (help) return;
+    if (task) { if (e.key === 'Escape') cancelTask(); if (!e.target.closest?.('button')) e.preventDefault(); return; }
     const mod = e.metaKey || e.ctrlKey;
     // Text fields keep their own undo and typing keys.
     if (e.target instanceof HTMLInputElement && e.target.type === 'text' && !(mod && ['s', 'o'].includes(e.key.toLowerCase()))) return;
     if (e.target instanceof HTMLSelectElement && !mod) return; // typing picks an option there
-    if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
-    else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+    if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (grid) { if (!e.shiftKey) undoBatch(); } else e.shiftKey ? redo() : undo(); }
+    else if (mod && grid && e.key.toLowerCase() === 'a') { e.preventDefault(); selectAll(); }
+    else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); if (!grid) redo(); }
     else if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); fileInput?.click(); }
     else if (mod && e.key.toLowerCase() === 's') {
       e.preventDefault();
@@ -974,7 +1089,7 @@
     else if (mod || e.altKey) return;
     else if (e.key.toLowerCase() === 'g' && photos.length) { if (mode === 'crop') setTab('edit'); grid = !grid || !img; }
     else if (markKey(e)) return;
-    else if (grid) { if (e.key === 'Escape' && img) grid = false; else if (img && 'lehmc'.includes(e.key.toLowerCase())) setTab({ l: 'presets', e: 'edit', h: 'heal', m: 'masks', c: 'crop' }[e.key.toLowerCase()]); }
+    else if (grid) { if (e.key === 'Escape' && chosen.length) selectNone(); else if (e.key === 'Escape' && img) grid = false; else if (img && 'lehmc'.includes(e.key.toLowerCase())) setTab({ l: 'presets', e: 'edit', h: 'heal', m: 'masks', c: 'crop' }[e.key.toLowerCase()]); }
     else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && mode !== 'crop' && !e.defaultPrevented && !e.target.closest?.('input, [role=slider], [role=application]')) step(e.key === 'ArrowRight' ? 1 : -1);
     else if (img && { l: 1, e: 1, h: 1, m: 1, c: 1 }[e.key.toLowerCase()]) setTab({ l: 'presets', e: 'edit', h: 'heal', m: 'masks', c: 'crop' }[e.key.toLowerCase()]);
     else if (img && mode !== 'crop' && e.key.toLowerCase() === 'z') toggleZoom();
@@ -1010,6 +1125,8 @@
     requestAnimationFrame(() => requestAnimationFrame(() => { if (!opening) arriving = null; }));
   });
 
+  const cancelTask = () => { if (task) task = { ...task, stopping: true }; };
+
   function onKeyUp(e) { if (e.key === '\\') comparing = false; }
 </script>
 
@@ -1026,6 +1143,34 @@
 />
 
 <svelte:document onvisibilitychange={onHide} />
+
+{#snippet outputs()}
+  <div class="chips">
+    {#each Object.entries(FORMATS) as [key, f] (key)}
+      <button class={['chip', { on: format === key }]} onclick={() => (format = key)}>{f.label}</button>
+    {/each}
+  </div>
+  {#if FORMATS[format].lossy}
+    <Slider id="quality" label="Quality" min={40} max={100} zero={90} bind:value={quality} />
+  {/if}
+  <div class="chips">
+    {#each SCALES as s (s)}
+      <button class={['chip', { on: scale === s }]} onclick={() => (scale = s)}>{s * 100}%</button>
+    {/each}
+  </div>
+  {#if exportSize && !grid}
+    <p class="fine mono">{Math.round(exportSize.w * scale)} × {Math.round(exportSize.h * scale)} px</p>
+  {/if}
+  <div class="field">
+    <span>Metadata</span>
+    <div class="chips">
+      {#each META as [k, label] (k)}
+        <button class={['chip', { on: metaMode === k }]} aria-pressed={metaMode === k} disabled={!grid && !img?.meta && k !== 'strip'} onclick={() => setMetaMode(k)}>{label}</button>
+      {/each}
+    </div>
+    <p class="fine">{grid ? META_MANY[metaMode] : metaNote}</p>
+  </div>
+{/snippet}
 
 {#snippet device()}
   <div class="block">
@@ -1059,8 +1204,8 @@
     </div>
     <nav aria-label="File">
       <button class="pill" onclick={() => fileInput.click()} disabled={busy}>Open</button>
-      <button class="pill ghost" onclick={undo} disabled={!past.length || mode === 'crop'} title="Undo (Cmd/Ctrl+Z)">Undo</button>
-      <button class="pill ghost" onclick={redo} disabled={!future.length || mode === 'crop'} title="Redo (Shift+Cmd/Ctrl+Z)">Redo</button>
+      <button class="pill ghost" onclick={() => (grid ? undoBatch() : undo())} disabled={grid ? !undone || busy : !past.length || mode === 'crop'} title="Undo (Cmd/Ctrl+Z)">Undo</button>
+      <button class="pill ghost" onclick={redo} disabled={grid || !future.length || mode === 'crop'} title="Redo (Shift+Cmd/Ctrl+Z)">Redo</button>
       <button class="pill solid wide-only" onclick={() => setTab('export')} disabled={!img || busy} title="Export settings (Cmd/Ctrl+S)">Export</button>
     </nav>
   </header>
@@ -1116,7 +1261,7 @@
         {/if}
       {/if}
       {#if arriving?.thumb && !grid}<div class="arriving"><img alt="" {@attach picture(arriving.thumb)} /></div>{/if}
-      {#if grid}<Library grid photos={listed} total={photos.length} current={wanted} {adding} busy={busy && !opening} {filter} {sort} onfilter={(f) => (filter = f)} onsort={setSort} onpick={show} onremove={remove} ongrid={() => (grid = false)} canclose={!!img} />{/if}
+      {#if grid}<Library grid photos={listed} total={photos.length} current={wanted} {adding} busy={busy && !opening} {filter} {sort} onfilter={(f) => (filter = f)} onsort={setSort} {selected} onselect={select} onpick={show} onremove={remove} ongrid={() => (grid = false)} canclose={!!img && !task} />{/if}
       {#if dragging && !glError}<div class="drop" aria-hidden="true"><span>Drop to open</span></div>{/if}
     </section>
     {#if !grid && (photos.length > 1 || (photos.length && !img))}
@@ -1143,7 +1288,12 @@
       {/if}
       <div class="tool-body" id="tool" role={img ? 'tabpanel' : undefined} aria-labelledby={img ? `tab-${tab}` : undefined}>
       {#if grid}
-        {@render device()}
+        {#if chosen.length || task}
+          <Batch {chosen} count={listed.length} source={img ? findPhoto(current) : null} bind:what {task} {busy} ready={!!readyFiles} canShare={canShareFiles && chosen.length <= 20} output={outputs}
+            onall={selectAll} onclear={selectNone} onmark={(m) => { for (const p of chosen) mark(p.id, m); }} onapply={applyToChosen} onexport={() => exportChosen()} onshare={() => exportChosen(true)}
+            onremove={() => removeMany(chosen, chosen.length === 1 ? chosen[0].name : `these ${chosen.length} photos`)} oncancel={cancelTask} />
+        {/if}
+        {#if !task}{@render device()}{/if}
       {:else if !img}
         <div class="block muted-block">
           <p class="kicker">How it works</p>
@@ -1260,31 +1410,7 @@
               <span class="mono">.{FORMATS[format].ext}</span>
             </span>
           </label>
-          <div class="chips">
-            {#each Object.entries(FORMATS) as [key, f] (key)}
-              <button class={['chip', { on: format === key }]} onclick={() => (format = key)}>{f.label}</button>
-            {/each}
-          </div>
-          {#if FORMATS[format].lossy}
-            <Slider id="quality" label="Quality" min={40} max={100} zero={90} bind:value={quality} />
-          {/if}
-          <div class="chips">
-            {#each SCALES as s (s)}
-              <button class={['chip', { on: scale === s }]} onclick={() => (scale = s)}>{s * 100}%</button>
-            {/each}
-          </div>
-          {#if exportSize}
-            <p class="fine mono">{Math.round(exportSize.w * scale)} × {Math.round(exportSize.h * scale)} px</p>
-          {/if}
-          <div class="field">
-            <span>Metadata</span>
-            <div class="chips">
-              {#each META as [k, label] (k)}
-                <button class={['chip', { on: metaMode === k }]} aria-pressed={metaMode === k} disabled={!img.meta && k !== 'strip'} onclick={() => setMetaMode(k)}>{label}</button>
-              {/each}
-            </div>
-            <p class="fine">{metaNote}</p>
-          </div>
+          {@render outputs()}
           <button class="pill solid wide" onclick={() => save()} disabled={busy}>{busy ? 'Working…' : 'Export image'}</button>
           {#if canShareFiles}
             <button class="pill wide" onclick={share} disabled={busy}>{pendingShare ? 'Share (ready)' : 'Share or save to Photos'}</button>
