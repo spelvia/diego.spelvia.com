@@ -1,7 +1,7 @@
 <script>
   // Circles of all spots over the stage; the selected one also shows its source.
   let { spots, selected, space, onselect, onmove, oncommit } = $props();
-  const view = $derived(spots.map((s) => ({ s, at: space.toStage(s.x, s.y), r: s.r / space.unit })));
+  const view = $derived(spots.map((s) => ({ s, at: space.toStage(s.x, s.y), r: s.r / space.unitAt(s.x, s.y) })));
   const now = $derived(view.find((v) => v.s.id === selected));
   const from = $derived(now && space.toStage(now.s.sx, now.s.sy));
   // The line between the circles, from rim to rim.

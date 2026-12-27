@@ -3,9 +3,10 @@ import { localMaps } from './local.js';
 import { MASK_SLIDERS, MAX_MASKS, paint } from './masks.js';
 import { shrinkRgb } from './pixels.js';
 import { NO_SPOTS, findSource, heal, windowOf } from './heal.js';
+import { isStraight, mapPoint } from './geometry.js';
 import { GRADING, MIXER, gradingValues, mixerValues } from './colour.js';
 
-// WebGL2 renderer: one fragment shader does geometry (via an affine UV map)
+// WebGL2 renderer: one fragment shader does geometry (via the map of geometry.js)
 // and every adjustment, so slider changes stay fast on large photos.
 
 const VERT = `#version 300 es
@@ -25,6 +26,9 @@ uniform sampler2D u_img, u_curve;
 uniform float u_base;   // default exposure gain; above 1 only for RAW
 uniform bool u_raw, u_curved, u_clipping, u_edges;
 uniform vec2 u_origin, u_ax, u_ay, u_texel, u_size;
+uniform bool u_warp;
+uniform vec3 u_w, u_bend;  // tilt; lens correction and the photo's size, corners at 1
+uniform float u_corners, u_purple, u_green;
 uniform vec4 u_part;    // the part of the photo being drawn: x, y, w, h (0..1)
 uniform float u_exposure, u_brightness, u_contrast, u_highlights, u_shadows, u_whites, u_blacks,
   u_saturation, u_vibrance, u_temperature, u_tint, u_hue, u_fade,
@@ -198,8 +202,27 @@ vec3 local(vec2 uv, vec3 c) {
   return q * clamp(pow(r1, k1) * pow(r2, k2), 0.25, 4.0) / u_gain;
 }
 
+// Purple and green fringes: that colour is taken out, but only beside a hard edge.
+vec3 defringe(vec2 uv, vec3 c) {
+  float lo = 1.0, hi = 0.0;
+  for (int i = 0; i < 16; i++) {
+    float a = float(i) * 0.785398, r = i < 8 ? 2.0 : 5.0;
+    float l = dot(textureLod(u_img, uv + vec2(cos(a), sin(a)) * r * u_texel, u_lod).rgb, LUMA);
+    lo = min(lo, l); hi = max(hi, l);
+  }
+  float edge = smoothstep(0.12, 0.4, hi - lo);
+  c.rb -= max(min(c.r, c.b) - c.g, 0.0) * edge * u_purple;
+  c.g -= max(c.g - max(c.r, c.b), 0.0) * edge * u_green;
+  return c;
+}
+
 void main() {
   vec2 uv = u_origin + u_ax * v_uv.x + u_ay * v_uv.y;
+  if (u_warp) {
+    uv /= u_w.x + u_w.y * v_uv.x + u_w.z * v_uv.y;
+    vec2 d = (uv - 0.5) * u_bend.yz;
+    uv = 0.5 + (uv - 0.5) * (1.0 + u_bend.x * min(1.0, dot(d, d)));
+  }
   vec2 at = u_part.xy + v_uv * u_part.zw; // position in the whole photo
   vec4 s = texture(u_img, uv);
   if (u_edges && any(greaterThan(abs(uv - 0.5), vec2(0.5)))) { o = vec4(0.0); return; } // beside a tilted photo
@@ -216,11 +239,13 @@ void main() {
     if (u_noise > 0.0) edge *= smoothstep(0.0, 0.1 * u_noise, abs(dot(edge, LUMA)));
     c = clamp(c + edge * a_sharpen * 3.0, 0.0, 1.0);
   }
+  if (u_purple > 0.0 || u_green > 0.0) c = defringe(uv, c);
   if (u_local) c = local(uv, c);
 
   // Exposure and white balance in linear light.
   c = pow(c, vec3(2.2));
   c *= u_base * exp2(a_exposure * 2.0);
+  if (u_corners != 0.0) { vec2 d = (uv - 0.5) * u_bend.yz; c *= exp2(u_corners * 1.5 * dot(d, d)); }
   c *= vec3(1.0 + a_temperature * 0.3 + a_tint * 0.1, 1.0 - a_tint * 0.2, 1.0 - a_temperature * 0.3 + a_tint * 0.1);
   c = pow(max(c, 0.0), vec3(1.0 / 2.2));
 
@@ -558,8 +583,9 @@ export function createRenderer(canvas, { preserve = false } = {}) {
      * show: id of a mask whose area to paint red.
      * edges: leave the area outside the photo empty.
      * before: draw the left share (0..1) without adjustments.
+     * plain: leave out the lens's corners and fringes too.
      */
-    draw(width, height, map, adj, { part = null, size = null, before = 0, clip = false, edges = false, show = null, live = false } = {}) {
+    draw(width, height, map, adj, { part = null, size = null, before = 0, clip = false, edges = false, show = null, live = false, plain = false } = {}) {
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
       gl.viewport(0, 0, width, height);
@@ -571,13 +597,20 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       gl.uniform2f(u('u_ay'), map.ay[0], map.ay[1]);
       gl.uniform2f(u('u_texel'), 1 / texSize[0], 1 / texSize[1]);
       // Source pixels per drawn pixel, along the output's x axis.
-      const step = Math.hypot(map.ax[0] * texSize[0], map.ax[1] * texSize[1]) / width;
+      let step = Math.hypot(map.ax[0] * texSize[0], map.ax[1] * texSize[1]) / width;
+      const warped = !isStraight(map);
+      if (warped) { const a = mapPoint(map, 0.5, 0.5), b = mapPoint(map, 0.5 + 1 / width, 0.5); step = Math.hypot((b[0] - a[0]) * texSize[0], (b[1] - a[1]) * texSize[1]); }
+      gl.uniform1i(u('u_warp'), warped ? 1 : 0);
+      gl.uniform3f(u('u_w'), ...map.w);
+      gl.uniform3f(u('u_bend'), map.bend, ...map.side);
+      const setLens = (lens) => { for (const k of ['corners', 'purple', 'green']) gl.uniform1f(u('u_' + k), (lens?.[k] ?? 0) / 100); };
+      setLens(plain ? null : map.lens);
       gl.uniform1f(u('u_lod'), Math.max(0, Math.log2(step)));
       gl.uniform2f(u('u_size'), size?.w ?? width, size?.h ?? height);
       gl.uniform4f(u('u_part'), part?.x ?? 0, part?.y ?? 0, part?.w ?? 1, part?.h ?? 1);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.uniform1i(u('u_edges'), edges ? 1 : 0);
+      gl.uniform1i(u('u_edges'), edges || map.edges ? 1 : 0);
       gl.uniform1i(u('u_clipping'), clip ? 1 : 0);
       setLook(adj, show, live);
       if (adj.noise || adj.noiseColour) {
@@ -590,6 +623,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
         gl.enable(gl.SCISSOR_TEST);
         gl.scissor(0, 0, Math.round(width * before), height);
         setLook({ ...NEUTRAL, curves: null });
+        setLens(null);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         gl.disable(gl.SCISSOR_TEST);
       }

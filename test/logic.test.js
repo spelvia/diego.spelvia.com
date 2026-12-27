@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sniff, safeBaseName } from '../src/lib/image.js';
 import { fitScale, pan, photoBox, visible, zoomTo } from '../src/lib/view.js';
-import { FULL, covered, fitCrop, limitCrop, sourceMap, outputSize, rotateCW, rotateCCW, flipH, flipV } from '../src/lib/geometry.js';
+import { FULL, coverage, freshGeo, fitCrop, limitCrop, sourceMap, outputSize, rotateCW, rotateCCW, flipH, flipV } from '../src/lib/geometry.js';
 
 const b = (...x) => Uint8Array.from([...x, ...Array(32).fill(0)]).subarray(0, 32);
 const s = (str, at = 0) => { const a = new Uint8Array(32); [...str].forEach((c, i) => (a[at + i] = c.charCodeAt(0))); return a; };
@@ -28,7 +28,7 @@ test('safeBaseName strips paths, extensions and odd characters', () => {
 
 const near = (a, e) => a.forEach((v, i) => assert.ok(Math.abs(v - e[i]) < 1e-9, `${a} vs ${e}`));
 const at = (m, x, y) => [m.origin[0] + m.ax[0] * x + m.ay[0] * y, m.origin[1] + m.ax[1] * x + m.ay[1] * y];
-const g0 = { rot: 0, fh: false, fv: false, angle: 0, crop: { ...FULL } };
+const g0 = freshGeo();
 
 test('identity maps output to source', () => {
   const m = sourceMap(g0);
@@ -100,12 +100,13 @@ test('straighten is the same picture before or after turning and flipping', () =
 
 test('crops never reach past a straightened photo', () => {
   for (const angle of [-45, -8, 0.1, 3, 30]) for (const ratio of [1.5, 0.66]) {
-    const c = fitCrop(FULL, angle, ratio);
-    assert.ok(covered(c, angle, ratio) && c.w > 0.3, `${angle} ${JSON.stringify(c)}`);
+    const covered = coverage({ ...g0, angle }, ratio * 1000, 1000);
+    const c = fitCrop(FULL, covered);
+    assert.ok(covered(c) && c.w > 0.3, `${angle} ${JSON.stringify(c)}`);
     assert.ok(Math.abs(c.w / c.h - 1) < 1e-6, 'keeps its shape');
-    assert.ok(!covered({ x: c.x - 0.01, y: c.y - 0.01, w: c.w + 0.02, h: c.h + 0.02 }, angle, ratio), 'as large as possible');
-    assert.ok(covered(limitCrop(c, { ...c, x: 0, y: 0 }, angle, ratio), angle, ratio));
-    assert.ok(covered(fitCrop({ x: 0, y: 0, w: 0.1, h: 0.1 }, angle, ratio), angle, ratio), 'corner box');
+    assert.ok(!covered({ x: c.x - 0.01, y: c.y - 0.01, w: c.w + 0.02, h: c.h + 0.02 }), 'as large as possible');
+    assert.ok(covered(limitCrop(c, { ...c, x: 0, y: 0 }, covered)));
+    assert.ok(covered(fitCrop({ x: 0, y: 0, w: 0.1, h: 0.1 }, covered)), 'corner box');
   }
-  assert.deepEqual(fitCrop(FULL, 0, 1.5), { ...FULL });
+  assert.deepEqual(fitCrop(FULL, coverage(g0, 1500, 1000)), { ...FULL });
 });

@@ -1,10 +1,15 @@
 // Rotation, flip and crop, kept as a small state object:
 //   { rot: 0..3 quarter turns clockwise, fh, fv: flips applied after rotation,
 //     angle: straightening in degrees clockwise, about the centre, applied last,
-//     crop: {x, y, w, h} normalised to the rotated+flipped image's frame }
-// With an angle, a crop is valid only while all of it is covered by the photo.
-// The renderer samples the source through an affine map, so no pixels are
-// copied until export.
+//     crop: {x, y, w, h} normalised to the rotated+flipped image's frame,
+//     tilt: {v, h} perspective: + widens the top, or the right side,
+//     lens: {bend, corners, purple, green} faults of the lens, see LENS,
+//     fill: keep the crop free of empty edges }
+// The crop is kept as it was set. What is shown is readyGeo(): that crop, shrunk
+// until the turned, tilted and bent photo covers all of it. So taking a
+// correction back also brings the crop back.
+// The renderer samples the source through one map, so no pixels are copied
+// until export. Without tilt and bend that map is affine.
 
 export const FULL = Object.freeze({ x: 0, y: 0, w: 1, h: 1 });
 
@@ -29,13 +34,19 @@ function unturn(u, v, angle, ratio) {
 /** Width/height of the oriented photo, from the source size. */
 export const frameRatio = (g, w, h) => (g.rot % 2 ? h / w : w / h);
 
-/** Is every corner of the crop covered by the straightened photo? */
-export function covered(crop, angle, ratio) {
-  const E = 1e-6;
-  return [[0, 0], [1, 0], [0, 1], [1, 1]].every(([i, j]) => {
-    const u = crop.x + i * crop.w, v = crop.y + j * crop.h, [x, y] = unturn(u, v, angle, ratio);
-    return [u, v, x, y].every((n) => n >= -E && n <= 1 + E);
-  });
+const LEAN = 0.4;  // perspective at 100; two of them must stay below 1
+const BEND = 0.2;  // how far the corners move at 100
+/** Sliders for faults of the lens: [key, label, min, max]. */
+export const LENS = [['bend', 'Distortion'], ['corners', 'Dark corners'], ['purple', 'Purple fringes', 0, 100], ['green', 'Green fringes', 0, 100]];
+export const isWarped = (g) => !!(g.tilt?.v || g.tilt?.h || g.lens?.bend);
+
+/** For a photo of w×h: a test whether the photo covers all of a crop. */
+export function coverage(g, w, h) {
+  const E = 1e-6, inside = (p) => p.every((n) => n >= -E && n <= 1 + E), all = sourceMap(g, FULL, { w, h });
+  // Straight edges are inside when their ends are; bent ones need a closer look.
+  const n = g.lens?.bend ? 16 : 1, rim = Array.from({ length: n + 1 }, (_, i) => i / n).flatMap((t) => [[t, 0], [t, 1], [0, t], [1, t]]);
+  return (crop) => inside([crop.x, crop.y, crop.x + crop.w, crop.y + crop.h])
+    && (g.fill === false || rim.every(([i, j]) => inside(mapPoint(all, crop.x + i * crop.w, crop.y + j * crop.h))));
 }
 
 // The largest t in 0..1 that passes, for tests that pass from 0 up to some point.
@@ -47,31 +58,67 @@ function furthest(ok) {
 }
 
 /** Shrink a crop around its centre, keeping its shape, until it is covered. */
-export function fitCrop(crop, angle, ratio) {
+export function fitCrop(crop, covered) {
   const about = (cx, cy) => (t) => ({ x: cx - crop.w * t / 2, y: cy - crop.h * t / 2, w: crop.w * t, h: crop.h * t });
   const cx = crop.x + crop.w / 2, cy = crop.y + crop.h / 2;
   // A centre outside the photo cannot work: use the middle of the photo.
-  const at = covered(about(cx, cy)(0.05), angle, ratio) ? about(cx, cy) : about(0.5, 0.5);
-  const t = furthest((t) => covered(at(t), angle, ratio));
+  const at = covered(about(cx, cy)(0.05)) ? about(cx, cy) : about(0.5, 0.5);
+  const t = furthest((t) => covered(at(t)));
   return t === 1 && cx === at(1).x + crop.w / 2 ? { ...crop } : at(t);
 }
 
 /** Move a covered crop toward another one, as far as it stays covered. */
-export function limitCrop(from, to, angle, ratio) {
+export function limitCrop(from, to, covered) {
   const at = (t) => Object.fromEntries(['x', 'y', 'w', 'h'].map((k) => [k, from[k] + (to[k] - from[k]) * t]));
-  const t = furthest((t) => covered(at(t), angle, ratio));
+  const t = furthest((t) => covered(at(t)));
   return t === 1 ? to : at(t);
 }
 
 /**
- * Affine map from output UV (0..1, y down) to source UV, as origin + axes.
- * size: the source's { w, h }, needed when there is an angle.
+ * The map from output UV (0..1, y down) to source UV. A point (u, v) goes to
+ * (origin + ax u + ay v) / (w0 + w1 u + w2 v), and is then moved along the line
+ * through the middle by the lens correction. See mapPoint().
+ * size: the source's { w, h }, needed when anything is turned, tilted or bent.
  */
 export function sourceMap(g, crop = g.crop, size = null) {
-  const ratio = size ? frameRatio(g, size.w, size.h) : 1;
-  const at = (px, py) => orientedToSource(...unturn(crop.x + px * crop.w, crop.y + py * crop.h, g.angle, ratio), g);
-  const o = at(0, 0), x = at(1, 0), y = at(0, 1);
-  return { origin: o, ax: [x[0] - o[0], x[1] - o[1]], ay: [y[0] - o[0], y[1] - o[1]] };
+  const ratio = size ? frameRatio(g, size.w, size.h) : 1, long = Math.max(1, ratio);
+  const up = LEAN * (g.tilt?.v ?? 0) / 100, right = LEAN * (g.tilt?.h ?? 0) / 100;
+  const at = (px, py) => {
+    const [u, v] = unturn(crop.x + px * crop.w, crop.y + py * crop.h, g.angle, ratio), s = orientedToSource(u, v, g);
+    if (!up && !right) return [...s, 1];
+    // The long side runs from -1 to 1.
+    const w = 1 - up * (v - 0.5) * 2 / long + right * (u - 0.5) * 2 * ratio / long;
+    return [s[0] + (w - 1) / 2, s[1] + (w - 1) / 2, w];
+  };
+  const o = at(0, 0), x = at(1, 0), y = at(0, 1), diagonal = size ? Math.hypot(size.w, size.h) / 2 : 1;
+  return {
+    origin: [o[0], o[1]], ax: [x[0] - o[0], x[1] - o[1]], ay: [y[0] - o[0], y[1] - o[1]], w: [o[2], x[2] - o[2], y[2] - o[2]],
+    bend: -BEND * (g.lens?.bend ?? 0) / 100, side: size ? [size.w / diagonal, size.h / diagonal] : [1, 1], // the corners are at distance 1
+    edges: g.fill === false, lens: g.lens ?? null,
+  };
+}
+export const isStraight = (m) => !m.w[1] && !m.w[2] && !m.bend;
+
+/** Where (u, v) of the output is in the source. The shader does the same sums. */
+export function mapPoint(m, u, v) {
+  const w = m.w[0] + m.w[1] * u + m.w[2] * v, x = (m.origin[0] + m.ax[0] * u + m.ay[0] * v) / w, y = (m.origin[1] + m.ax[1] * u + m.ay[1] * v) / w;
+  if (!m.bend) return [x, y];
+  // Past the corners it stops growing, so the picture never folds over itself.
+  const k = 1 + m.bend * Math.min(1, ((x - 0.5) * m.side[0]) ** 2 + ((y - 0.5) * m.side[1]) ** 2);
+  return [0.5 + (x - 0.5) * k, 0.5 + (y - 0.5) * k];
+}
+/** The way back: [u, v, w]; w is above 0 unless the point is behind the viewer. */
+export function unmapPoint(m, x, y) {
+  if (m.bend) {
+    const r = Math.hypot((x - 0.5) * m.side[0], (y - 0.5) * m.side[1]);
+    let lo = 0, hi = r * 2;
+    for (let i = 0; i < 50; i++) { const t = (lo + hi) / 2; if (t * (1 + m.bend * Math.min(1, t * t)) < r) lo = t; else hi = t; }
+    if (r > 0) { x = 0.5 + (x - 0.5) * lo / r; y = 0.5 + (y - 0.5) * lo / r; }
+  }
+  const ax = [0, 1].map((i) => m.ax[i] - [x, y][i] * m.w[1]), ay = [0, 1].map((i) => m.ay[i] - [x, y][i] * m.w[2]);
+  const a = x * m.w[0] - m.origin[0], b = y * m.w[0] - m.origin[1], det = ax[0] * ay[1] - ax[1] * ay[0];
+  const u = (a * ay[1] - b * ay[0]) / det, v = (b * ax[0] - a * ax[1]) / det;
+  return [u, v, m.w[0] + m.w[1] * u + m.w[2] * v];
 }
 
 export function orientedSize(g, w, h) {
@@ -80,6 +127,7 @@ export function orientedSize(g, w, h) {
 
 /** The map for a part (x, y, w, h: 0..1) of what `m` covers. */
 export const partMap = (m, p) => ({
+  ...m, w: [m.w[0] + m.w[1] * p.x + m.w[2] * p.y, m.w[1] * p.w, m.w[2] * p.h],
   origin: [0, 1].map((i) => m.origin[i] + m.ax[i] * p.x + m.ay[i] * p.y), ax: m.ax.map((v) => v * p.w), ay: m.ay.map((v) => v * p.h),
 });
 export function outputSize(g, w, h, crop = g.crop) {
@@ -90,7 +138,7 @@ export function outputSize(g, w, h, crop = g.crop) {
 export function rotateCW(g) {
   const c = g.crop;
   // Rotating a flipped image: R∘Fh = Fv∘R, so the flips swap.
-  return { ...g, rot: (g.rot + 1) % 4, fh: g.fv, fv: g.fh, crop: { x: 1 - c.y - c.h, y: c.x, w: c.h, h: c.w } };
+  return { ...g, rot: (g.rot + 1) % 4, fh: g.fv, fv: g.fh, tilt: { v: -g.tilt.h || 0, h: g.tilt.v }, crop: { x: 1 - c.y - c.h, y: c.x, w: c.h, h: c.w } };
 }
 
 export function rotateCCW(g) {
@@ -99,15 +147,15 @@ export function rotateCCW(g) {
 
 export function flipH(g) {
   const c = g.crop;
-  return { ...g, fh: !g.fh, angle: -g.angle || 0, crop: { ...c, x: 1 - c.x - c.w } };
+  return { ...g, fh: !g.fh, angle: -g.angle || 0, tilt: { v: g.tilt.v, h: -g.tilt.h || 0 }, crop: { ...c, x: 1 - c.x - c.w } };
 }
 
 export function flipV(g) {
   const c = g.crop;
-  return { ...g, fv: !g.fv, angle: -g.angle || 0, crop: { ...c, y: 1 - c.y - c.h } };
+  return { ...g, fv: !g.fv, angle: -g.angle || 0, tilt: { v: -g.tilt.v || 0, h: g.tilt.h }, crop: { ...c, y: 1 - c.y - c.h } };
 }
 
-export const freshGeo = () => ({ rot: 0, fh: false, fv: false, angle: 0, crop: { ...FULL } });
+export const freshGeo = () => ({ rot: 0, fh: false, fv: false, angle: 0, crop: { ...FULL }, tilt: { v: 0, h: 0 }, lens: { bend: 0, corners: 0, purple: 0, green: 0 }, fill: true });
 
 /** Turn anything (saved state) into valid geometry. */
 export function cleanGeo(v) {
@@ -115,6 +163,10 @@ export function cleanGeo(v) {
   if (!v || typeof v !== 'object') return g;
   if ([0, 1, 2, 3].includes(v.rot)) g.rot = v.rot;
   if (Number.isFinite(v.angle)) g.angle = Math.min(MAX_ANGLE, Math.max(-MAX_ANGLE, v.angle));
+  const num = (n, min = -100, max = 100) => (Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : 0);
+  g.tilt = { v: num(v.tilt?.v), h: num(v.tilt?.h) };
+  for (const [k, , min, max] of LENS) g.lens[k] = num(v.lens?.[k], min, max);
+  g.fill = v.fill !== false;
   g.fh = v.fh === true;
   g.fv = v.fv === true;
   const c = v.crop, ok = c && ['x', 'y', 'w', 'h'].every((k) => Number.isFinite(c[k]));
@@ -124,5 +176,5 @@ export function cleanGeo(v) {
   return g;
 }
 
-/** Edits made on another photo, or an older version, may leave the crop outside this turned one. */
-export const readyGeo = (geo, w, h) => (geo.angle ? { ...geo, crop: fitCrop(geo.crop, geo.angle, frameRatio(geo, w, h)) } : geo);
+/** The geometry as shown: with the crop shrunk to what the photo, of w×h, covers. */
+export const readyGeo = (geo, w, h) => (geo.fill !== false && (geo.angle || isWarped(geo)) ? { ...geo, crop: fitCrop(geo.crop, coverage(geo, w, h)) } : geo);

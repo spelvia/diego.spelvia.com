@@ -47,7 +47,7 @@ await run(async ({ page, tmp, URL_, step, shot, status, slide, read, press, has,
   });
 
   await step('copying crop, masks and spots too, also to a photo of another shape', async () => {
-    await go('a.png'); await page.click('Crop'); await slide('angle', 12); await page.click('Apply'); await sleep(700); await grid(); await page.click('Select none').catch(() => {}); await box('b.png'); await part('Crop and rotation', true); await part('Masks', true); await part('Light and colour', false); await page.click('Apply to 1 photo'); await idle();
+    await go('a.png'); await page.click('Crop'); await slide('angle', 12); await page.click('Apply'); await sleep(700); await grid(); await page.click('Select none').catch(() => {}); await box('b.png'); await part('Crop, rotation and perspective', true); await part('Masks', true); await part('Light and colour', false); await page.click('Apply to 1 photo'); await idle();
     const s = await stored('b.png'); assert.match(s, /^-10,/, 'its own light stays'); assert.match(s, /,1,0,0,0$/, 'one mask'); await go('b.png'); await page.click('Masks'); assert.equal(await page.eval("document.querySelectorAll('[aria-label=Masks] button').length"), 1); await page.click('Crop'); assert.equal(await value('angle'), 12); await page.click('Cancel');
     // Undo while that photo is the open one: it changes on the spot, and can be undone itself.
     await grid(); await page.click('Undo'); await idle(); await page.click('Done'); await page.click('Masks'); assert.equal(await page.eval("document.querySelectorAll('[aria-label=Masks] button').length"), 0); await page.click('Undo'); assert.equal(await page.eval("document.querySelectorAll('[aria-label=Masks] button').length"), 1); await page.click('Redo'); await sleep(700);

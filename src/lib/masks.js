@@ -9,6 +9,8 @@
 // Masks are never changed in place: a new object is a changed mask. That lets
 // the painted ones be cached by their strokes.
 
+import { isStraight, mapPoint, unmapPoint } from './geometry.js';
+
 export const MAX_MASKS = 8;
 export const MASK_SIDE = 1024; // long side of a painted mask
 const MAX_STROKES = 500, MAX_NUMBERS = 4000; // per brush mask, per stroke
@@ -27,16 +29,29 @@ export const strokeFull = (s) => s.pts.length >= MAX_NUMBERS;
 
 /** Between points on the stage and points on the photo. map: see sourceMap(). */
 export function photoSpace(map, box, w, h) {
-  const side = Math.max(w, h), { origin: o, ax, ay } = map, det = ax[0] * ay[1] - ax[1] * ay[0];
+  const side = Math.max(w, h), unit = 1 / (box.s * side), straight = isStraight(map);
+  const back = (x, y) => unmapPoint(map, x * side / w, y * side / h);
+  const toStage = (x, y) => { const [u, v] = back(x, y); return [box.x + u * box.w, box.y + v * box.h]; };
   return {
-    unit: 1 / (box.s * side), // photo units per CSS pixel
-    fromStage(x, y) {
-      const u = (x - box.x) / box.w, v = (y - box.y) / box.h;
-      return [(o[0] + ax[0] * u + ay[0] * v) * w / side, (o[1] + ax[1] * u + ay[1] * v) * h / side];
+    unit, straight, toStage,
+    /** Photo units per CSS pixel at a point of the photo; tilted, that differs. */
+    unitAt(x, y) {
+      if (straight) return unit;
+      const e = 1e-3, a = toStage(x, y), b = toStage(x + e, y), c = toStage(x, y + e);
+      return e / Math.sqrt(Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) || 1e-9);
     },
-    toStage(x, y) {
-      const a = x * side / w - o[0], b = y * side / h - o[1];
-      return [box.x + (a * ay[1] - b * ay[0]) / det * box.w, box.y + (b * ax[0] - a * ax[1]) / det * box.h];
+    fromStage(x, y) {
+      const p = mapPoint(map, (x - box.x) / box.w, (y - box.y) / box.h);
+      return [p[0] * w / side, p[1] * h / side];
+    },
+    /** A line through (x, y) along (dx, dy), right across the photo. */
+    across(x, y, dx, dy) {
+      const k = 1 / (Math.hypot(dx, dy) || 1), n = straight ? 1 : 60, out = [];
+      for (let i = 0; i <= n; i++) {
+        const t = (i / n * 2 - 1) * (straight ? 4 : 1.5) * k, p = [x + dx * t, y + dy * t];
+        if (straight || back(...p)[2] > 0.05) out.push(toStage(...p));
+      }
+      return out;
     },
   };
 }
