@@ -4,12 +4,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { gestures } from '../src/lib/gestures.js';
-import { buildExif, describe, parseTiff, readMetadata } from '../src/lib/metadata.js';
+import { buildExif, describe, parseTiff, readMetadata, takenAt } from '../src/lib/metadata.js';
 import { loadImage } from '../src/lib/image.js';
 import { findPreview } from '../src/lib/preview.js';
 import { peak } from '../src/lib/histogram.js';
 import { BUILT_IN, cleanName, loadCopied, NEUTRAL_LOOK, sameLook, storeCopied } from '../src/lib/presets.js';
-import { autosaveOn, markRestoring, restoreCrashed, setAutosave } from '../src/lib/library.js';
+import { autosaveOn, cleanPhoto, markRestoring, matches, restoreCrashed, setAutosave, sortPhotos } from '../src/lib/library.js';
 import { makeCr3, makeDng, makeHeif } from './fixtures.mjs';
 
 const enc = (s) => new TextEncoder().encode(s);
@@ -124,4 +124,24 @@ test('the largest ordinary JPEG inside a RAW file is found', () => {
   assert.equal(findPreview(new Uint8Array([...sensor, ...junk])), null);
   assert.equal(findPreview(new Uint8Array(large.slice(0, -2))), null, 'cut off');
   assert.equal(findPreview(new Uint8Array(0)), null);
+});
+
+test('stars, flags and dates: stored values are checked, filters and order', () => {
+  const p = (o) => cleanPhoto({ id: 'a', ...o });
+  assert.deepEqual([p({}).stars, p({}).flag, p({}).taken], [0, 0, null]);
+  for (const bad of [6, -1, 2.5, '3', NaN]) assert.equal(p({ stars: bad }).stars, 0);
+  for (const bad of [2, '1', {}]) assert.equal(p({ flag: bad }).flag, 0);
+  assert.equal(p({ taken: 'x' }).taken, null); assert.equal(p({ taken: 0 }).taken, 0);
+  const list = [['IMG_10', 3, 1, 300], ['img_9', 5, 0, 0], ['IMG_2', 0, -1, 100]].map(([name, stars, flag, taken], i) => p({ id: name, name, stars, flag, taken, mod: 200, added: i + 1 }));
+  const names = (l) => l.map((x) => x.name).join();
+  assert.equal(names(sortPhotos(list, 'name')), 'IMG_2,img_9,IMG_10'); assert.equal(names(sortPhotos(list, 'taken')), 'IMG_2,img_9,IMG_10', 'no date: the file date'); assert.equal(names(sortPhotos(list, 'added')), 'IMG_10,img_9,IMG_2');
+  const pass = (flag, stars = 0) => names(list.filter((x) => matches(x, { flag, stars })));
+  assert.equal(pass('all'), 'IMG_10,img_9,IMG_2'); assert.equal(pass('picked'), 'IMG_10'); assert.equal(pass('open'), 'IMG_10,img_9'); assert.equal(pass('none'), 'img_9'); assert.equal(pass('rejected'), 'IMG_2'); assert.equal(pass('all', 4), 'img_9');
+});
+
+test('takenAt reads the date and refuses nonsense', () => {
+  const at = (s) => takenAt({ exif: new Map([[0x9003, { type: 2, count: s.length + 1, data: enc(s + '\0') }]]) });
+  assert.equal(at('2026:12:25 10:20:30'), new Date(2026, 11, 25, 10, 20, 30).getTime());
+  for (const bad of ['0000:00:00 00:00:00', '    :  :     :  :  ', '2026-12-25', '']) assert.equal(at(bad), 0, bad);
+  assert.equal(takenAt(null), 0);
 });

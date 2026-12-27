@@ -175,6 +175,15 @@ export function readMetadata(bytes, format) {
 /** How the camera was held, as an EXIF number (1 is upright), or 0 when the file does not say. */
 export const orientation = (meta) => { const e = meta?.ifd0.get(0x0112); return e?.type === 3 ? e.data[0] : 0; };
 
+/** When a photo was taken, in milliseconds by the camera's own clock, or 0. */
+export function takenAt(meta) {
+  const e = meta?.exif.get(0x9003) ?? meta?.exif.get(0x9004);
+  const m = e?.type === 2 && /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(String.fromCharCode(...e.data.subarray(0, 19)));
+  if (!m || m[1] < 1900) return 0;
+  const t = new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+  return Number.isFinite(t) ? Math.max(1, t) : 0;
+}
+
 /** Short facts for display. */
 export function describe(meta) {
   const text = (e) => e?.type === 2 ? new TextDecoder().decode(e.data).replace(/\0[\s\S]*$/, '').trim() : '';

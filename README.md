@@ -17,6 +17,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 - Camera RAW (LibRaw): decoded at 16 bits, edited at 10 bits per channel with the sensor's highlight headroom. Sensors over 40 MP are decoded at half size. Unsupported formats open the JPEG preview inside the file.
 - Export as JPEG, PNG or WebP with your own file name.
 - Library: open many photos at once and move between them in a filmstrip or grid. Each keeps its own edits, file name and, while the page is open, undo steps.
+- Stars, picks and rejects, with Lightroom's keys; filter by them, and sort by date taken or name.
 - Autosave: photos and their edits are kept in this browser (IndexedDB) and come back when the page is reopened. The app shows the space used and warns when it runs out. It can be turned off, and the copies deleted, in the app. It is a workspace, not a backup: browsers may clear it.
 - Works offline after the first visit.
 
@@ -41,7 +42,7 @@ npm ci --ignore-scripts
 npm run dev        # http://localhost:5173
 npm test               # unit tests
 npm run test:app       # builds, then drives the site in Brave with its production headers (test/browser/all.mjs)
-npm run test:app -- files   # one suite: flows-1, flows-2, files, controls, masks, heal, library, grain
+npm run test:app -- files   # one suite: flows-1, flows-2, files, controls, masks, heal, library, sorting, grain
 RAW_SAMPLES=dir node test/browser/app.mjs   # decodes your own RAW files (raw.pixls.us has CC0 ones)
 npm run build && npx wrangler dev   # serves dist/ with the production headers
 ```

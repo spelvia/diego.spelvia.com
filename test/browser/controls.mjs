@@ -141,7 +141,7 @@ await run(async ({ page, tmp, step, status, open, save, colours, setText, slide,
   await step('view shortcuts, folding, divider, messages', async () => {
     const amount = () => page.eval("document.querySelector('.view .amount').textContent");
     await press('z'); assert.match(await amount(), /%/); await press('+'); const a = parseInt(await amount()); await press('-'); assert.ok(parseInt(await amount()) < a); await press('z'); assert.equal(await amount(), 'Fit');
-    await press('p'); assert.ok(await has('.preset')); await press('e');
+    await press('l'); assert.ok(await has('.preset')); await press('e');
     await slide('exposure', 60); await press('y'); await sleep(100); assert.ok(await has('.line'));
     const half = await read(spots); assert.ok(same([half[G + 1]], [base[G + 1]]) && lum(half[G + 5]) > lum(base[G + 5]) + 10, 'before on the left');
     // In a window, the computer's own cursor can interrupt a drag: allow another try.

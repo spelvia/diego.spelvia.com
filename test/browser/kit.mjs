@@ -72,6 +72,7 @@ export async function run(suite) {
     const colours = (b64, points) => page.eval(`(async () => { const i = await createImageBitmap(new Blob([Uint8Array.from(atob(${JSON.stringify('@')}), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(i.width, i.height).getContext('2d', { willReadFrequently: true }); c.drawImage(i, 0, 0);
       return ${JSON.stringify('#')}.map(([x, y]) => [...c.getImageData(Math.min(i.width - 1, Math.floor(x * i.width)), Math.min(i.height - 1, Math.floor(y * i.height)), 1, 1).data].slice(0, 3)); })()`.replace('"@"', JSON.stringify(b64)).replace('"#"', JSON.stringify(points)));
     const read = async (points) => {
+      await page.wait("!document.querySelector('.arriving')", 'the photo itself, not its small picture');
       await sleep(150);
       await page.settle();
       const { data } = await page.send('Page.captureScreenshot', { format: 'png', clip: { ...await box(), scale: 1 } });

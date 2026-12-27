@@ -1,12 +1,12 @@
 <script>
-  import { onMount } from 'svelte';
-  import { identify, loadImage, makeThumb, outputName, ImageError, RAW_EXTENSIONS } from './lib/image.js';
+  import { onMount, tick } from 'svelte';
+  import { dateOf, inspect, loadImage, outputName, ImageError, RAW_EXTENSIONS } from './lib/image.js';
   import { createRenderer, maxTextureSize, ADJUSTMENTS } from './lib/renderer.js';
   import { NEUTRAL_LOOK, loadCopied, sameLook, scaleLook, storeCopied } from './lib/presets.js';
-  import { buildExif, describe, embedExif } from './lib/metadata.js';
+  import { buildExif, describe, embedExif, takenAt } from './lib/metadata.js';
   import { FULL, MAX_ANGLE, fitCrop, frameRatio, freshGeo, limitCrop, sourceMap, orientedSize, outputSize, rotateCW, rotateCCW, flipH, flipV } from './lib/geometry.js';
   import { FORMATS, exportImage, download } from './lib/exporter.js';
-  import { askToStay, autosaveOn, bytes, cleanEdits, clearLibrary, freeSpace, isEdited, lastOpen, listPhotos, markRestoring, readPhoto, removePhoto, restoreCrashed, savePhoto, setAutosave, setLastOpen } from './lib/library.js';
+  import { SORTS, askToStay, autosaveOn, bytes, cleanEdits, clearLibrary, freeSpace, isEdited, lastOpen, listPhotos, markPhoto, markRestoring, matches, readPhoto, removePhotos, restoreCrashed, savePhoto, setAutosave, setLastOpen, sortPhotos } from './lib/library.js';
   import Library from './lib/Library.svelte';
   import { picture } from './lib/picture.js';
   import { closeScale, fitScale, pan, photoBox, subCrop, visible, zoomTo } from './lib/view.js';
@@ -86,13 +86,17 @@
   let outName = $state('');
   let offline = $state(false);
 
-  // The library: { id, name, size, mod, added, rev, thumb, edited, kept }, and for
+  // The library: { id, name, size, mod, added, rev, thumb, edited, kept, stars, flag, taken }, and for
   // photos the browser does not keep also { file, edits, unsaved }. See library.js.
   let photos = $state.raw([]);
   let current = $state(null); // id of the open photo
   let wanted = $state(null);  // id of the one asked for, while it opens
   let opening = $state(false);
   let grid = $state(false);   // all photos at once
+  let sort = $state('added');
+  let filter = $state.raw({ flag: 'all', stars: 0 });
+  const order = $derived(sortPhotos(photos, sort));
+  const listed = $derived(order.filter((p) => matches(p, filter)));
   let adding = $state.raw(null); // { done, total } while files are added
   let full = $state(false);   // the browser has no room, or keeps nothing
   const histories = new Map(); // undo steps of photos opened before
@@ -128,6 +132,8 @@
     try {
       const m = localStorage.getItem('pandora.metadata');
       if (META.some(([k]) => k === m)) metaMode = m;
+      const s = localStorage.getItem('pandora.sort');
+      if (SORTS.some(([k]) => k === s)) sort = s;
     } catch { /* storage blocked */ }
     copied = loadCopied(localStorage);
     // Resolves once the offline copy is saved (see main.js).
@@ -217,6 +223,8 @@
     try {
       await savePhoto(p, edits, file);
       patchPhoto(id, { kept: true, file: undefined, edits: undefined, unsaved: false });
+      const now = findPhoto(id); // marked while it was being written
+      if (now && (now.stars !== p.stars || now.flag !== p.flag)) await markPhoto(id, { stars: now.stars, flag: now.flag });
       return true;
     } catch {
       // Private window, storage full or blocked. Closing the page then asks first.
@@ -232,6 +240,7 @@
     busy = true;
     photos = await listPhotos().catch(() => []);
     busy = false;
+    findDates();
     if (!photos.length || img) return;
     const crashed = restoreCrashed(), last = findPhoto(crashed) ?? findPhoto(lastOpen()) ?? photos.at(-1);
     if (crashed !== null) lastPhoto = last; // it may have crashed the page: ask
@@ -244,7 +253,7 @@
     const stored = await listPhotos().catch(() => null);
     if (!stored || busy || adding) return;
     const here = new Map(photos.map((p) => [p.id, p])), ids = new Set(stored.map((p) => p.id));
-    const list = stored.map((p) => { const old = here.get(p.id); return old && (old.rev === p.rev || p.id === current) ? old : p; });
+    const list = stored.map((p) => { const old = here.get(p.id); return !old ? p : p.id === current ? { ...old, stars: p.stars, flag: p.flag, taken: p.taken } : old.rev === p.rev ? old : p; });
     for (const p of photos) if (!ids.has(p.id) && (!p.kept || p.id === current)) list.push(p.kept ? { ...p, kept: false, file: session.file, edits: { ...JSON.parse(committed), outName } } : p);
     photos = list.sort((a, b) => a.added - b.added);
   }
@@ -277,16 +286,31 @@
     if (!p || busy) return;
     const now = id === current && img ? isEdited(JSON.parse(committed)) : p.edited;
     if (now && !confirm(`Remove ${p.name} and its edits? Your original file is not touched.`)) return;
-    const i = photos.indexOf(p), next = photos[i + 1] ?? photos[i - 1], was = id === current;
+    const next = beside(id, 1) ?? beside(id, -1) ?? photos.find((q) => q.id !== id), was = id === current;
     if (was) closePhoto();
     if (lastPhoto?.id === id) { lastPhoto = null; markRestoring(null); }
     photos = photos.filter((q) => q.id !== id);
     histories.delete(id);
     full = false;
-    if (!await deleted(removePhoto(id))) return;
+    if (!await deleted(removePhotos([id]))) return;
     if (was && next) await show(next.id, grid);
     if (!photos.length) grid = false;
     if (!error) notice = `Removed ${p.name}.`;
+  }
+  const rejected = $derived(photos.filter((p) => p.flag === -1));
+  async function removeRejected() {
+    const n = rejected.length, ids = new Set(rejected.map((p) => p.id)), was = ids.has(current);
+    if (busy || !n || !confirm(`Remove ${n === 1 ? 'the rejected photo' : `the ${n} rejected photos`} and any edits? Your original files are not touched.`)) return;
+    if (was) closePhoto();
+    if (ids.has(lastPhoto?.id)) { lastPhoto = null; markRestoring(null); }
+    photos = photos.filter((p) => !ids.has(p.id));
+    for (const id of ids) histories.delete(id);
+    full = false;
+    if (!photos.length) grid = false;
+    if (filter.flag === 'rejected') filter = { ...filter, flag: 'all' };
+    if (!await deleted(removePhotos([...ids]))) return;
+    if (was && photos.length) await show((listed[0] ?? order[0]).id, grid);
+    if (!error) notice = `Removed ${plural(n)}.`;
   }
   async function removeAll() {
     if (busy || !confirm(`Remove all ${photos.length} photos and their edits? Your original files are not touched.`)) return;
@@ -411,12 +435,59 @@
       opening = busy = false;
     }
   }
+  /** The next (1) or previous (-1) photo that passes the filter, also from one that does not. */
+  function beside(id, by) {
+    for (let i = order.findIndex((p) => p.id === id) + by; i >= 0 && i < order.length; i += by) if (matches(order[i], filter)) return order[i];
+  }
   function step(by) {
-    const next = photos[photos.findIndex((p) => p.id === wanted) + by];
+    const next = beside(wanted, by);
     if (next) show(next.id);
   }
 
-  const entry = (file) => ({ id: crypto.randomUUID(), name: file.name || 'image', size: file.size, mod: file.lastModified, added: Math.max(Date.now(), (photos.at(-1)?.added ?? 0) + 1), rev: 0, thumb: null, edited: false, kept: false });
+  // ---- stars, flags, order -----------------------------------------------------
+
+  function mark(id, marks) {
+    if (!findPhoto(id)) return;
+    patchPhoto(id, marks);
+    if (findPhoto(id).kept) saving = saving.then(() => markPhoto(id, marks)).catch(() => { notice = 'This browser would not keep that mark.'; });
+    else if (id === current) unsaved = true;
+    else patchPhoto(id, { unsaved: true });
+  }
+
+  /** 0 to 5, P, X and U; with Shift also on to the next photo. In the grid: the photo in focus. */
+  function markKey(e) {
+    const n = /^(?:Digit|Numpad)([0-5])$/.exec(e.code)?.[1], k = e.key.toLowerCase();
+    const marks = n ? { stars: +n } : { p: { flag: 1 }, x: { flag: -1 }, u: { flag: 0 } }[k];
+    if (!marks || !photos.length || (k === 'x' && painting && !grid)) return false;
+    const id = (grid && e.target.closest?.('.pic')?.dataset.id) || wanted;
+    if (!id) return false;
+    e.preventDefault();
+    const next = beside(id, 1) ?? beside(id, -1);
+    mark(id, marks);
+    if (!grid) { if (e.shiftKey && mode !== 'crop' && beside(id, 1)) show(beside(id, 1).id); return true; }
+    // Stay in the grid, also when the photo no longer passes the filter.
+    tick().then(() => { const to = e.shiftKey || !listed.some((p) => p.id === id) ? next?.id : id; document.querySelector(`.gallery .pic[data-id="${to}"]`)?.focus(); });
+    return true;
+  }
+
+  function setSort(by) {
+    sort = by;
+    try { localStorage.setItem('pandora.sort', by); } catch { /* storage blocked */ }
+    findDates();
+  }
+  // Photos added before dates were noted.
+  let finding = false;
+  async function findDates() {
+    if (sort !== 'taken' || finding) return;
+    finding = true;
+    for (let p; sort === 'taken' && (p = photos.find((q) => q.taken === null));) {
+      const file = p.file ?? (await readPhoto(p.id).catch(() => null))?.file;
+      mark(p.id, { taken: file ? await dateOf(file) : 0 });
+    }
+    finding = false;
+  }
+
+  const entry = (file) => ({ id: crypto.randomUUID(), name: file.name || 'image', size: file.size, mod: file.lastModified, added: Math.max(Date.now(), (photos.at(-1)?.added ?? 0) + 1), rev: 0, thumb: null, edited: false, kept: false, stars: 0, flag: 0, taken: null });
   const already = (file) => photos.find((p) => p.name === file.name && p.size === file.size && p.mod === file.lastModified);
 
   /** Open a file that is not in the library yet and add it. Returns what went wrong, or ''. */
@@ -424,7 +495,7 @@
     notice = `Opening ${file.name}…`;
     busy = true;
     try {
-      const loaded = await loadImage(file, maxTex), p = { ...entry(file), file, edits: null };
+      const loaded = await loadImage(file, maxTex), p = { ...entry(file), taken: takenAt(loaded.meta), file, edits: null };
       await settle(loaded, p.id, file, null);
       wanted = p.id;
       photos = [...photos, p];
@@ -456,6 +527,7 @@
         !confirm(`These photos take ${bytes(need)}, and this browser has room for about ${bytes(room)}. Those that do not fit stay only until you close the page. Add them anyway?`)) return;
       askToStay();
     }
+    filter = { flag: 'all', stars: 0 }; // or the new ones could be hidden
     const refused = [];
     let rest = files.filter((f) => !already(f)), at = 0;
     // The first good one opens; the others follow while it can be edited.
@@ -474,7 +546,7 @@
     while (queue.length) {
       const file = queue.shift(), before = emptied;
       try {
-        const thumb = await makeThumb(file, await identify(file)), p = { ...entry(file), thumb, file, edits: cleanEdits(null) };
+        const p = { ...entry(file), ...await inspect(file), file, edits: cleanEdits(null) };
         if (before === emptied && !already(file)) { photos = [...photos, p]; added++; await store(p.id, p.edits, file); }
       } catch (e) { refused.push([file.name, e instanceof ImageError ? e.message : 'The image could not be opened.']); }
       adding = { ...adding, done: adding.done + 1 };
@@ -674,6 +746,7 @@
     const bitmap = img.bitmap;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
+      if (img?.bitmap !== bitmap) return; // closed meanwhile
       try {
         if (renderer && renderer.canvas !== canvas) { renderer.destroy(); renderer = null; }
         if (!renderer) { renderer = createRenderer(canvas); renderer.canvas = canvas; }
@@ -888,6 +961,7 @@
     const mod = e.metaKey || e.ctrlKey;
     // Text fields keep their own undo and typing keys.
     if (e.target instanceof HTMLInputElement && e.target.type === 'text' && !(mod && ['s', 'o'].includes(e.key.toLowerCase()))) return;
+    if (e.target instanceof HTMLSelectElement && !mod) return; // typing picks an option there
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
     else if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); fileInput?.click(); }
@@ -899,9 +973,10 @@
     else if (e.key === '?') help = true;
     else if (mod || e.altKey) return;
     else if (e.key.toLowerCase() === 'g' && photos.length) { if (mode === 'crop') setTab('edit'); grid = !grid || !img; }
-    else if (grid) { if (e.key === 'Escape' && img) grid = false; else if (img && 'pehmc'.includes(e.key.toLowerCase())) setTab({ p: 'presets', e: 'edit', h: 'heal', m: 'masks', c: 'crop' }[e.key.toLowerCase()]); }
+    else if (markKey(e)) return;
+    else if (grid) { if (e.key === 'Escape' && img) grid = false; else if (img && 'lehmc'.includes(e.key.toLowerCase())) setTab({ l: 'presets', e: 'edit', h: 'heal', m: 'masks', c: 'crop' }[e.key.toLowerCase()]); }
     else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && mode !== 'crop' && !e.defaultPrevented && !e.target.closest?.('input, [role=slider], [role=application]')) step(e.key === 'ArrowRight' ? 1 : -1);
-    else if (img && { p: 1, e: 1, h: 1, m: 1, c: 1 }[e.key.toLowerCase()]) setTab({ p: 'presets', e: 'edit', h: 'heal', m: 'masks', c: 'crop' }[e.key.toLowerCase()]);
+    else if (img && { l: 1, e: 1, h: 1, m: 1, c: 1 }[e.key.toLowerCase()]) setTab({ l: 'presets', e: 'edit', h: 'heal', m: 'masks', c: 'crop' }[e.key.toLowerCase()]);
     else if (img && mode !== 'crop' && e.key.toLowerCase() === 'z') toggleZoom();
     else if (img && mode !== 'crop' && (e.key === '+' || e.key === '=')) zoomBy(1.5);
     else if (img && mode !== 'crop' && e.key === '-') zoomBy(1 / 1.5);
@@ -968,6 +1043,7 @@
     {/if}
     <div class="row">
       {#if img && !grid}<button class="pill ghost" onclick={() => remove(current)} disabled={busy}>Remove this photo</button>{/if}
+      {#if rejected.length}<button class="pill ghost" onclick={removeRejected} disabled={busy}>Remove {rejected.length} rejected</button>{/if}
       {#if photos.length > 1}<button class="pill ghost" onclick={removeAll} disabled={busy}>Remove all {photos.length}</button>{/if}
     </div>
   </div>
@@ -1040,11 +1116,11 @@
         {/if}
       {/if}
       {#if arriving?.thumb && !grid}<div class="arriving"><img alt="" {@attach picture(arriving.thumb)} /></div>{/if}
-      {#if grid}<Library grid {photos} current={wanted} {adding} busy={busy && !opening} onpick={show} onremove={remove} ongrid={() => (grid = false)} canclose={!!img} />{/if}
+      {#if grid}<Library grid photos={listed} total={photos.length} current={wanted} {adding} busy={busy && !opening} {filter} {sort} onfilter={(f) => (filter = f)} onsort={setSort} onpick={show} onremove={remove} ongrid={() => (grid = false)} canclose={!!img} />{/if}
       {#if dragging && !glError}<div class="drop" aria-hidden="true"><span>Drop to open</span></div>{/if}
     </section>
     {#if !grid && (photos.length > 1 || (photos.length && !img))}
-      <Library {photos} current={wanted} {adding} busy={busy && !opening} onpick={show} ongrid={() => { if (mode === 'crop') setTab('edit'); grid = true; }} />
+      <Library photos={listed} total={photos.length} current={wanted} marked={findPhoto(wanted)} {adding} busy={busy && !opening} {filter} onfilter={(f) => (filter = f)} onmark={(m) => mark(wanted, m)} onpick={show} ongrid={() => { if (mode === 'crop') setTab('edit'); grid = true; }} />
     {/if}
 
     <aside class="panel" aria-label="Edit controls">

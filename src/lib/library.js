@@ -1,7 +1,8 @@
 // The library: photos and their edits, kept in this browser's IndexedDB so
 // closing or reloading the page loses nothing. Never sent anywhere.
 //   files:  id -> the original file, written once
-//   photos: { id, name, size, mod, added, rev, thumb, edits }, small, rewritten after each change
+//   photos: { id, name, size, mod, added, rev, thumb, edits, stars, flag, taken }, small, rewritten after each change
+//           stars 0-5; flag 1 picked, -1 rejected; taken: ms, 0 not in the file, null not looked up yet
 import { NEUTRAL_LOOK, cleanLook, sameLook } from './presets.js';
 import { cleanGeo, freshGeo } from './geometry.js';
 import { cleanMasks } from './masks.js';
@@ -76,8 +77,30 @@ export function cleanPhoto(p) {
   return {
     id: p.id, name: typeof p.name === 'string' && p.name ? p.name.slice(0, 255) : 'image',
     size: num(p.size), mod: num(p.mod), added: num(p.added), rev: num(p.rev),
-    thumb: p.thumb instanceof Blob ? p.thumb : null, edited: isEdited(edits), kept: true,
+    thumb: p.thumb instanceof Blob ? p.thumb : null, edited: isEdited(edits), kept: true, ...cleanMarks(p),
   };
+}
+
+const cleanMarks = (p) => ({
+  stars: [1, 2, 3, 4, 5].includes(p.stars) ? p.stars : 0, flag: [1, -1].includes(p.flag) ? p.flag : 0,
+  taken: Number.isFinite(p.taken) && p.taken >= 0 ? p.taken : null,
+});
+
+/** Change { stars, flag, taken } of a stored photo, and nothing else of it. */
+export const markPhoto = (id, marks) => transact('readwrite', ({ photos }) => {
+  const r = photos.get(id);
+  r.onsuccess = () => { if (r.result) photos.put({ ...r.result, ...marks, rev: Date.now() }); };
+});
+
+export const FLAGS = [['all', 'All photos'], ['picked', 'Picked'], ['open', 'Not rejected'], ['none', 'No flag'], ['rejected', 'Rejected']];
+export const SORTS = [['added', 'As added'], ['taken', 'Date taken'], ['name', 'Name']];
+export const matches = (p, { flag, stars }) => p.stars >= stars &&
+  { all: true, picked: p.flag === 1, open: p.flag !== -1, none: p.flag === 0, rejected: p.flag === -1 }[flag];
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+/** A sorted copy. Photos without a date in the file go by the date of the file. */
+export function sortPhotos(photos, by) {
+  const when = (p) => p.taken || p.mod || p.added;
+  return [...photos].sort((a, b) => (by === 'name' ? byName.compare(a.name, b.name) : by === 'taken' ? when(a) - when(b) : 0) || a.added - b.added);
 }
 
 /** The original file of a photo and its checked edits, or null. */
@@ -93,17 +116,18 @@ export async function readPhoto(id) {
  * Save a photo's entry. The file is written only when it is not there yet: the
  * first time, or after another tab removed it. Edits never stay without their photo.
  */
-export function savePhoto({ id, name, size, mod, added, thumb }, edits, file) {
+export function savePhoto({ id, name, size, mod, added, thumb, stars, flag, taken }, edits, file) {
   return transact('readwrite', ({ photos, files }) => {
-    const key = files.getKey(id);
-    key.onsuccess = () => {
+    const key = files.getKey(id), old = photos.get(id);
+    old.onsuccess = () => {
       if (key.result === undefined) files.put(file, id);
-      photos.put({ id, name, size, mod, added, rev: Date.now(), thumb, edits });
+      // Marks already stored stay: another tab may have changed them.
+      photos.put({ id, name, size, mod, added, rev: Date.now(), thumb, edits, ...cleanMarks(old.result ?? { stars, flag, taken }) });
     };
   });
 }
 
-export const removePhoto = (id) => transact('readwrite', ({ photos, files }) => { photos.delete(id); files.delete(id); });
+export const removePhotos = (ids) => transact('readwrite', ({ photos, files }) => { for (const id of ids) { photos.delete(id); files.delete(id); } });
 export const clearLibrary = () => transact('readwrite', ({ photos, files }) => { photos.clear(); files.clear(); });
 
 /** Bytes this site may still store, by the browser's estimate, or null. */

@@ -138,8 +138,16 @@ await run(async ({ page, tmp, URL_, step, shot, status, slide, read, press, has,
     await page.send('Emulation.clearDeviceMetricsOverride');
   });
 
+  await step('removing a photo while a drawing of it is still waiting', async () => {
+    // Hold drawing back, ask for one, remove the photo, then let the drawing run.
+    await press('Escape'); if (await has('.gallery')) await page.click('Done'); await page.click('Edit'); const name = await now();
+    await page.eval("(() => { const raf = window.requestAnimationFrame, stop = window.cancelAnimationFrame; let id = 1e6; window.waiting = new Map(); window.requestAnimationFrame = (f) => { waiting.set(++id, f); return id; }; window.cancelAnimationFrame = (i) => waiting.delete(i); window.release = () => { window.requestAnimationFrame = raf; window.cancelAnimationFrame = stop; const all = [...waiting.values()]; waiting.clear(); all.forEach((f) => f(performance.now())); }; })()");
+    await slide('exposure', 44); await sleep(50); await page.click('Export'); await sleep(50); await page.click('Remove this photo'); await sleep(50); await page.eval('release()'); await idle();
+    assert.equal(await has('.frame canvas'), true, `another photo opens after ${name}: ${await page.eval("document.querySelector('.stage').textContent.trim().slice(0, 80)")}`); assert.notEqual(await now(), name);
+  });
+
   await step('remove all: asks, then nothing is left', async () => {
-    page.dialogs.length = 0; await page.click('Remove all 5'); await sleep(400); assert.match(page.dialogs.join(), /Remove all 5 photos/); assert.deepEqual(await stored(), { photos: [], files: 0 });
+    page.dialogs.length = 0; await page.click('Export'); await page.click('Remove all 4'); await sleep(400); assert.match(page.dialogs.join(), /Remove all 4 photos/); assert.deepEqual(await stored(), { photos: [], files: 0 });
     await page.goto(URL_); await sleep(400); assert.equal(await has('.frame'), false); assert.equal(await has('.strip'), false);
     await pick(photo); await page.wait("!!document.querySelector('#exposure')", 'a new start');
   });
