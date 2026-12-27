@@ -301,7 +301,9 @@
     if (await deleted(clearLibrary())) notice = 'The library is empty. The copies were deleted.';
   }
   async function deleted(work) {
+    busy = true; // nothing else opens until the copy is gone
     try { await saving; await work; measure(); return true; } catch { error = 'The saved copy could not be deleted. Clear this site\'s data in your browser settings.'; return false; }
+    finally { busy = false; }
   }
 
   function closePhoto() {
