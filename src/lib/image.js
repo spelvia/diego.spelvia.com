@@ -3,7 +3,7 @@
 // size-limited, and decoded by the browser's own image decoder into an
 // ImageBitmap. Nothing is sent anywhere; the page's CSP forbids network access.
 
-import { orientation, readMetadata } from './metadata.js';
+import { orientation, readMetadata, takenAt } from './metadata.js';
 import { findPreview } from './preview.js';
 
 export const MAX_FILE_BYTES = 200 * 1024 * 1024; // 200 MB
@@ -77,13 +77,22 @@ function drawTurned(b, w, h, turn) {
 export const THUMB = 320;
 
 /**
- * A small JPEG of a file for the filmstrip, without opening it fully. RAW files
- * use the preview inside them; null when there is none.
+ * What the filmstrip needs of a file, without opening it fully: { thumb, taken }.
+ * RAW files use the preview inside them; thumb is null when there is none.
  */
-export async function makeThumb(file, format) {
+export async function inspect(file) {
+  const format = await identify(file), all = new Uint8Array(await file.arrayBuffer()), meta = readMetadata(all, format);
+  return { thumb: await makeThumb(file, format, all, meta), taken: takenAt(meta) };
+}
+/** Only the date, for photos added before dates were noted. */
+export async function dateOf(file) {
+  try { return takenAt(readMetadata(new Uint8Array(await file.arrayBuffer()), await identify(file))); } catch { return 0; }
+}
+
+async function makeThumb(file, format, all, meta) {
   let source = file, turn = 0;
   if (format === 'raw') {
-    const all = new Uint8Array(await file.arrayBuffer()), found = previewOf(all, readMetadata(all, 'raw'));
+    const found = previewOf(all, meta);
     if (!found) return null;
     ({ turn } = found);
     source = new Blob([found.preview]);

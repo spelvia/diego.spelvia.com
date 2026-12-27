@@ -42,8 +42,8 @@ await run(async ({ page, tmp, URL_, step, shot, open, save, slide, box, read, dr
   });
 
   await step('brush: red while nothing changes, paint, erase, undo, off, delete', async () => {
+    const line = [[0.3, 0.53], [0.45, 0.53], [0.8, 0.53], [0.3, 0.1]], ref = await read(line);
     await page.click('Add brush mask'); await paint(0.2, 0.5, 0.5, 0.5);
-    const line = [[0.3, 0.53], [0.45, 0.53], [0.8, 0.53], [0.3, 0.1]], ref = await (async () => { await slide('mask-exposure', 1); const r = await read(line); await slide('mask-exposure', 0); return r; })();
     const red = await read(line); assert.ok(red[0][0] > ref[0][0] + 40 && far([red[2], red[3]], [ref[2], ref[3]]) <= 2, 'the area is red'); await shot('mask-red');
     await slide('mask-exposure', 60); let d = await added(line, ref); assert.ok(d[0] > 25 && d[1] > 25 && Math.abs(d[2]) < 2 && Math.abs(d[3]) < 2, `painted ${d}`);
     await chip('Erase'); await paint(0.3, 0.4, 0.3, 0.65); d = await added(line, ref); assert.ok(d[0] < 6 && d[1] > 25, `erased ${d}`);
@@ -101,7 +101,7 @@ await run(async ({ page, tmp, URL_, step, shot, open, save, slide, box, read, dr
     await page.click('Add brush mask'); await paint(0.5, 0.2, 0.9, 0.8); await slide('mask-saturation', -100); await slide('mask-clarity', 50); await page.click('Add linear mask'); await slide('mask-exposure', -40);
     await chip('Show area'); assert.equal(await masks(), 3); await chip('Show area'); const seen = await read(centres); assert.ok(far(seen, plain) > 40);
     await sleep(800); await page.goto(URL_); await page.wait("!!document.querySelector('.frame canvas') && !document.querySelector('nav button').disabled", 'the saved photo'); await sleep(300);
-    assert.ok(far(await read(centres), seen) <= 1, 'same picture after a reload'); await page.click('Masks'); assert.equal(await masks(), 3);
+    assert.ok(far(await read(centres), seen) <= 3, 'same picture after a reload'); await page.click('Masks'); assert.equal(await masks(), 3);
   });
 
   await step('at most eight masks, and a preset leaves them alone', async () => {

@@ -229,6 +229,7 @@ footer .fine { margin: 0; }
   .open .wordmark { font-size: 1.6rem; }
   /* Messages float over the photo, so nothing moves when one appears. */
   .open footer { position: absolute; top: 3.6rem; left: 0.6rem; right: 0.6rem; z-index: 3; background: var(--paper); border: 1px solid var(--ink); }
+  .all footer { top: auto; bottom: calc(4.4rem + env(safe-area-inset-bottom)); } /* the grid has its buttons at the top */
 }
 
 @media (prefers-reduced-motion: reduce) {
