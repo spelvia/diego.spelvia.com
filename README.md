@@ -17,6 +17,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 - Camera RAW (LibRaw): decoded at 16 bits, edited at 10 bits per channel with the sensor's highlight headroom. On phones and computers with little memory, sensors over 40 MP are decoded at half size. Unsupported formats open the JPEG preview inside the file.
 - Export as JPEG, PNG or WebP with your own file name, or on computers as TIFF with 16 bits per colour. For that, RAW files are decoded again at full depth, so opening a photo needs no more memory than before.
 - Library: open many photos at once and move between them in a filmstrip or grid. Each keeps its own edits, file name and, while the page is open, undo steps.
+- Two modes over the same edit, Darkroom (sliders) and IDE (code). In IDE mode the look is a file in [Pandora](https://github.com/jovanfrandika/pandorabox), a YAML language with values, formulas and rules that depend on the photo. Moving a slider changes one line and leaves comments and other formulas alone. Copied to other photos, the formulas are worked out again for each. Files are kept in this browser (`localStorage`) and can be imported and downloaded.
 - Stars, picks and rejects, with Lightroom's keys; filter by them, and sort by date taken or name.
 - Lens and perspective: distortion, dark corners, colour fringes, and leaning buildings; masks and spots stay on their subject.
 - Many at once: copy edits to selected photos, mark or remove them, and export them in a ZIP file made in the browser.
@@ -33,6 +34,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 - **No third parties.** No analytics, CDNs or remote fonts.
 - **Isolation.** COOP/COEP/CORP same-origin, `frame-ancestors 'none'`, a deny-all Permissions-Policy, HSTS, `Referrer-Policy: no-referrer`.
 - **Untrusted input.** Files are identified by magic bytes, capped at 200 MB, and scaled to at most 64 MP, or ~16.7 MP on phones, tablets and computers with little memory. SVG is rejected. Preset files are validated field by field. File names are cleaned.
+- **Code is data.** Pandora files are read by [Pandorabox](https://github.com/jovanfrandika/pandorabox), which has its own small formula parser and never runs them as JavaScript. The editor is a plain text field; code is shown as text, never as HTML.
 - **The library stays on the device**, as the original files with their metadata, readable by anyone using that browser profile. Saved edits are validated when read back.
 - **Metadata is removed on export by default.** Keeping it is a choice, with or without location. It is rebuilt from an allow-list of EXIF tags, never copied: maker notes, thumbnails, XMP and IPTC are always dropped.
 - **Supply chain.** Exact versions, `ignore-scripts`, `npm audit` in CI, GitHub Actions pinned by commit SHA, Dependabot.
@@ -44,7 +46,7 @@ npm ci --ignore-scripts
 npm run dev        # http://localhost:5173
 npm test               # unit tests
 npm run test:app       # builds, then drives the site in Brave with its production headers (test/browser/all.mjs)
-npm run test:app -- files   # one suite: flows-1, flows-2, files, controls, masks, heal, library, sorting, batch, lens, tiff, grain
+npm run test:app -- files   # one suite: flows-1, flows-2, files, controls, masks, heal, library, sorting, batch, lens, tiff, ide, grain
 RAW_SAMPLES=dir node test/browser/app.mjs   # decodes your own RAW files (raw.pixls.us has CC0 ones)
 npm run build && npx wrangler dev   # serves dist/ with the production headers
 ```

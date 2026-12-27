@@ -30,6 +30,9 @@
   import Presets from './lib/Presets.svelte';
   import Split from './lib/Split.svelte';
   import Shortcuts from './lib/Shortcuts.svelte';
+  import Ide from './lib/Ide.svelte';
+  import { EXAMPLES } from './lib/examples.js';
+  import { MAX_TEXT, UNTITLED, cleanPath, codeFor, factsOf, followSliders, loadFiles, refit, runCode } from './lib/code.js';
 
   const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp,image/heic,image/heif,' +
     RAW_EXTENSIONS.map((e) => '.' + e).join(',');
@@ -55,6 +58,10 @@
   let spotSize = $state(20);
   let spotLive = $state(false); // one is being dragged
   let tried = []; // sources already offered for the selected spot
+  let code = $state.raw(null); // the Pandora file behind the sliders, see code.js; replaced, never changed in place
+  let facts = $state.raw({}); // what formulas can ask about this photo
+  let files = $state.raw({}); // your Pandora files: { path: text }
+  let ide = $state(false); // IDE mode, instead of the sliders ("Darkroom")
   let pointer = $state.raw(null); // the mouse over the stage, for the brush outline
 
   let tab = $state('edit');
@@ -142,6 +149,8 @@
       const s = localStorage.getItem('pandora.sort');
       if (SORTS.some(([k]) => k === s)) sort = s;
     } catch { /* storage blocked */ }
+    try { ide = localStorage.getItem('pandora.mode') === 'ide'; } catch { /* storage blocked */ }
+    files = loadFiles(localStorage);
     copied = loadCopied(localStorage);
     // Resolves once the offline copy is saved (see main.js).
     navigator.serviceWorker?.ready.then(() => (offline = true));
@@ -154,7 +163,7 @@
   // ---- history -------------------------------------------------------------
 
   function snapshot() {
-    return JSON.stringify({ adj: $state.snapshot(adj), geo: $state.snapshot(geo), masks, spots, applied });
+    return JSON.stringify({ adj: $state.snapshot(adj), geo: $state.snapshot(geo), masks, spots, applied, code });
   }
   function restore(s) {
     const v = JSON.parse(s);
@@ -163,9 +172,13 @@
     masks = v.masks;
     spots = v.spots;
     applied = v.applied;
+    code = v.code ?? null;
     committed = s;
   }
   function commit() {
+    clearTimeout(typing);
+    // The sliders moved: the same change in the code. Not possible while it has mistakes.
+    if (code && !sameLook(adj, code.look)) code = followSliders(code, $state.snapshot(adj), facts, shelf) ?? code;
     // Once edited by hand, the picture is no longer "that preset".
     if (applied && !sameLook(adj, scaleLook(applied.look, applied.amount / 100))) applied = null;
     const now = snapshot();
@@ -213,8 +226,7 @@
 
   async function saveOnce(picture) {
     if (!session) return;
-    const mine = session, at = committed, { adj, geo, masks, spots, applied } = JSON.parse(at);
-    const edits = { adj, geo, masks, spots, applied, outName };
+    const mine = session, at = committed, edits = { ...JSON.parse(at), outName }, { adj, geo, masks, spots } = edits;
     let thumb = null, base = null;
     if (picture) {
       try {
@@ -353,7 +365,7 @@
     img = null;
     proxy?.destroy();
     proxy = null;
-    applied = hovered = maskId = spotId = null;
+    applied = hovered = maskId = spotId = code = null;
     masks = [];
     spots = [];
     past = [];
@@ -387,6 +399,7 @@
   /** Put a decoded photo on the stage. edits: null for a new one. */
   async function settle(loaded, id, file, edits) {
     const small = await createProxy(loaded.bitmap).catch(() => null); // previews only
+    const known = await factsOf(file, { loaded }).catch(() => ({}));
     await leave();
     img?.bitmap.close();
     proxy?.destroy();
@@ -394,6 +407,8 @@
     proxy = small;
     outName = edits?.outName || `${loaded.name}-pandora`;
     applied = edits?.applied ?? null;
+    code = edits?.code ?? null;
+    facts = known;
     hovered = null;
     zoom = null;
     picking = false;
@@ -465,7 +480,7 @@
   let undone = $state.raw(null); // what the last copying replaced: [{ id, before, after, thumb }]
   let readyFiles = $state.raw(null); // exported Files waiting for a second tap on Share
 
-  const now = (e) => { const { adj, geo, masks, spots, applied } = cleanEdits(e); return JSON.stringify({ adj, geo, masks, spots, applied }); };
+  const now = (e) => { const { adj, geo, masks, spots, applied, code } = cleanEdits(e); return JSON.stringify({ adj, geo, masks, spots, applied, code }); };
   const openEdits = () => ({ ...JSON.parse(committed), outName });
   const readAny = async (p) => (p.id === current && session ? { file: session.file, edits: cleanEdits(openEdits()) }
     : p.kept ? readPhoto(p.id) : { file: p.file, edits: cleanEdits(p.edits) });
@@ -501,7 +516,7 @@
     const { failed, stopped } = await run('Copying edits', chosen.filter((p) => p.id !== current), async (p) => {
       const saved = await readAny(p);
       if (!saved) throw new Error('It is no longer in this browser\'s storage.');
-      const after = withParts(saved.edits, from, parts), { thumb, base } = await thumbWith(p.base, saved.file, after, maxTex);
+      const copy = withParts(saved.edits, from, parts), after = parts.look ? await refit(copy, saved.file, shelf, maxTex) : copy, { thumb, base } = await thumbWith(p.base, saved.file, after, maxTex);
       await putEdits(p, after, thumb, base);
       before.push({ id: p.id, before: saved.edits, after: now(after), thumb: p.thumb });
     });
@@ -644,7 +659,8 @@
   const queue = []; // files waiting to be added
   let emptied = 0; // counts 'Remove all', so a file being read then is not added after it
   async function add(list) {
-    const files = [...list];
+    const script = [...list].find(isCode), files = [...list].filter((f) => !isCode(f));
+    if (script && !files.length && !busy) return openCode(script);
     if (!files.length || glError || busy) return;
     error = '';
     if (files.length === 1) {
@@ -850,7 +866,7 @@
   // The histogram is only counted while it is on screen.
   let counting = 0;
   $effect(() => {
-    if (!proxy || tab !== 'edit' || (narrow && section !== 'Light')) return;
+    if (!proxy || ide || tab !== 'edit' || (narrow && section !== 'Light')) return;
     const look = { ...$state.snapshot(adj), masks, spots }, g = shape, from = proxy;
     cancelAnimationFrame(counting);
     counting = requestAnimationFrame(() => { if (from === proxy) histogram = from.histogram(g, look); });
@@ -918,7 +934,51 @@
     try { proxy?.square(el, shape, { ...look, masks, spots }, Math.round(92 * Math.min(dpr, 2))); } catch { /* the name still works */ }
   }
 
+  // ---- code --------------------------------------------------------------------
+
+  const shelf = $derived({ ...EXAMPLES, ...files });
+  const codeText = $derived(code?.text ?? (ide && img ? codeFor($state.snapshot(adj), applied?.id.split('/').at(-1)) : ''));
+  const ran = $derived(ide && img ? runCode({ file: code?.file ?? UNTITLED, text: codeText, values: code?.values ?? {} }, facts, shelf) : null);
+  const stale = $derived(!!code && !sameLook(adj, code.look));
+
+  function setIde(on) {
+    if (task || on === ide) return;
+    if (on) { setTab('edit'); grid = false; } else commit();
+    ide = on;
+    try { localStorage.setItem('pandora.mode', on ? 'ide' : 'darkroom'); } catch { /* storage blocked */ }
+  }
+
+  let typing = 0;
+  /** New text or values. The photo follows at once; undo gets a step after a pause. */
+  function setCode(text, patch) {
+    const next = { ...(code ?? { file: UNTITLED, values: {}, look: $state.snapshot(adj) }), text, ...patch };
+    const { look } = runCode(next, facts, shelf);
+    if (look) { next.look = look; adj = structuredClone(look); applied = null; }
+    code = next;
+    unsaved = true;
+    clearTimeout(typing);
+    typing = setTimeout(commit, 600);
+  }
+  /** what: the path of a file on the shelf, or a File from outside. */
+  async function openCode(what) {
+    let text, path;
+    if (typeof what === 'string') { path = what; text = shelf[path]; } else {
+      if (what.size > MAX_TEXT * 4) { error = `${what.name} is too large for a Pandora file.`; return; }
+      path = cleanPath(what.name) ?? UNTITLED;
+      text = await what.text();
+    }
+    if (typeof text !== 'string') return;
+    if (text.length > MAX_TEXT) { error = `${path} is too large for a Pandora file.`; return; }
+    if (!img) { notice = 'Open a photo first, then its code.'; return; }
+    commit();
+    setIde(true);
+    setCode(text.replace(/\r\n?/g, '\n').replace(/^\uFEFF/, ''), { file: path, values: {} });
+    commit();
+  }
+  const isCode = (f) => /\.ya?ml$/i.test(f.name);
+
   function applyPreset(p) {
+    code = null; // a preset replaces the whole look
     applied = p && { id: p.id, look: p.look, amount: 100 };
     adj = p ? scaleLook(p.look, 1) : { ...NEUTRAL_LOOK };
     commit();
@@ -949,13 +1009,13 @@
     notice = 'Settings copied. Go to another photo and paste them there.';
   }
   function pasteLook() {
-    applied = null;
+    applied = code = null;
     adj = { ...copied };
     commit();
   }
 
   function resetAll() {
-    applied = null;
+    applied = code = null;
     adj = { ...NEUTRAL_LOOK };
     geo = freshGeo();
     masks = [];
@@ -966,6 +1026,7 @@
   function setTab(t) {
     if (task) return;
     grid = false;
+    setIde(false);
     if (t === tab) return;
     picking = false;
     hovered = null;
@@ -1102,6 +1163,7 @@
     if (help) return;
     if (task) { if (e.key === 'Escape') cancelTask(); if (!e.target.closest?.('button')) e.preventDefault(); return; }
     const mod = e.metaKey || e.ctrlKey;
+    if (e.target instanceof HTMLTextAreaElement && !(mod && e.key.toLowerCase() === 'o')) return;
     // Text fields keep their own undo and typing keys.
     if (e.target instanceof HTMLInputElement && e.target.type === 'text' && !(mod && ['s', 'o'].includes(e.key.toLowerCase()))) return;
     if (e.target instanceof HTMLSelectElement && !mod) return; // typing picks an option there
@@ -1121,6 +1183,7 @@
     else if (grid) { if (e.key === 'Escape' && chosen.length) selectNone(); else if (e.key === 'Escape' && img) grid = false; else if (img && 'lehmc'.includes(e.key.toLowerCase())) setTab({ l: 'presets', e: 'edit', h: 'heal', m: 'masks', c: 'crop' }[e.key.toLowerCase()]); }
     else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && mode !== 'crop' && !e.defaultPrevented && !e.target.closest?.('input, [role=slider], [role=application]')) step(e.key === 'ArrowRight' ? 1 : -1);
     else if (img && { l: 1, e: 1, h: 1, m: 1, c: 1 }[e.key.toLowerCase()]) setTab({ l: 'presets', e: 'edit', h: 'heal', m: 'masks', c: 'crop' }[e.key.toLowerCase()]);
+    else if (img && e.key.toLowerCase() === 'i') setIde(!ide);
     else if (img && mode !== 'crop' && e.key.toLowerCase() === 'z') toggleZoom();
     else if (img && mode !== 'crop' && (e.key === '+' || e.key === '=')) zoomBy(1.5);
     else if (img && mode !== 'crop' && e.key === '-') zoomBy(1 / 1.5);
@@ -1230,11 +1293,15 @@
 
 <input bind:this={fileInput} class="visually-hidden" type="file" multiple accept={ACCEPT} onchange={onPick} tabindex="-1" aria-hidden="true" />
 
-<div class={['app', { open: img || grid, all: grid }]}>
+<div class={['app', { open: img || grid, all: grid, ide: ide && img && !grid }]}>
   <header>
     <div class="brand">
       <span class="wordmark">Pandora</span>
       <span class="kicker">Photo editor &middot; nothing leaves this device</span>
+    </div>
+    <div class="modes wide-only" role="group" aria-label="Mode">
+      <button class={{ on: !ide }} aria-pressed={!ide} disabled={!img || grid} onclick={() => setIde(false)} title="Edit with sliders (I)">Darkroom</button>
+      <button class={{ on: ide }} aria-pressed={ide} disabled={!img || grid} onclick={() => setIde(true)} title="Edit as code (I)">IDE</button>
     </div>
     <nav aria-label="File">
       <button class="pill" onclick={() => fileInput.click()} disabled={busy}>Open</button>
@@ -1303,10 +1370,10 @@
     {/if}
 
     <aside class="panel" aria-label="Edit controls">
-      {#if img}
+      {#if img && (narrow || grid || !ide)}
         <div class="tabbar" role="tablist" aria-label="Tools">
           {#each TABS as [k, label] (k)}
-            <button role="tab" id={`tab-${k}`} aria-selected={tab === k && !grid} aria-controls="tool" class={{ on: tab === k && !grid }} onclick={() => setTab(k)}>
+            <button role="tab" id={`tab-${k}`} aria-selected={tab === k && !grid && !ide} aria-controls="tool" class={{ on: tab === k && !grid && !ide }} onclick={() => setTab(k)}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 {#if k === 'presets'}<path d="M4 4h12v12H4z" /><path d="M8 20h12V8" />
                 {:else if k === 'edit'}<path d="M4 7h16M4 17h16" /><circle cx="9" cy="7" r="2.4" /><circle cx="15" cy="17" r="2.4" />
@@ -1318,9 +1385,15 @@
               <span>{label}</span>
             </button>
           {/each}
+          {#if narrow}
+            <button role="tab" id="tab-ide" aria-selected={ide && !grid} aria-controls="tool" class={{ on: ide && !grid }} onclick={() => { grid = false; setIde(true); }}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 6-6 6 6 6M16 6l6 6-6 6" /></svg>
+              <span>Code</span>
+            </button>
+          {/if}
         </div>
       {/if}
-      <div class="tool-body" id="tool" role={img ? 'tabpanel' : undefined} aria-labelledby={img ? `tab-${tab}` : undefined}>
+      <div class="tool-body" id="tool" role={img && (narrow || !ide) ? 'tabpanel' : undefined} aria-labelledby={img && (narrow || !ide) ? `tab-${ide ? 'ide' : tab}` : undefined}>
       {#if grid}
         {#if chosen.length || task}
           <Batch {chosen} count={listed.length} source={img ? findPhoto(current) : null} bind:what {task} {busy} ready={!!readyFiles} canShare={canShareFiles && chosen.length <= 20} output={outputs}
@@ -1339,6 +1412,11 @@
           {#if offline}<p class="fine">Ready offline: this page now opens without a connection.</p>{/if}
           <p class="fine"><a href="/licenses.txt">Open-source licences</a></p>
         </div>
+      {:else if ide}
+        <Ide file={code?.file ?? UNTITLED} text={codeText} {ran} values={ran.values} {facts} {stale} bind:files
+          onchange={setCode} onvalue={(k, v) => setCode(codeText, { values: { ...code?.values, [k]: v } })} oncommit={commit}
+          onopen={openCode} onfresh={() => { code = null; commit(); }} onundo={() => { commit(); undo(); }} onredo={redo}
+          onnotice={(m) => { notice = m; error = ''; }} onerror={(m) => (error = m)} />
       {:else if tab === 'presets'}
         <div class="block">
           <Presets

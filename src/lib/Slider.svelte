@@ -1,6 +1,6 @@
 <script>
   let { id, label, value = $bindable(0), min = -100, max = 100, step = 1, zero = 0, oncommit } = $props();
-  const digits = $derived(step < 1 ? 1 : 0);
+  const digits = $derived(step < 0.1 ? 2 : step < 1 ? 1 : 0);
   const show = (v) => `${v > 0 && min < 0 ? '+' : ''}${v.toFixed(digits)}`;
   const reset = () => { value = zero; oncommit?.(); };
 
