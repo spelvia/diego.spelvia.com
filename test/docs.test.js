@@ -1,0 +1,58 @@
+// The manual in docs/ says what the app does.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { compile } from 'pandorabox';
+import { ADJUSTMENTS } from '../src/lib/renderer.js';
+import { BUILT_IN, MAX_PRESETS } from '../src/lib/presets.js';
+import { MASK_SLIDERS, MAX_MASKS } from '../src/lib/masks.js';
+import { MAX_SPOTS } from '../src/lib/heal.js';
+import { FORMATS } from '../src/lib/exporter.js';
+import { LENS } from '../src/lib/geometry.js';
+import { RAW_EXTENSIONS } from '../src/lib/image.js';
+
+const root = new URL('../', import.meta.url).pathname, read = (p) => readFileSync(join(root, p), 'utf8'), page = (p) => read(`docs/content/${p}.md`);
+const pages = readdirSync(join(root, 'docs/content'), { recursive: true }).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3));
+const rows = (text) => [...text.matchAll(/^\| ([^|]+?) \|/gm)].map((m) => m[1]);
+
+test('every slider, lens fix and format is in the manual', () => {
+  const light = rows(page('edit/light-and-colour'));
+  for (const g of ADJUSTMENTS.filter((g) => !['Mixer', 'Grading'].includes(g.group))) for (const [, label] of g.items) assert.ok(light.includes(label), label);
+  for (const [, label] of LENS) assert.ok(rows(page('edit/crop-and-lens')).includes(label), label);
+  for (const f of Object.values(FORMATS)) assert.ok(rows(page('export')).includes(f.label), f.label);
+  for (const [, label] of MASK_SLIDERS) assert.ok(page('edit/masks').includes(label), label);
+});
+
+test('presets, RAW formats and limits', () => {
+  for (const [group, list] of BUILT_IN) assert.ok(page('edit/presets').includes(`| ${group} | ${list.map((p) => p.name).join(', ')} |`), group);
+  assert.ok(page('start').includes(RAW_EXTENSIONS.join(', ')));
+  assert.ok(page('edit/masks').includes(`have ${MAX_MASKS} masks`) && page('edit/heal').includes(`have ${MAX_SPOTS} spots`) && page('edit/presets').includes(`room for ${MAX_PRESETS}`));
+});
+
+test('every shortcut the app lists', () => {
+  const src = read('src/lib/Shortcuts.svelte'), list = [...src.slice(src.indexOf('KEYS = ['), src.indexOf('];\n</script>')).matchAll(/\['((?:[^'\\]|\\.)*)', '((?:[^'\\]|\\.)*)'\]/g)];
+  assert.ok(list.length > 40);
+  for (const [, key, what] of list) assert.ok(page('shortcuts').includes(`| ${key.replace('\\\\', '\\')} | ${what} |`), `${key}: ${what}`);
+});
+
+test('the language reference is the one of the engine in use; every complete example works', () => {
+  assert.equal(page('ide/language'), read('node_modules/pandorabox/docs/language.md'), 'run "npm run language" in docs/');
+  let n = 0;
+  const load = (p) => { const f = join(root, 'node_modules/pandorabox/examples', p); return existsSync(f) ? readFileSync(f, 'utf8') : null; };
+  for (const p of pages) for (const [, code] of page(p).matchAll(/```yaml\n(pandora: 1\n[\s\S]*?)```/g)) {
+    const { preset, errors } = compile(code, { load });
+    assert.deepEqual(errors, [], p);
+    for (const photo of [{}, { iso: 12800, width: 6000, height: 4000, raw: true }]) assert.deepEqual(preset.render({ photo }).errors, [], p);
+    n++;
+  }
+  assert.ok(n >= 8);
+});
+
+test('every picture exists and is described, and every page is in the menu', () => {
+  const menu = read('docs/sidebars.js');
+  for (const p of pages) {
+    assert.ok(menu.includes(`'${p}'`), p);
+    for (const [, alt, src] of page(p).matchAll(/!\[([^\]]*)\]\(([^)]+)\)/g)) { assert.ok(alt.length > 10, `${p}: ${src}`); assert.ok(existsSync(join(root, 'docs/static', src)), src); }
+  }
+});

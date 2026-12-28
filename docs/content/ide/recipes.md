@@ -1,0 +1,86 @@
+# Recipes
+
+Copy one into the editor and change it. Each is a complete file.
+
+## Noise reduction that follows the ISO
+
+```yaml
+pandora: 1
+name: Clean by ISO
+
+look:
+  noise: = ramp(photo.iso ?? 100, 800, 12800, 0, 60)
+  noiseColour: = ramp(photo.iso ?? 100, 800, 12800, 10, 60)
+```
+
+`ramp` gives 0 up to ISO 800, 60 from ISO 12800, and something in between for the rest. `?? 100` is what to use when the photo does not say.
+
+## One slider for a whole look
+
+```yaml
+pandora: 1
+name: Old print
+
+values:
+  age:
+    default: 50
+    min: 0
+    max: 100
+    label: Age
+
+look:
+  fade: = values.age * 0.5
+  saturation: = 0 - values.age * 0.4
+  grain: = values.age * 0.4
+  temperature: = values.age * 0.2
+```
+
+## A choice
+
+```yaml
+pandora: 1
+name: Black and white
+
+values:
+  film:
+    options: [soft, hard]
+
+look:
+  saturation: -100
+  contrast: = if(values.film == "hard", 45, 5)
+  grain: = if(values.film == "hard", 35, 10)
+```
+
+## Different for RAW
+
+```yaml
+pandora: 1
+name: Finish
+
+look:
+  sharpen: = if(photo.raw ?? false, 40, 10)
+  highlights: = if(photo.raw ?? false, -40, -10)
+```
+
+## Portrait or landscape shape
+
+```yaml
+pandora: 1
+name: Frame
+
+look:
+  vignette: = if((photo.height ?? 1) > (photo.width ?? 1), 10, 25)
+```
+
+## Build on another file
+
+Save a base once, then change only what differs. This uses one of the examples:
+
+```yaml
+pandora: 1
+name: Film without grain
+extends: base/film.yaml
+
+look:
+  grain: 0
+```

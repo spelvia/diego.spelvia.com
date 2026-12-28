@@ -39,6 +39,16 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 - **Metadata is removed on export by default.** Keeping it is a choice, with or without location. It is rebuilt from an allow-list of EXIF tags, never copied: maker notes, thumbnails, XMP and IPTC are always dropped.
 - **Supply chain.** Exact versions, `ignore-scripts`, `npm audit` in CI, GitHub Actions pinned by commit SHA, Dependabot.
 
+## Docs
+
+[docs.pandora.frandika.com](https://docs.pandora.frandika.com) is a Docusaurus site in `docs/`, with its own packages and its own address, so its inline scripts stay away from the photos the app keeps. `pandora.frandika.com/docs` forwards there. `test/docs.test.js` fails when it no longer matches the app.
+
+```sh
+cd docs && npm ci --ignore-scripts && npm start
+npm run language   # after updating Pandorabox: copy its language reference
+npm run build && node docs/scripts/screenshots.mjs photo.arw   # from the root: take the pictures again
+```
+
 ## Develop
 
 ```sh

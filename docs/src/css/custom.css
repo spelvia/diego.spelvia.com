@@ -1,0 +1,167 @@
+/* docs.pandora.frandika.com: matches jovan.frandika.com (vitae).
+   Ink on warm newsprint, Instrument Serif display, system sans for reading,
+   hairline rules, square boxes, halftone dot screens.
+   Fonts are self-hosted (the site's CSP is font-src 'self'). */
+/* Latin only: the other subsets are small enough to be inlined as data: URIs, which the CSP blocks. */
+@import '@fontsource/instrument-serif/latin-400.css';
+@import '@fontsource/fira-mono/latin-400.css';
+
+:root {
+  --paper: #f3f2ee;
+  --paper-deep: #e9e7e0;
+  --ink: #111110;
+  --muted: #6d6c67;
+  --rule: rgba(17, 17, 16, 0.14);
+  --serif: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
+  --sans: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --mono: 'Fira Mono', ui-monospace, Menlo, Consolas, monospace;
+  --dots: radial-gradient(circle at center, var(--ink) 1.2px, transparent 1.8px);
+
+  --ifm-background-color: var(--paper);
+  --ifm-background-surface-color: var(--paper);
+  --ifm-font-color-base: var(--ink);
+  --ifm-color-content: var(--ink);
+  --ifm-color-content-secondary: var(--muted);
+  --ifm-color-emphasis-200: var(--rule);
+  --ifm-color-emphasis-300: var(--rule);
+  --ifm-toc-border-color: var(--rule);
+  --ifm-hr-background-color: var(--rule);
+  --ifm-table-border-color: var(--rule);
+  --ifm-color-primary: var(--ink);
+  --ifm-color-primary-dark: var(--ink);
+  --ifm-color-primary-darker: var(--ink);
+  --ifm-color-primary-darkest: var(--ink);
+  --ifm-color-primary-light: #3a3a38;
+  --ifm-color-primary-lighter: #3a3a38;
+  --ifm-color-primary-lightest: #3a3a38;
+  --ifm-link-color: var(--ink);
+  --ifm-link-hover-color: var(--ink);
+  --ifm-link-decoration: none;
+  --ifm-link-hover-decoration: none;
+  --ifm-font-family-base: var(--sans);
+  --ifm-heading-font-family: var(--serif);
+  --ifm-font-family-monospace: var(--mono);
+  --ifm-heading-font-weight: 400;
+  --ifm-font-size-base: 100%;
+  --ifm-line-height-base: 1.65;
+  --ifm-global-radius: 0;
+  --ifm-code-border-radius: 0;
+  --ifm-pagination-nav-border-radius: 0;
+  --ifm-alert-border-radius: 0;
+  --ifm-navbar-height: 56px;
+  --ifm-navbar-background-color: var(--paper);
+  --ifm-navbar-shadow: none;
+  --ifm-navbar-link-color: var(--muted);
+  --ifm-navbar-link-hover-color: var(--ink);
+  --ifm-menu-color: var(--muted);
+  --ifm-menu-color-active: var(--ink);
+  --ifm-menu-color-background-active: transparent;
+  --ifm-menu-color-background-hover: transparent;
+  --ifm-code-background: var(--paper-deep);
+  --ifm-code-font-size: 88%;
+  --ifm-footer-background-color: var(--paper);
+  --ifm-footer-color: var(--muted);
+  --ifm-footer-link-color: var(--ink);
+  --ifm-table-stripe-background: transparent;
+  --ifm-table-head-background: transparent;
+  --docusaurus-highlighted-code-line-bg: rgba(17, 17, 16, 0.06);
+  --prism-background-color: var(--paper-deep);
+}
+
+html { background: var(--paper); }
+body { -webkit-font-smoothing: antialiased; }
+::selection { background: var(--ink); color: var(--paper); }
+
+/* ---------- type ---------- */
+h1, h2, h3, .markdown h1, .markdown h2, .markdown h3 {
+  font-family: var(--serif);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+.markdown h1 { font-size: clamp(2.6rem, 6vw, 4rem); margin-bottom: 1.5rem; }
+.markdown h2 {
+  font-size: 2rem;
+  margin-top: 3rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--rule);
+}
+.markdown h3 { font-size: 1.5rem; margin-top: 2rem; }
+.markdown h4 { font-family: var(--sans); font-weight: 600; }
+.markdown { font-size: 0.98rem; }
+.markdown p, .markdown li { color: #2b2a28; }
+.markdown > p:first-of-type { font-size: 1.08rem; color: var(--ink); }
+.markdown a { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.markdown a:hover { text-decoration-thickness: 2px; }
+
+/* ---------- navbar ---------- */
+.navbar { border-bottom: 1px solid var(--rule); }
+.navbar__title { font-family: var(--serif); font-size: 1.65rem; font-weight: 400; letter-spacing: -0.02em; }
+.navbar__brand { color: var(--ink); }
+.navbar__link { font-size: 0.88rem; }
+.navbar__link--active { color: var(--ink); text-decoration: underline; text-underline-offset: 6px; }
+.navbar__toggle { color: var(--ink); }
+.navbar-sidebar { background: var(--paper); }
+
+/* ---------- sidebar & toc ---------- */
+.theme-doc-sidebar-container { border-right: 1px solid var(--rule) !important; }
+.menu { font-size: 0.9rem; }
+.menu__link { border-radius: 0; padding-left: 0.6rem; }
+.menu__link--active:not(.menu__link--sublist) {
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--ink);
+}
+.menu__list-item-collapsible { border-radius: 0; }
+.menu__link--sublist-caret::after, .menu__caret::before { filter: grayscale(1); }
+.menu__list .menu__list { border-left: 1px solid var(--rule); margin-left: 0.6rem; padding-left: 0; }
+.theme-doc-sidebar-item-category-level-1 > .menu__list-item-collapsible > .menu__link {
+  font: 500 0.72rem/1.4 var(--sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.table-of-contents__link { color: var(--muted); }
+.table-of-contents__link--active { color: var(--ink); font-weight: 600; }
+
+/* ---------- code, tables, admonitions ---------- */
+code { border: 0; padding: 0.1em 0.3em; }
+pre, .prism-code { border-radius: 0 !important; }
+div[class*='codeBlockContainer'] { box-shadow: none; border: 1px solid var(--rule); border-radius: 0; }
+div[class*='codeBlockTitle'] {
+  font: 500 0.72rem/1.4 var(--sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule) !important;
+}
+.markdown table { display: table; width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.markdown table thead tr { border-bottom: 2px solid var(--ink); }
+.markdown table th, .markdown table td { border: 0; border-bottom: 1px solid var(--rule); background: transparent; padding: 0.6rem 0.8rem 0.6rem 0; }
+.markdown table th {
+  font: 500 0.72rem/1.4 var(--sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  text-align: left;
+}
+.markdown td:first-child code { white-space: nowrap; }
+.markdown table tr { background: transparent; border-top: 0; }
+.theme-admonition { border: 1px solid var(--ink); border-left-width: 4px; background: var(--paper); box-shadow: none; }
+
+/* ---------- pagination & footer ---------- */
+.pagination-nav__link { border: 1px solid var(--rule); }
+.pagination-nav__link:hover { border-color: var(--ink); }
+.pagination-nav__sublabel { font: 500 0.72rem/1.4 var(--sans); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.pagination-nav__label { font-family: var(--serif); font-weight: 400; font-size: 1.4rem; }
+.footer { border-top: 1px solid var(--rule); font-size: 0.85rem; }
+.footer__copyright { color: var(--muted); }
+
+/* ---------- breadcrumbs ---------- */
+.breadcrumbs__link { border-radius: 0; background: none !important; padding: 0 0.2rem; color: var(--muted); font-size: 0.82rem; }
+.breadcrumbs__item--active .breadcrumbs__link { color: var(--ink); }
+.navbar__link:hover, .menu__link:hover, .table-of-contents__link:hover { text-decoration: none; color: var(--ink); }
+.markdown img { display: block; border: 1px solid var(--ink); }
+.markdown img[src*='phone'] { max-width: 18rem; }
+.navbar__link:focus-visible, .menu__link:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }

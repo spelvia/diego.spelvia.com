@@ -1291,7 +1291,7 @@
       ]],
       ['Help', [
         { label: 'Shortcuts', note: '?', run: () => (help = true) },
-        { label: 'The Pandora language', href: 'https://github.com/jovanfrandika/pandorabox/blob/main/docs/language.md' }, { label: 'Open-source licences', href: '/licenses.txt' },
+        { label: 'How to use Pandora', href: 'https://docs.pandora.frandika.com/' }, { label: 'The Pandora language', href: 'https://docs.pandora.frandika.com/ide/language' }, { label: 'Open-source licences', href: '/licenses.txt' },
       ]],
     ];
   });
@@ -1507,6 +1507,7 @@
             <li>Export. The new file is made here and saved to your downloads.</li>
           </ol>
           {#if offline}<p class="fine">Ready offline: this page now opens without a connection.</p>{/if}
+          <p class="fine"><a href="https://docs.pandora.frandika.com/" target="_blank" rel="noopener noreferrer">How to use Pandora</a></p>
           <p class="fine"><a href="/licenses.txt">Open-source licences</a></p>
         </div>
       {:else if ide}
