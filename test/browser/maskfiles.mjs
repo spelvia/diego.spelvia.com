@@ -127,8 +127,12 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, slide, box
     await page.eval("document.querySelector('.gallery .pic[aria-label=\"tall.png\"]').click()");
     await page.wait("document.querySelector('footer .mono').textContent.includes('tall') && !document.querySelector('nav button').disabled", 'the tall photo');
     await press('Escape'); await page.settle();
-    const at = [[0.5, 0.04], [0.5, 0.3], [0.5, 0.45]], got = (await read(at)).map((p) => p[0]);
-    assert.ok(got[0] < got[2] - 15 && got[1] < got[2] - 1, `${got}`);
+    const at = [0.04, 0.15, 0.25, 0.3, 0.45, 0.9]; // 40% down is where it ends; sized for the wide photo it would be 27%
+    await soon(async () => {
+      const got = (await read(at.map((y) => [0.5, y]))).map((p) => p[0]), good = got[0] < got[4] - 15 && got[3] < got[4] - 1 && Math.abs(got[4] - got[5]) < 2;
+      if (!good) console.log(`mask on the tall photo: ${got} in ${JSON.stringify(await box())}`);
+      assert.ok(good, `${got}`);
+    });
     await press('i'); await page.settle();
     assert.ok((await files()).some((t) => /sky\.yaml/.test(t)));
   });
