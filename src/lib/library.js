@@ -83,6 +83,12 @@ export function cleanPhoto(p) {
   };
 }
 
+/** The Pandora files on all stored photos: [{ file, text }]. */
+export async function storedCode() {
+  const all = await transact('readonly', ({ photos }, done) => { const r = photos.getAll(); r.onsuccess = () => done(r.result); });
+  return all.flatMap((p) => cleanEdits(p?.edits).code?.files ?? []);
+}
+
 const cleanMarks = (p) => ({
   stars: [1, 2, 3, 4, 5].includes(p.stars) ? p.stars : 0, flag: [1, -1].includes(p.flag) ? p.flag : 0,
   taken: Number.isFinite(p.taken) && p.taken >= 0 ? p.taken : null,

@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { starterFiles } from '../src/lib/starter.js';
 import { compile } from 'pandorabox';
 import { ADJUSTMENTS } from '../src/lib/renderer.js';
 import { BUILT_IN, MAX_PRESETS } from '../src/lib/presets.js';
@@ -39,7 +40,7 @@ test('every shortcut the app lists', () => {
 test('the file reference is the one of the engine in use; every complete example works', () => {
   assert.equal(page('ide/reference'), read('node_modules/pandorabox/docs/reference.md'), 'run "npm run reference" in docs/');
   let n = 0;
-  const load = (p) => { const f = join(root, 'node_modules/pandorabox/examples', p); return existsSync(f) ? readFileSync(f, 'utf8') : null; };
+  const starter = starterFiles().files, load = (p) => { const f = join(root, 'node_modules/pandorabox/examples', p); return starter[p] ?? (existsSync(f) ? readFileSync(f, 'utf8') : null); };
   for (const p of pages) for (const [, code] of page(p).matchAll(/```yaml\n(apiVersion: [\s\S]*?)```/g)) {
     const { preset, errors } = compile(code, { load });
     assert.deepEqual(errors, [], p);

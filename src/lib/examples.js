@@ -1,4 +1,5 @@
-// The examples of Pandorabox, as files to open or to extend.
+// Examples the app used to list beside your files. They are not in the list any
+// more, but a file or a photo can still be built on one: see usedExamples().
 import film from 'pandorabox/examples/base/film.yaml?raw';
 import cleanRaw from 'pandorabox/examples/clean-raw.yaml?raw';
 import night from 'pandorabox/examples/night-street.yaml?raw';

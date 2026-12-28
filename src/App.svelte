@@ -6,7 +6,7 @@
   import { describe, takenAt } from './lib/metadata.js';
   import { FULL, LENS, MAX_ANGLE, coverage, fitCrop, freshGeo, limitCrop, readyGeo, sourceMap, orientedSize, outputSize, rotateCW, rotateCCW, flipH, flipV } from './lib/geometry.js';
   import { FORMATS, exportPhoto, download } from './lib/exporter.js';
-  import { SORTS, askToStay, autosaveOn, bytes, cleanEdits, clearLibrary, freeSpace, isEdited, lastOpen, listPhotos, markPhoto, markRestoring, matches, readPhoto, removePhotos, restoreCrashed, savePhoto, setAutosave, setLastOpen, sortPhotos } from './lib/library.js';
+  import { SORTS, askToStay, autosaveOn, bytes, cleanEdits, clearLibrary, freeSpace, isEdited, lastOpen, listPhotos, markPhoto, markRestoring, matches, readPhoto, removePhotos, restoreCrashed, savePhoto, setAutosave, setLastOpen, sortPhotos, storedCode } from './lib/library.js';
   import { exportEach, exportZips, thumbWith, withParts } from './lib/batch.js';
   import Batch from './lib/Batch.svelte';
   import Library from './lib/Library.svelte';
@@ -36,7 +36,8 @@
   import Values from './lib/Values.svelte';
   import { TABS_KEY, loadWork } from './lib/workspace.js';
   import { EXAMPLES } from './lib/examples.js';
-  import { MAX_TEXT, UNTITLED, applyFile, cleanPath, codeFor, factsOf, followMasks, followSliders, freshCode, isMask, joinMasks, loadFiles, ofFiles, refit, replaceLook, runCode, sameMasks } from './lib/code.js';
+  import { usedExamples } from './lib/starter.js';
+  import { MAX_TEXT, UNTITLED, applyFile, cleanPath, codeFor, factsOf, followMasks, followSliders, freshCode, isMask, joinMasks, loadFiles, ofFiles, refit, replaceLook, runCode, sameMasks, storeFiles } from './lib/code.js';
 
   const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp,image/heic,image/heif,' +
     RAW_EXTENSIONS.map((e) => '.' + e).join(',');
@@ -274,7 +275,13 @@
   }
 
   async function openLibrary() {
-    if (!autosave || glError) return;
+    if (glError) return;
+    busy = true;
+    const moved = await keepExamples();
+    if (!autosave) busy = false; else await openLast();
+    if (moved && !error) notice = moved;
+  }
+  async function openLast() {
     busy = true;
     photos = await listPhotos().catch(() => []);
     busy = false;
@@ -283,6 +290,25 @@
     const crashed = restoreCrashed(), last = findPhoto(crashed) ?? findPhoto(lastOpen()) ?? photos.at(-1);
     if (crashed !== null) lastPhoto = last; // it may have crashed the page: ask
     else await show(last.id);
+  }
+
+  /** Once: examples that a file or a photo is built on become your files. The app no longer has them. */
+  async function keepExamples() {
+    const KEY = 'pandora.examples';
+    let said = '';
+    try {
+      if (localStorage.getItem(KEY)) return '';
+      const onPhotos = await storedCode().catch(() => null), mine = loadFiles(localStorage), drafts = Object.entries(loadWork(localStorage).drafts);
+      const kept = usedExamples(EXAMPLES, mine, [...(onPhotos ?? []).map((f) => ({ path: f.file, text: f.text, applied: true })), ...drafts.map(([path, text]) => ({ path, text }))]), n = Object.keys(kept).length;
+      if (n) {
+        files = { ...mine, ...kept };
+        const why = storeFiles(localStorage, files);
+        if (why) { error = why; return ''; }
+        said = `The examples are gone from the list. You use ${n === 1 ? 'one' : n} of them, so ${n === 1 ? 'it is' : 'they are'} now in Your files.`;
+      }
+      if (onPhotos) localStorage.setItem(KEY, 'kept');
+    } catch { /* storage blocked; next time */ }
+    return said;
   }
 
   /** Another tab may have added, edited or removed photos. */
@@ -954,7 +980,7 @@
 
   // ---- code --------------------------------------------------------------------
 
-  const shelf = $derived({ ...EXAMPLES, ...files });
+  const shelf = $derived(files); // where `extends` looks
   const codeFiles = $derived(code?.files ?? (ide && img ? [{ file: UNTITLED, text: codeFor($state.snapshot(adj), applied?.id.split('/').at(-1)), values: {}, known: [] }] : []));
   const spare = $derived(MAX_MASKS - (masks.length - ofFiles(masks).length)); // for masks of files
   const ran = $derived(ide && img ? runCode(codeFiles, facts, shelf, spare) : null);
@@ -1304,7 +1330,7 @@
       ['File', [
         { label: 'Open photos…', note: `${MOD}+O`, run: () => fileInput.click(), off: busy },
         { label: 'All photos', note: 'G', run: () => { if (mode === 'crop') setTab('edit'); grid = true; }, off: !photos.length || grid || busy },
-        ...(inIde ? [null, act('New file', 'new'), act('Import a file…', 'import'), act('Save', 'save', `${MOD}+S`), act('Save as…', 'saveAs', `Shift+${MOD}+S`), act('Download this file', 'download')] : []),
+        ...(inIde ? [null, act('New file', 'new'), act('Import a file…', 'import'), act('Add starter files', 'starter'), act('Save', 'save', `${MOD}+S`), act('Save as…', 'saveAs', `Shift+${MOD}+S`), act('Download this file', 'download')] : []),
         null, { label: 'Export the photo…', note: inIde ? '' : `${MOD}+S`, run: () => setTab('export'), off: !editing },
       ]],
       ['Edit', [

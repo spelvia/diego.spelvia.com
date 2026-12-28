@@ -3,14 +3,17 @@
 // The first photo is the one being edited. The ones in the docs are CC0 samples
 // from raw.pixls.us.
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { sleep } from '../../test/browser/harness.mjs';
 import { run } from '../../test/browser/kit.mjs';
 
 const photos = process.argv.slice(2), out = new URL('../static/img/', import.meta.url).pathname;
 if (!photos.length) { console.error('Give at least one photo.'); process.exit(2); }
 
-await run(async ({ page, slide, has }) => {
+// The mask of the recipes.
+const MASK = /```yaml\n(apiVersion: pandora\/v1\nkind: Mask[\s\S]*?)```/.exec(readFileSync(new URL('../content/ide/recipes.md', import.meta.url), 'utf8'))[1];
+
+await run(async ({ page, slide, seed, has }) => {
   const size = async (width, height, mobile = false) => { await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile }); await sleep(500); };
   const shot = async (name) => {
     await page.wait("!document.querySelector('.arriving')", 'the photo'); await page.settle(); await sleep(400);
@@ -30,8 +33,8 @@ await run(async ({ page, slide, has }) => {
   await page.click('Masks'); await page.click('Add linear mask'); await sleep(300); await slide('mask-exposure', -30); await page.click('Show area'); await shot('masks');
   await page.click('Delete'); await page.click('Crop'); await page.click('4:5'); await shot('crop'); await page.click('Cancel');
   await page.click('Export'); await shot('export');
-  await page.click('IDE'); await page.settle(); await go('night-street.yaml'); await page.click('Apply to this photo'); await page.click('Settings'); await quiet(); await shot('ide');
-  await go('masks/darken-sky.yaml'); await page.click('Apply to this photo'); await page.click('Problems'); await quiet(); await shot('ide-mask');
+  await page.click('IDE'); await page.settle(); await page.click('Add starter files'); await page.settle(); await go('looks/everyday.yaml'); await go('main.yaml'); await page.click('Apply to this photo'); await page.settle(); await slide('value-contrast', 20); await slide('value-grain', 15); await go('looks/everyday.yaml'); await page.click('Settings'); await quiet(); await shot('ide');
+  await seed({ 'masks/soft-sky.yaml': MASK }); await go('masks/soft-sky.yaml'); await page.click('Apply to this photo'); await page.click('Problems'); await quiet(); await shot('ide-mask');
   await page.click('Go to a file or command'); await page.settle(); await page.send('Input.insertText', { text: 'e' }); await shot('palette');
   await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await page.settle();
   if (photos.length > 1) {

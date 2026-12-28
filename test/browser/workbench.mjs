@@ -5,9 +5,9 @@ import { copyFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sleep } from './harness.mjs';
 import { file as whole } from '../pandora.js';
-import { run } from './kit.mjs';
+import { SOME_FILES, run } from './kit.mjs';
 
-await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, open, press, has, mean, photo, drag, noErrors }) => {
+await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, open, press, has, seed, mean, photo, drag, noErrors }) => {
   const text = () => page.eval("document.querySelector('.editor textarea').value");
   const type = async (t) => { await page.eval("(() => { const f = document.querySelector('.editor textarea'); f.focus(); f.select(); })()"); await page.send('Input.insertText', { text: t }); await page.settle(); };
   const CODES = { Enter: 13, Escape: 27, F1: 112 };
@@ -26,6 +26,7 @@ await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, open, pres
   copyFileSync(photo, one); copyFileSync(photo, two);
   await open(one);
   await page.click('IDE');
+  await seed(SOME_FILES);
 
   await step('another photo while a file is open: the tab and its text stay, each photo keeps its own code', async () => {
     await type(whole(`look:\n  brightness: 40\n`));
@@ -61,7 +62,7 @@ await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, open, pres
     await page.eval("document.querySelector('#code-problems button').click()"); await page.settle();
     assert.equal(await front(), 'base/film.yaml');
     assert.match(await page.eval("document.querySelector('.marks').textContent"), /1 problem.*Ln 7, Col 5/);
-    await page.eval('window.confirm = () => true'); await page.click('Delete'); await page.settle();
+    await type(SOME_FILES['base/film.yaml']); await key('s', MOD);
     await go('photo.yaml'); assert.match(await problems(), /No problems/);
   });
 

@@ -6,10 +6,10 @@
   // change the photo when it extends them and they are saved, or when applied to it.
   import { tick } from 'svelte';
   import { MASK_SETTINGS, SETTINGS, rename } from 'pandorabox';
-  import { MAX_TEXT, UNTITLED, blank, cleanPath, isMask, loadFiles, mark, nameFor, runCode, storeFiles } from './code.js';
-  import { EXAMPLES } from './examples.js';
+  import { MAX_TEXT, UNTITLED, blank, cleanPath, freeName, isMask, loadFiles, mark, runCode, storeFiles } from './code.js';
   import { download } from './exporter.js';
   import { pathAt } from './editor.js';
+  import { starterFiles } from './starter.js';
   import { histories, loadWork, places, search, storeWork, tree } from './workspace.js';
   import Editor from './Editor.svelte';
   import Palette from './Palette.svelte';
@@ -29,23 +29,22 @@
   let words = $state('');
   let caret = $state.raw({ line: 1, column: 1 });
 
-  const all = $derived({ ...EXAMPLES, ...files });
-  const exists = (p) => Object.hasOwn(all, p) || Object.hasOwn(work.drafts, p);
+  const exists = (p) => Object.hasOwn(files, p) || Object.hasOwn(work.drafts, p);
   const layers = $derived(applied.filter((f) => !isMask(f))), over = $derived(applied.filter(isMask));
   const own = $derived(new Map([...layers, ...over].map((f) => [f.file, f])));
-  const textOf = (p) => own.get(p)?.text ?? work.drafts[p] ?? all[p] ?? '';
+  const textOf = (p) => own.get(p)?.text ?? work.drafts[p] ?? files[p] ?? '';
   const current = $derived(work.active && exists(work.active) ? work.active : own.has(work.layer) ? work.layer : applied.at(-1).file);
   const onPhoto = $derived(own.has(current)), place = $derived(layers.findIndex((f) => f.file === current));
   const real = $derived(applied.length > 1 || applied[0].file !== UNTITLED);
   const now = $derived(textOf(current));
-  const said = $derived(onPhoto ? ran : runCode([{ file: current, text: now }], facts, all));
+  const said = $derived(onPhoto ? ran : runCode([{ file: current, text: now }], facts, files));
   const defs = $derived(said.files.find((f) => f.file === current)?.defs ?? []);
   const sets = $derived([...SETTINGS.map((s) => [s.key, s.path.join('.')]), ...['rgb', 'r', 'g', 'b'].map((c, i) => [`curves.${c}`, `curves.${['rgb', 'red', 'green', 'blue'][i]}`])].filter(([id]) => Object.hasOwn(ran.from, id))
     .map(([id, name]) => ({ name, value: id.startsWith('curves.') ? '' : ran.look?.[id] ?? '', file: applied[ran.from[id]].file }))
     .concat((ran.masks ?? []).flatMap((m) => MASK_SETTINGS.filter(({ key }) => m.adj[key]).map(({ key }) => ({ name: `${m.name}: ${key}`, value: m.adj[key], file: m.file })))));
   const tabs = $derived([...new Set([...own.keys(), ...work.open.filter(exists)])]);
-  const shelf = $derived([...new Set([...Object.keys(all), ...Object.keys(work.drafts)])].sort());
-  const dirty = (p) => (own.has(p) ? p !== UNTITLED && all[p] !== own.get(p).text : Object.hasOwn(work.drafts, p) && work.drafts[p] !== all[p]);
+  const shelf = $derived([...new Set([...Object.keys(files), ...Object.keys(work.drafts)])].sort());
+  const dirty = (p) => (own.has(p) ? p !== UNTITLED && files[p] !== own.get(p).text : Object.hasOwn(work.drafts, p) && work.drafts[p] !== files[p]);
   const short = (p) => { const n = p.split('/').at(-1); return tabs.filter((t) => t.split('/').at(-1) === n).length > 1 ? p : n; };
   const found = $derived(side === 'search' ? search(Object.fromEntries([...new Set([...shelf, ...own.keys()])].map((p) => [p, textOf(p)])), words) : []);
   const crumbs = $derived.by(() => { const lines = now.split('\n'), row = Math.min(caret.line, lines.length) - 1, own = /^\s*(\w+)\s*:/.exec(lines[row])?.[1]; return [...pathAt(lines, row), ...(own ? [own] : [])]; });
@@ -133,7 +132,7 @@
     const path = current;
     if (onPhoto) {
       const newer = (t) => t !== undefined && t !== now && !own.get(path).known.includes(mark(t));
-      if ((newer(all[path]) || newer(work.drafts[path])) && !confirm(`"${path}" was changed since this photo took it. Replace it with the copy on this photo?`)) return;
+      if ((newer(files[path]) || newer(work.drafts[path])) && !confirm(`"${path}" was changed since this photo took it. Replace it with the copy on this photo?`)) return;
     }
     if (!store({ [path]: now })) return;
     setDraft(path);
@@ -155,9 +154,9 @@
     if (!path || path === UNTITLED) { onnotice('Type another name for the file.'); return; }
     if (what === 'new' && taken) { onnotice(`There is already a file "${path}".`); return; }
     if (what === 'save' && path !== current && own.has(path)) { onnotice(`"${path}" is already on this photo. Type another name.`); return; }
-    if (what === 'save' && taken && (all[path] !== now || (path !== current && dirty(path))) && !confirm(`Replace the file "${path}"?`)) return;
-    // A copy is another preset, so it gets the name of its file.
-    const body = what === 'new' ? blank(path, naming.kind) : path === current ? now : rename(now, nameFor(path)) ?? now;
+    if (what === 'save' && taken && (files[path] !== now || (path !== current && dirty(path))) && !confirm(`Replace the file "${path}"?`)) return;
+    // A copy is another preset, so it gets a name of its own, from its path.
+    const body = what === 'new' ? blank(path, naming.kind) : path === current ? now : rename(now, freeName(path, now, onPhoto ? applied.filter((f) => f.file !== current) : [], files)) ?? now;
     if (!store({ [path]: body })) return;
     naming = null;
     setDraft(path);
@@ -168,24 +167,33 @@
     onnotice(`Saved ${path} in this browser.`);
   }
   function remove() {
-    const path = current, back = Object.hasOwn(EXAMPLES, path);
-    if (!confirm(back ? `Throw away your copy of "${path}"? The example it came from stays.` : `Delete the file "${path}"?${onPhoto ? ' This photo keeps its look.' : ''}`)) return;
+    const path = current;
+    if (!confirm(`Delete the file "${path}"?${onPhoto ? ' This photo keeps its look.' : ''}`)) return;
     if (!store({ [path]: null })) return;
-    if (!onPhoto && !back) work = { ...work, active: null };
-    setDraft(path, undefined, back ? {} : { open: work.open.filter((p) => p !== path) });
+    if (!onPhoto) work = { ...work, active: null };
+    setDraft(path, undefined, { open: work.open.filter((p) => p !== path) });
     if (ran.uses.includes(path)) onsaved();
-    onnotice(`Deleted ${back ? 'your copy of ' : ''}${path}.`);
+    onnotice(`Deleted ${path}.`);
     refocus();
+  }
+  /** Three files that build on each other. In a folder of their own when a name is taken. */
+  function starter() {
+    const { files: set, main } = starterFiles((p) => exists(p) || own.has(p));
+    if (!store(set)) return;
+    if (!narrow) side = 'files';
+    go(main);
+    onnotice(`Added ${Object.keys(set).length} files. Apply ${main} to this photo to get their sliders.`);
   }
   function use() {
     if (onPhoto || locked) return;
-    const path = current, body = now;
+    const path = current, body = now, mine = said.files[0];
+    const twin = real && mine.name ? ran.files.find((f) => f.kind === mine.kind && f.name === mine.name)?.file : null;
     // Undo takes it off again, so its tab stays, and so does its unsaved text.
     if (!work.open.includes(path)) setWork({ open: [...work.open, path] });
-    if (!onuse(path, body, [body, all[path] ?? body].map(mark))) return;
+    if (!onuse(path, body, [body, files[path] ?? body].map(mark))) return;
     work = { ...work, active: null, layer: path };
     refocus();
-    onnotice(`Applied ${path} to this photo.`);
+    onnotice(twin ? `Applied ${path} in place of ${twin}, which has the same name, "${mine.name}".` : `Applied ${path} to this photo.`);
   }
   function takeOff() {
     if (!onPhoto || !real || locked) return;
@@ -205,12 +213,12 @@
 
   const mac = /Mac|iP/.test(navigator.platform), mod = mac ? 'Cmd' : 'Ctrl';
   const entries = $derived([
-    ...[...new Set([...own.keys(), ...shelf])].map((p) => ({ label: p, note: own.has(p) ? 'on this photo' : Object.hasOwn(files, p) ? 'your file' : 'example', run: () => go(p) })),
+    ...[...new Set([...own.keys(), ...shelf])].map((p) => ({ label: p, note: own.has(p) ? 'on this photo' : 'your file', run: () => go(p) })),
     ...(onPhoto ? real ? [{ label: '> Take this file off the photo', note: '', run: takeOff }] : [] : [{ label: '> Apply to this photo', note: `${mod}+Enter`, run: use }]),
     ...(Object.hasOwn(files, current) ? [{ label: '> Delete this file', note: '', run: remove }] : []),
     ...commands,
   ]);
-  const ACTS = { new: () => ask('new'), save, saveAs: () => ask('save'), import: () => fileInput.click(), download: saveCopy, find, undo, redo, side: () => (side = side ? '' : 'files') };
+  const ACTS = { new: () => ask('new'), starter, save, saveAs: () => ask('save'), import: () => fileInput.click(), download: saveCopy, find, undo, redo, side: () => (side = side ? '' : 'files') };
   /** For the menu bar. */
   export function act(name) { ACTS[name]?.(); refocus(); }
   async function find() { side = 'search'; await tick(); document.getElementById('code-search')?.select(); }
@@ -274,10 +282,9 @@
             {#each over as f (f.file)}{@render row(f.file, f.file)}{/each}
           {/if}
           <p class="group">Your files</p>
-          {@render branch(shelf.filter((p) => Object.hasOwn(files, p) || !Object.hasOwn(EXAMPLES, p)))}
-          {#if !Object.keys(files).length}<p class="fine none">None yet. Save this one, or start a new file.</p>{/if}
-          <p class="group">Examples</p>
-          {@render branch(shelf.filter((p) => !Object.hasOwn(files, p) && Object.hasOwn(EXAMPLES, p)))}
+          {@render branch(shelf)}
+          {#if !Object.keys(files).length}<p class="fine none">None yet. Save this one, start a new file, or begin with a set that has the basic sliders.</p>
+            <p class="none"><button class="link" onclick={starter}>Add starter files</button></p>{/if}
         </div>
         <p class="links foot"><button class="link" onclick={() => ask('save')}>Save as</button><button class="link" onclick={saveCopy}>Download</button><button class="link" disabled={!Object.hasOwn(files, current)} onclick={remove}>Delete</button></p>
       {:else}

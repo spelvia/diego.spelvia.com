@@ -27,6 +27,14 @@ Look at **Problems**. While there is a mistake, the photo keeps its last good lo
 
 The format changed on 28 December 2026. A file now starts with `apiVersion: pandora/v1`, and the old settings go under `spec`. See [Write your first preset](/ide/first-preset).
 
+## Where are the examples?
+
+The list of files no longer has them. **Add starter files** gives you a better base, and there is more to copy in the [recipes](/ide/recipes). If one of your files or photos was built on an example, that example is now in **Your files**.
+
+## It says a name is also the name of another file
+
+Two files on the photo have the same `name` under `metadata`, and a photo can have each name once. Type another name in one of them, or take one off. Files that only extend each other may share a name.
+
 ## Pandora asks whether to replace a file
 
 The file was changed since this photo took it, perhaps from another photo. Choose cancel and **Save as** to keep both.
