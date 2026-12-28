@@ -1,10 +1,10 @@
-# The Pandora language
+# Pandora file reference
 
 Version 1. A Pandora file is YAML 1.2 and ends in `.yaml`.
 
 | Key | What it is |
 | --- | --- |
-| `pandora` | The version of the language: `1`. Required. |
+| `pandora` | The version of the format: `1`. Required. |
 | `name` | Up to 40 characters. |
 | `description` | Up to 500 characters. |
 | `extends` | The path of another preset to build on. |

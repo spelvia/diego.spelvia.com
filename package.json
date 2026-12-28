@@ -18,7 +18,7 @@
     "@fontsource/instrument-serif": "5.3.1",
     "@sveltejs/vite-plugin-svelte": "7.4.0",
     "libraw-wasm": "1.6.0",
-    "pandorabox": "github:jovanfrandika/pandorabox#0d6be565e00d7c08487e30090a38f1a1f56fef40",
+    "pandorabox": "github:jovanfrandika/pandorabox#de5329ed0c5a2bf14608431164f6203639d6948d",
     "svelte": "5.63.0",
     "vite": "8.4.5",
     "wrangler": "4.177.0"

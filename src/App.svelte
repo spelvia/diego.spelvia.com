@@ -1291,7 +1291,7 @@
       ]],
       ['Help', [
         { label: 'Shortcuts', note: '?', run: () => (help = true) },
-        { label: 'How to use Pandora', href: 'https://docs.pandora.frandika.com/' }, { label: 'The Pandora language', href: 'https://docs.pandora.frandika.com/ide/language' }, { label: 'Open-source licences', href: '/licenses.txt' },
+        { label: 'How to use Pandora', href: 'https://docs.pandora.frandika.com/' }, { label: 'Pandora file reference', href: 'https://docs.pandora.frandika.com/ide/reference' }, { label: 'Open-source licences', href: '/licenses.txt' },
       ]],
     ];
   });
