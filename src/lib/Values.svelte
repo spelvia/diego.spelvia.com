@@ -10,7 +10,7 @@
   {#each some as f, n (f.file)}
     {#if some.length > 1}<p class="kicker">{f.name}</p>{/if}
   {#each f.defs as d (d.key)}
-    {@const v = f.values[d.key] ?? d.default}{@const label = d.label || d.key}{@const id = `value-${n ? `${n}-` : ''}${d.key}`}
+    {@const v = Object.hasOwn(f.values, d.key) ? f.values[d.key] : d.default}{@const label = d.label || d.key}{@const id = `value-${n ? `${n}-` : ''}${d.key}`}
     {#if d.type === 'number'}
       <Slider {id} {label} min={d.min} max={d.max} step={step(d)} zero={d.default} bind:value={() => v, (x) => onvalue(f.file, d.key, x)} {oncommit} />
     {:else if d.type === 'yes/no'}
