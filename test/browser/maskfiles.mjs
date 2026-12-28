@@ -115,6 +115,11 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, slide, box
     assert.deepEqual(await masks(), ['sky']);
   });
 
+  /** For a failure: what is stored for each photo. */
+  const stored = () => page.eval(`(async () => { const out = []; for (const { name } of await indexedDB.databases()) { const db = await new Promise((ok, no) => { const q = indexedDB.open(name); q.onsuccess = () => ok(q.result); q.onerror = no; });
+    for (const s of db.objectStoreNames) { const all = await new Promise((ok, no) => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => ok(q.result); q.onerror = no; });
+      for (const r of all) if (r?.edits) out.push({ photo: r.name, y1: r.edits.masks?.map((m) => m.y1), code: r.edits.code && { y1: r.edits.code.masks?.map((m) => m.y1), files: r.edits.code.files.map((f) => f.file + ' ' + /to: .*/.exec(f.text)?.[0]) } }); } db.close(); } return JSON.stringify(out); })()`);
+
   await step('copied to a tall photo, it covers the same share of it', async () => {
     await open(await make('tall.png', 600, 900));
     await page.eval("document.querySelector('.pic[aria-label=\"wide.png\"]').click()");
@@ -124,15 +129,15 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, slide, box
     await page.eval("(() => { for (const l of document.querySelectorAll('.panel .check')) if (/^(Light and colour|Masks)$/.test(l.textContent.trim())) l.querySelector('input').click(); })()"); await page.settle();
     await page.eval("[...document.querySelectorAll('.panel button')].find((b) => /^(Apply|Copy)/.test(b.textContent.trim())).click()");
     await soon(async () => assert.match(await status(), /Edits copied to/));
+    const copied = `${await status()} ${await stored()}`;
     await page.eval("document.querySelector('.gallery .pic[aria-label=\"tall.png\"]').click()");
     await page.wait("document.querySelector('footer .mono').textContent.includes('tall') && !document.querySelector('nav button').disabled", 'the tall photo');
     await press('Escape'); await page.settle();
     const at = [0.04, 0.15, 0.25, 0.3, 0.45, 0.9]; // 40% down is where it ends; sized for the wide photo it would be 27%
-    await soon(async () => {
-      const got = (await read(at.map((y) => [0.5, y]))).map((p) => p[0]), good = got[0] < got[4] - 15 && got[3] < got[4] - 1 && Math.abs(got[4] - got[5]) < 2;
-      if (!good) console.log(`mask on the tall photo: ${got} in ${JSON.stringify(await box())}`);
-      assert.ok(good, `${got}`);
-    });
+    let got;
+    try {
+      await soon(async () => { got = (await read(at.map((y) => [0.5, y]))).map((p) => p[0]); assert.ok(got[0] < got[4] - 15 && got[3] < got[4] - 1 && Math.abs(got[4] - got[5]) < 2, `${got}`); });
+    } catch (e) { console.log(`copied: ${copied}\nopened: ${await stored()}`); throw e; }
     await press('i'); await page.settle();
     assert.ok((await files()).some((t) => /sky\.yaml/.test(t)));
   });
