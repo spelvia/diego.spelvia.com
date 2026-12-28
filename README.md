@@ -66,3 +66,14 @@ npm run build && npx wrangler dev   # serves dist/ with the production headers
 CI runs the unit and browser tests on every pull request (in Chrome), and again before a deploy. A failing test stops the deploy. Safari is not covered by CI.
 
 Push to `main` deploys (needs the `CLOUDFLARE_API_TOKEN` secret in the `production` environment).
+
+## Versions
+
+[Semantic versioning](https://semver.org). Before 1.0:
+
+- **Minor** (0.2.0 to 0.3.0): new features, or anything that works differently.
+- **Patch** (0.2.0 to 0.2.1): fixes.
+
+To release, change `version` in `package.json` and `package-lock.json` (a test checks that they agree) and merge.
+Once it is live, CI makes the tag and the release. The app shows its version in the Shortcuts window and on the start page.
+The version of the file format, `pandora/v1`, is separate.

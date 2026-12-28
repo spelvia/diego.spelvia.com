@@ -22,7 +22,7 @@
         {#each list as [key, what] (key)}<dt class="mono">{key}</dt><dd>{what}</dd>{/each}
       </dl>
     {/each}
-    <form method="dialog"><button class="pill">Close</button></form>
+    <form method="dialog"><button class="pill">Close</button><span class="fine">Pandora {__VERSION__}</span></form>
   </div>
 </dialog>
 
@@ -33,4 +33,6 @@
   h2 { font-family: var(--serif); font-weight: 400; font-size: 1.9rem; line-height: 1; margin: 0 0 1rem; }
   dl { display: grid; grid-template-columns: 11rem 1fr; gap: 0.15rem 0.75rem; margin: 0.25rem 0 0.9rem; font-size: 0.85rem; align-items: baseline; }
   dd { margin: 0; }
+  form { display: flex; align-items: center; justify-content: space-between; }
+  form .fine { margin: 0; }
 </style>

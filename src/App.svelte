@@ -1577,7 +1577,7 @@
           </ol>
           {#if offline}<p class="fine">Ready offline: this page now opens without a connection.</p>{/if}
           <p class="fine"><a href="https://docs.pandora.frandika.com/" target="_blank" rel="noopener noreferrer">How to use Pandora</a></p>
-          <p class="fine"><a href="/licenses.txt">Open-source licences</a></p>
+          <p class="fine"><a href="/licenses.txt">Open-source licences</a> &middot; Pandora {__VERSION__}</p>
         </div>
       {:else if ide}
         <Ide bind:this={workbench} bind:palette applied={codeFiles} locked={busy} {ran} {facts} stale={stale && !shaping} {narrow} bind:files bind:work bind:bar
