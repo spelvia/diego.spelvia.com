@@ -42,3 +42,34 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' https://pandora.frandika.com/)
           echo "/ -> $code"; [ "$code" = 200 ] || exit 1
           curl -sI https://pandora.frandika.com/ | grep -i "content-security-policy: default-src 'none'" || exit 1
+
+  docs:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://docs.pandora.frandika.com
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts # for wrangler
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: # built and checked by test.yml
+          name: docs
+          path: docs/build
+      - name: Deploy to Cloudflare (docs.pandora.frandika.com)
+        run: npx wrangler deploy --config docs/wrangler.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Smoke test # a new address can take some minutes
+        run: |
+          for i in $(seq 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' https://docs.pandora.frandika.com/ide/language || true)
+            [ "$code" = 200 ] && exit 0; sleep 10
+          done; echo "$code"; exit 1

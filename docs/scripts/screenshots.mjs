@@ -1,0 +1,43 @@
+// Takes the pictures of the docs from the real app. Build the app first.
+//   npm run build && node docs/scripts/screenshots.mjs photo.arw [more photos]
+// The first photo is the one being edited. The ones in the docs are CC0 samples
+// from raw.pixls.us.
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { sleep } from '../../test/browser/harness.mjs';
+import { run } from '../../test/browser/kit.mjs';
+
+const photos = process.argv.slice(2), out = new URL('../static/img/', import.meta.url).pathname;
+if (!photos.length) { console.error('Give at least one photo.'); process.exit(2); }
+
+await run(async ({ page, slide, has }) => {
+  const size = async (width, height, mobile = false) => { await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile }); await sleep(500); };
+  const shot = async (name) => {
+    await page.wait("!document.querySelector('.arriving')", 'the photo'); await page.settle(); await sleep(400);
+    const { data } = await page.send('Page.captureScreenshot', { format: 'webp', quality: 80 });
+    writeFileSync(`${out}${name}.webp`, Buffer.from(data, 'base64'));
+    console.log(name);
+  };
+  const quiet = () => page.eval("[...document.querySelectorAll('footer button')].find((b) => b.textContent === 'Dismiss')?.click(); document.activeElement?.blur()");
+  const go = async (p) => { await page.eval(`document.querySelector('[data-path="${p}"]').click()`); await page.settle(); };
+  await size(1280, 800);
+  await page.files('input[accept*=".dng"]', photos);
+  await page.wait("document.querySelector('.frame canvas') && !document.querySelector('nav button').disabled", 'the photos', 90_000);
+  await page.wait(`${photos.length} < 2 || /Added/.test(document.querySelector('[role=status]').textContent)`, 'all of them', 90_000);
+  await page.click('Presets'); await sleep(1500); await shot('presets');
+  await page.click('Edit'); for (const [k, v] of [['shadows', 35], ['contrast', 12], ['temperature', 8], ['vibrance', 25]]) await slide(k, v);
+  await shot('edit');
+  await page.click('Masks'); await page.click('Add linear mask'); await sleep(300); await slide('mask-exposure', -30); await page.click('Show area'); await shot('masks');
+  await page.click('Delete'); await page.click('Crop'); await page.click('4:5'); await shot('crop'); await page.click('Cancel');
+  await page.click('Export'); await shot('export');
+  await page.click('IDE'); await page.settle(); await go('night-street.yaml'); await page.click('Use on this photo'); await quiet(); await shot('ide');
+  await page.click('Go to a file or command'); await page.settle(); await page.send('Input.insertText', { text: 'e' }); await shot('palette');
+  await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await page.settle();
+  if (photos.length > 1) {
+    await page.eval("document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true }))"); await page.settle();
+    assert.ok(await has('.gallery'));
+    await page.eval("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', metaKey: true, bubbles: true }))"); await sleep(800); await shot('library');
+    await page.eval("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true }))");
+  }
+  await size(390, 844, true); await page.eval("document.getElementById('tab-edit').click()"); await sleep(500); await shot('phone');
+});

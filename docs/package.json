@@ -1,0 +1,32 @@
+{
+  "name": "docs.pandora.frandika.com",
+  "private": true,
+  "description": "How to use Pandora",
+  "scripts": {
+    "start": "docusaurus start",
+    "build": "docusaurus build",
+    "language": "cp ../node_modules/pandorabox/docs/language.md content/ide/language.md"
+  },
+  "dependencies": {
+    "@docusaurus/core": "3.10.2",
+    "@docusaurus/preset-classic": "3.10.2",
+    "@fontsource/fira-mono": "5.3.1",
+    "@fontsource/instrument-serif": "5.3.1",
+    "@mdx-js/react": "3.1.1",
+    "prism-react-renderer": "2.4.1",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "overrides": {
+    "css-what": "8.1.0",
+    "domutils": "4.1.2",
+    "parse5": "8.1.1",
+    "serialize-javascript": "7.1.6",
+    "tinypool": "2.2.0",
+    "uuid": "14.0.3",
+    "websocket-driver": "0.8.3"
+  }
+}

@@ -97,7 +97,7 @@ export function offlineWorker() {
         .map((d) => relative(out, join(d.parentPath, d.name)).split('\\').join('/')).sort();
       // _headers is hashed too: saved responses keep the CSP they came with.
       const version = sha(...all.flatMap((f) => [f, readFileSync(join(out, f))]));
-      const files = all.filter((f) => f !== '_headers' && !f.endsWith('.woff'))
+      const files = all.filter((f) => f !== '_headers' && f !== '_redirects' && !f.endsWith('.woff'))
         .map((f) => (f === 'index.html' ? '/' : `/${f}`));
       const sw = readFileSync(join(root, 'src/sw/sw.js'), 'utf8')
         .replace("'__VERSION__'", JSON.stringify(version))
