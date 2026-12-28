@@ -1,21 +1,51 @@
 <script>
-  // IDE mode: the look of the open photo as code. See code.js.
-  import { onMount } from 'svelte';
-  import { MAX_TEXT, UNTITLED, cleanPath, loadFiles, storeFiles } from './code.js';
+  // IDE mode: files on the left, tabs and code in the middle, the photo on the
+  // right (App draws that). See code.js and workspace.js.
+  //
+  // The first tab is the code of the open photo. Other tabs are files: they
+  // change the photo when it extends them and they are saved, or when put on it.
+  import { onMount, tick } from 'svelte';
+  import { MAX_TEXT, UNTITLED, cleanPath, loadFiles, runCode, storeFiles } from './code.js';
   import { EXAMPLES } from './examples.js';
   import { download } from './exporter.js';
+  import { pathAt } from './editor.js';
+  import { loadWork, search, storeWork, tree } from './workspace.js';
   import Editor from './Editor.svelte';
-  import Slider from './Slider.svelte';
+  import Palette from './Palette.svelte';
+  import Values from './Values.svelte';
 
-  // ran: what runCode() says about text. stale: the sliders moved while it had mistakes.
-  let { file, text, ran, values, facts, stale, files = $bindable(), onchange, onvalue, oncommit, onopen, onfresh, onundo, onredo, onnotice, onerror } = $props();
+  // ran: what runCode() says about the photo's code. stale: the sliders moved while it had mistakes.
+  let { file, text, ran, values, facts, stale, narrow, files = $bindable(), work = $bindable(), bar = $bindable(), commands,
+    onchange, onvalue, oncommit, onimport, onuse, onsaved, onfresh, onundo, onredo, onnotice, onerror } = $props();
 
-  let editor, fileInput;
-  let name = $state('');
-  $effect(() => { name = file; });
-  const shelf = $derived([...new Set([...Object.keys(files), ...Object.keys(EXAMPLES)])].filter((p) => p !== file).sort());
+  let editor = $state(), fileInput;
+  let active = $state(null); // the file in front; null: the photo's own
+  let side = $state('files'); // 'files' | 'search' | ''
+  let low = $state('problems'); // 'problems' | 'photo'
+  let naming = $state.raw(null); // { what: 'new' | 'save', value }
+  let words = $state('');
+  let palette = $state(false);
+  let caret = $state.raw({ line: 1, column: 1 });
+  const places = new Map(), histories = new Map(); // by path: where the caret was; undo steps
+
+  const all = $derived({ ...EXAMPLES, ...files });
+  const exists = (p) => Object.hasOwn(all, p) || Object.hasOwn(work.drafts, p);
+  const textOf = (p) => (p === file ? text : work.drafts[p] ?? all[p] ?? '');
+  const current = $derived(active && exists(active) ? active : file);
+  const onPhoto = $derived(current === file);
+  const now = $derived(textOf(current));
+  const said = $derived(onPhoto ? ran : runCode({ file: current, text: now, values: {} }, facts, all));
+  const tabs = $derived([file, ...work.open.filter((p) => p !== file && exists(p))]);
+  const shelf = $derived([...new Set([...Object.keys(all), ...Object.keys(work.drafts)])].sort());
+  const dirty = (p) => (p === file ? file !== UNTITLED && all[p] !== text : Object.hasOwn(work.drafts, p) && work.drafts[p] !== all[p]);
+  const short = (p) => { const n = p.split('/').at(-1); return tabs.filter((t) => t.split('/').at(-1) === n).length > 1 ? p : n; };
+  const found = $derived(side === 'search' ? search(Object.fromEntries([...new Set([...shelf, file])].map((p) => [p, textOf(p)])), words) : []);
+  const crumbs = $derived.by(() => { const lines = now.split('\n'), row = Math.min(caret.line, lines.length) - 1, own = /^\s*(\w+)\s*:/.exec(lines[row])?.[1]; return [...pathAt(lines, row), ...(own ? [own] : [])]; });
   const known = $derived(Object.entries(facts).filter(([, v]) => v !== null));
   const show = (k, v) => (typeof v !== 'number' ? String(v) : k === 'shutter' && v < 0.5 ? `1/${Math.round(1 / v)}` : String(+v.toFixed(2)));
+  $effect(() => { bar = { ...caret, problems: said.errors.length }; });
+
+  $effect(() => { if (narrow) side = ''; }); // on a phone the files cover the code
 
   onMount(() => {
     // Another tab may have changed them.
@@ -24,6 +54,45 @@
     return () => removeEventListener('storage', sync);
   });
 
+  function setWork(patch) {
+    work = { ...work, ...patch };
+    if (!storeWork(localStorage, work) && patch.drafts) onerror('This browser would not keep unsaved text. Save the file or download it.');
+  }
+  function without(o, k) { const { [k]: _, ...rest } = o; return rest; }
+
+  async function go(path, line, column) {
+    if (path !== file && !work.open.includes(path)) setWork({ open: [...work.open, path] });
+    active = path === file ? null : path;
+    if (narrow) side = '';
+    await tick();
+    if (line) editor.goTo(line, column ?? 1); else if (!narrow) editor.focus();
+  }
+  function close(path) {
+    if (path === file || (dirty(path) && !confirm(`Close "${path}" without saving? Your changes to it are lost.`))) return;
+    const i = tabs.indexOf(path);
+    if (path === current) active = tabs[i + 1] ?? tabs[i - 1];
+    histories.delete(path); places.delete(path);
+    setWork({ open: work.open.filter((p) => p !== path), drafts: without(work.drafts, path) });
+  }
+
+  // ---- typing in a file that is not the photo's: it has its own undo -------------
+  const history = () => { if (!histories.has(current)) histories.set(current, { past: [], future: [], at: 0 }); return histories.get(current); };
+  function edit(v) {
+    if (onPhoto) { onchange(v); return; }
+    const h = history(), t = Date.now();
+    if (t - h.at > 600) h.past = [...h.past.slice(-99), now];
+    h.at = t; h.future = [];
+    setWork({ drafts: { ...work.drafts, [current]: v } });
+  }
+  function turn(from, to) {
+    const h = history(), v = h[from].pop();
+    if (v === undefined) return;
+    h[to].push(now); h.at = 0;
+    setWork({ drafts: { ...work.drafts, [current]: v } });
+  }
+  const undo = () => (onPhoto ? onundo() : turn('past', 'future')), redo = () => (onPhoto ? onredo() : turn('future', 'past'));
+
+  // ---- files ---------------------------------------------------------------------
   function store(next) {
     const why = storeFiles(localStorage, next);
     if (why) { onerror(why); return false; }
@@ -31,97 +100,268 @@
     return true;
   }
   function save() {
-    const path = cleanPath(name);
-    if (!path || path === UNTITLED) { onnotice('Give the file a name first, then save it.'); document.getElementById('code-name')?.select(); return; }
-    if (path !== file && Object.hasOwn(files, path) && files[path] !== text && !confirm(`Replace your file "${path}"?`)) return;
-    if (!store({ ...files, [path]: text })) return;
-    onchange(text, { file: path });
-    oncommit();
+    if (onPhoto && file === UNTITLED) { ask('save'); return; }
+    const path = current;
+    if (!store({ ...files, [path]: now })) return;
+    if (!onPhoto) setWork({ drafts: without(work.drafts, path) });
+    const used = !onPhoto && ran.uses.includes(path);
+    if (used) onsaved();
+    onnotice(`Saved ${path} in this browser.${used ? ' This photo uses it, so it follows.' : ''}`);
+  }
+  async function ask(what) {
+    side = 'files';
+    naming = { what, value: what === 'save' && current !== UNTITLED ? current : '' };
+    await tick();
+    document.getElementById('code-name')?.select();
+  }
+  function named() {
+    const path = cleanPath(naming.value), { what } = naming, taken = path && Object.hasOwn(all, path);
+    if (!path || path === UNTITLED) { onnotice('Type another name for the file.'); return; }
+    if (what === 'new' && taken) { onnotice(`There is already a file "${path}".`); return; }
+    if (what === 'save' && taken && all[path] !== now && !confirm(`Replace the file "${path}"?`)) return;
+    const body = what === 'new' ? `pandora: 1\nname: ${path.split('/').at(-1).replace(/\.ya?ml$/i, '').replace(/[^\p{L}\p{N} -]/gu, ' ').trim().slice(0, 40) || 'My look'}\n\nlook:\n  contrast: 0\n` : now;
+    if (!store({ ...files, [path]: body })) return;
+    naming = null;
+    if (what === 'save' && onPhoto) { onchange(body, { file: path }); oncommit(); active = null; } else {
+      setWork({ drafts: without(work.drafts, path) });
+      go(path);
+    }
     onnotice(`Saved ${path} in this browser.`);
   }
   function remove() {
-    if (!confirm(`Delete the file "${file}"? This photo keeps its look.`)) return;
-    const { [file]: _, ...rest } = files;
-    if (store(rest)) onnotice(`Deleted ${file}.`);
+    const path = current, back = Object.hasOwn(EXAMPLES, path);
+    if (!confirm(back ? `Throw away your copy of "${path}"? The example it came from stays.` : `Delete the file "${path}"?${onPhoto ? ' This photo keeps its look.' : ''}`)) return;
+    if (!store(without(files, path))) return;
+    if (!onPhoto && !back) active = null;
+    setWork({ drafts: without(work.drafts, path), ...(!back && { open: work.open.filter((p) => p !== path) }) });
+    if (ran.uses.includes(path)) onsaved();
+    onnotice(`Deleted ${back ? 'your copy of ' : ''}${path}.`);
+  }
+  function use() {
+    if (onPhoto) return;
+    const path = current, body = now, was = file;
+    // The file that was on the photo stays open as a tab; Undo puts it back.
+    setWork({ open: work.open.map((p) => (p === path && Object.hasOwn(all, was) ? was : p)), drafts: without(work.drafts, path) });
+    active = null;
+    onuse(path, body);
+    onnotice(`This photo now uses ${path}. Undo brings the last look back.`);
   }
   async function load(e) {
     const f = e.currentTarget.files[0];
     e.currentTarget.value = '';
-    if (f) await onopen(f);
+    if (f) { active = null; await onimport(f); }
   }
-  const step = (d) => { const span = d.max - d.min; return span > 20 ? 1 : span > 2 ? 0.1 : 0.01; };
+  const saveCopy = () => download(new Blob([now], { type: 'application/yaml' }), current.split('/').at(-1));
+
+  const mac = /Mac|iP/.test(navigator.platform), mod = mac ? 'Cmd' : 'Ctrl';
+  const entries = $derived([
+    ...[...new Set([file, ...shelf])].map((p) => ({ label: p, note: p === file ? 'on this photo' : Object.hasOwn(files, p) ? 'your file' : 'example', run: () => go(p) })),
+    ...[
+      ['Save', `${mod}+S`, save], ['Save as', '', () => ask('save')], ['New file', '', () => ask('new')],
+      ...(onPhoto ? [] : [['Use on this photo', `${mod}+Enter`, use]]),
+      ['Import a file', '', () => fileInput.click()], ['Download this file', '', saveCopy],
+      ...(Object.hasOwn(files, current) ? [['Delete this file', '', remove]] : []),
+      ['Search in files', `Shift+${mod}+F`, find], ['Show or hide the side bar', `${mod}+B`, () => (side = side ? '' : 'files')],
+      ...commands,
+    ].map(([label, note, run]) => ({ label: `> ${label}`, note, run })),
+  ]);
+  async function find() { side = 'search'; await tick(); document.getElementById('code-search')?.select(); }
+
+  function key(e) {
+    if (document.querySelector('dialog[open]')) return;
+    const k = e.key.toLowerCase(), main = mac ? e.metaKey : e.ctrlKey;
+    const run = k === 'f1' || (main && k === 'p') ? () => (palette = true)
+      : main && k === 's' ? (e.shiftKey ? () => ask('save') : save)
+        : main && k === 'b' ? () => (side = side ? '' : 'files')
+          : main && e.shiftKey && k === 'f' ? find
+            : main && k === 'enter' ? use : null;
+    if (!run) return;
+    e.preventDefault();
+    e.stopPropagation();
+    run();
+  }
+  const fieldKeys = (done, stop) => (e) => { e.stopPropagation(); if (e.key === 'Enter') done?.(); else if (e.key === 'Escape') stop(); };
 </script>
 
+<svelte:window onkeydowncapture={key} />
 <input bind:this={fileInput} class="visually-hidden" type="file" accept=".yaml,.yml" onchange={load} tabindex="-1" aria-hidden="true" />
 
-<div class="ide">
-  <div class="bar">
-    <select aria-label="Open a file" value="" onchange={(e) => { const p = e.currentTarget.value; e.currentTarget.value = ''; onopen(p); }}>
-      <option value="" disabled>Open…</option>
-      {#if shelf.some((p) => Object.hasOwn(files, p))}<optgroup label="Your files">{#each shelf.filter((p) => Object.hasOwn(files, p)) as p (p)}<option>{p}</option>{/each}</optgroup>{/if}
-      <optgroup label="Examples">{#each shelf.filter((p) => !Object.hasOwn(files, p)) as p (p)}<option>{p}</option>{/each}</optgroup>
-    </select>
-    <input id="code-name" type="text" bind:value={name} maxlength="100" aria-label="File name" autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown={(e) => { if (e.key === 'Enter') save(); }} />
-    <button class="pill" onclick={save} title="Save in this browser (Cmd/Ctrl+S)">Save</button>
-  </div>
-  <div class="links">
-    <button class="link" onclick={() => fileInput.click()}>Import</button>
-    <button class="link" onclick={() => download(new Blob([text], { type: 'application/yaml' }), (cleanPath(name) ?? UNTITLED).split('/').at(-1))}>Download</button>
-    <button class="link" disabled={!Object.hasOwn(files, file)} onclick={remove}>Delete</button>
-    <a href="https://github.com/jovanfrandika/pandorabox/blob/main/docs/language.md" target="_blank" rel="noopener noreferrer">The language</a>
+{#snippet row(p, name, depth = 0)}
+  <button class={['file', { on: p === current }]} style:padding-left={`${0.9 + depth * 0.8}rem`} aria-current={p === current ? 'true' : undefined} data-path={p} title={p} onclick={() => go(p)}>
+    <i aria-hidden="true">!</i><span class="name">{name}</span>{#if p !== file && ran.uses.includes(p)}<small>used</small>{/if}{#if dirty(p)}<b class="dot" title="Not saved"></b>{/if}
+  </button>
+{/snippet}
+{#snippet branch(paths)}
+  {#each tree(paths) as r (r.path)}
+    {#if r.folder}<p class="folder" style:padding-left={`${0.9 + r.depth * 0.8}rem`}>{r.name}</p>{:else}{@render row(r.path, r.name, r.depth)}{/if}
+  {/each}
+{/snippet}
+
+<div class={['ide', { shut: !side }]}>
+  <div class="activity" role="group" aria-label="Side bar">
+    <button class={{ on: side === 'files' }} aria-pressed={side === 'files'} aria-label="Files" title={`Files (${mod}+B)`} onclick={() => (side = side === 'files' ? '' : 'files')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h7l5 5v9H8zM15 3v5h5" /><path d="M8 7H4v14h11v-4" /></svg></button>
+    <button class={{ on: side === 'search' }} aria-pressed={side === 'search'} aria-label="Search in files" title={`Search in files (Shift+${mod}+F)`} onclick={() => (side === 'search' ? (side = '') : find())}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="14" cy="10" r="6" /><path d="m9.5 14.5-6 6" /></svg></button>
+    <button aria-label="Go to a file or command" title={`Go to a file or command (${mod}+P)`} onclick={() => (palette = true)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 7 5 5-5 5M12 18h7" /></svg></button>
+    <a href="https://github.com/jovanfrandika/pandorabox/blob/main/docs/language.md" target="_blank" rel="noopener noreferrer" aria-label="The Pandora language" title="The Pandora language"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.6-5-2-8-2v14c3 0 6 .4 8 2 2-1.6 5-2 8-2V4c-3 0-6 .4-8 2zM12 6v14" /></svg></a>
   </div>
 
-  {#if ran.defs.length}
-    <div class="values" role="group" aria-label="Values">
-      {#each ran.defs as d (d.key)}
-        {@const v = values[d.key] ?? d.default}{@const label = d.label || d.key}
-        {#if d.type === 'number'}
-          <Slider id={`value-${d.key}`} {label} min={d.min} max={d.max} step={step(d)} zero={d.default} bind:value={() => v, (x) => onvalue(d.key, x)} {oncommit} />
-        {:else if d.type === 'yes/no'}
-          <label class="check"><input id={`value-${d.key}`} type="checkbox" checked={v} onchange={(e) => { onvalue(d.key, e.currentTarget.checked); oncommit(); }} /><span>{label}</span></label>
-        {:else if d.type === 'choice'}
-          <div class="field"><span>{label}</span><div class="chips">{#each d.options as o (o)}<button class={['chip', { on: v === o }]} aria-pressed={v === o} onclick={() => { onvalue(d.key, o); oncommit(); }}>{o}</button>{/each}</div></div>
-        {:else}
-          <label class="field"><span>{label}</span><input id={`value-${d.key}`} type="text" value={v} maxlength="200" oninput={(e) => onvalue(d.key, e.currentTarget.value)} onchange={oncommit} /></label>
+  {#if side}
+    <div class="side">
+      {#if side === 'files'}
+        <p class="title kicker"><span>Explorer</span>
+          <button class="link" onclick={() => ask('new')}>New</button><button class="link" onclick={() => fileInput.click()}>Import</button></p>
+        {#if naming}
+          <label class="naming"><span class="fine">{naming.what === 'new' ? 'Name of the new file' : 'Save as'}</span>
+            <input id="code-name" type="text" value={naming.value} oninput={(e) => (naming = { ...naming, value: e.currentTarget.value })} maxlength="100" placeholder="looks/evening.yaml" autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown={fieldKeys(named, () => (naming = null))} />
+            <span class="links"><button class="link" onclick={named}>{naming.what === 'new' ? 'Create' : 'Save file'}</button><button class="link" onclick={() => (naming = null)}>Cancel</button></span></label>
         {/if}
-      {/each}
+        <div class="list">
+          <p class="group">On this photo</p>
+          {@render row(file, file)}
+          <p class="group">Your files</p>
+          {@render branch(shelf.filter((p) => Object.hasOwn(files, p) || !Object.hasOwn(EXAMPLES, p)))}
+          {#if !Object.keys(files).length}<p class="fine none">None yet. Save this one, or start a new file.</p>{/if}
+          <p class="group">Examples</p>
+          {@render branch(shelf.filter((p) => !Object.hasOwn(files, p) && Object.hasOwn(EXAMPLES, p)))}
+        </div>
+        <p class="links foot"><button class="link" onclick={() => ask('save')}>Save as</button><button class="link" onclick={saveCopy}>Download</button><button class="link" disabled={!Object.hasOwn(files, current)} onclick={remove}>Delete</button></p>
+      {:else}
+        <p class="title kicker"><span>Search</span></p>
+        <div class="naming"><input id="code-search" type="text" bind:value={words} maxlength="100" placeholder="Search in files" aria-label="Search in files" autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown={fieldKeys(null, () => (side = 'files'))} /></div>
+        <div class="list" role="log" aria-label="Found">
+          {#each found as f, i (i)}
+            {#if f.path !== found[i - 1]?.path}<p class="folder">{f.path}</p>{/if}
+            <button class="file hit" onclick={() => go(f.path, f.line, f.column)}><small>{f.line}</small><span class="name">{f.text}</span></button>
+          {:else}{#if words.trim()}<p class="fine none">Nothing found.</p>{/if}{/each}
+        </div>
+      {/if}
     </div>
   {/if}
 
-  <div class="code"><Editor bind:this={editor} value={text} errors={ran.errors.filter((e) => e.file === file)} values={ran.defs} files={shelf} {onchange} {oncommit} {onundo} {onredo} onsave={save} /></div>
+  <div class="group-of-tabs">
+    <div class="tabs">
+      {#if narrow}<button class="files" aria-pressed={!!side} onclick={() => (side = side ? '' : 'files')}>Files</button>{/if}
+      <div class="scroll" role="group" aria-label="Open files">
+        {#each tabs as p (p)}
+          <div class={['tab', { on: p === current }]} {@attach (el) => { if (p === current) el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}>
+            <button class="open" aria-pressed={p === current} title={p === file ? `${p}, on this photo` : p} onclick={() => go(p)} onauxclick={(e) => { if (e.button === 1) close(p); }}><i aria-hidden="true">!</i>{short(p)}{#if p === file}<small>photo</small>{/if}</button>
+            {#if dirty(p)}<b class="dot" title="Not saved"></b>{/if}
+            {#if p !== file}<button class="close" aria-label={`Close ${p}`} title="Close" onclick={() => close(p)}>&times;</button>{/if}
+          </div>
+        {/each}
+      </div>
+      {#if !onPhoto}<button class="act" onclick={use} title={`Give this photo the look of this file (${mod}+Enter)`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg>Use on this photo</button>{/if}
+      <button class="act" onclick={save} disabled={!dirty(current) && current !== UNTITLED} title={`Save in this browser (${mod}+S)`}>Save</button>
+    </div>
+    <p class="crumbs" aria-hidden="true">{#each [...current.split('/'), ...crumbs] as c, i (i)}<span>{c}</span>{/each}</p>
 
-  <div id="code-problems" class="problems" role="log" aria-label="Problems">
-    {#if stale}
-      <p>The sliders changed while this code had mistakes, so it no longer matches the photo. <button class="link" onclick={onfresh}>Write new code from the sliders</button></p>
-    {/if}
-    {#each ran.errors.slice(0, 20) as e, i (i)}
-      <button onclick={() => { if (e.file === file && e.line) editor.goTo(e.line, e.column); }}><span class="mono">{e.file && e.file !== file ? `${e.file} ` : ''}{e.line ? `${e.line}:${e.column}` : ''}</span> {e.message}</button>
-    {:else}<p class="fine">No problems.{text.length > MAX_TEXT * 0.9 ? ' This file is close to the size limit.' : ''}</p>{/each}
+    {#if narrow && ran.defs.length && onPhoto}<Values defs={ran.defs} {values} {onvalue} {oncommit} />{/if}
+
+    <div class="code">
+      {#key current}
+        <Editor bind:this={editor} value={now} errors={said.errors.filter((e) => e.file === current)} values={said.defs} files={shelf.filter((p) => p !== current)} place={places.get(current)}
+          onplace={(p) => places.set(current, p)} oncaret={(c) => (caret = c)} onchange={edit} {oncommit} onundo={undo} onredo={redo} />
+      {/key}
+    </div>
+
+    <div class="low">
+      <div class="picks" role="group" aria-label="Panel">
+        <button class={{ on: low === 'problems' }} aria-pressed={low === 'problems'} onclick={() => (low = 'problems')}>Problems{#if said.errors.length}<b class="count">{said.errors.length}</b>{/if}</button>
+        <button class={{ on: low === 'photo' }} aria-pressed={low === 'photo'} onclick={() => (low = 'photo')} title="What formulas can ask about this photo">Photo facts</button>
+      </div>
+      <div id="code-problems" class="problems" role="log" aria-label="Problems" hidden={low !== 'problems'}>
+        {#if stale && onPhoto}
+          <p>The sliders changed while this code had mistakes, so it no longer matches the photo. <button class="link" onclick={onfresh}>Write new code from the sliders</button></p>
+        {/if}
+        {#each said.errors.slice(0, 20) as e, i (i)}
+          <button onclick={() => { if (e.line) go(e.file ?? current, e.line, e.column); }}><span class="mono">{e.file && e.file !== current ? `${e.file} ` : ''}{e.line ? `${e.line}:${e.column}` : ''}</span> {e.message}</button>
+        {:else}<p class="fine">No problems.{now.length > MAX_TEXT * 0.9 ? ' This file is close to the size limit.' : ''}</p>{/each}
+      </div>
+      <p class="facts" hidden={low !== 'photo'}>{#each known as [k, v] (k)}<span><b>photo.{k}</b> {show(k, v)}</span>{/each}</p>
+    </div>
   </div>
-  <p class="fine facts" title="What formulas can ask about this photo">{#each known as [k, v] (k)}<span><b>photo.{k}</b> {show(k, v)}</span>{/each}</p>
 </div>
 
+{#if palette}<Palette items={entries} onclose={() => (palette = false)} />{/if}
+
 <style>
-  .ide { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto auto; height: 100%; min-height: 0; }
-  .ide > * { grid-column: 1; min-width: 0; }
-  .bar { display: flex; gap: 0.4rem; padding: 0.7rem 1rem 0.35rem; }
-  .bar input { flex: 1; font-family: var(--mono); }
-  .bar select { width: 5.6rem; font: inherit; font-size: 0.85rem; color: var(--ink); border: 1px solid var(--rule); border-radius: 0; background: transparent; padding: 0 0.3rem; }
-  .links { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; padding: 0 1rem 0.6rem; font-size: 0.8rem; }
-  .links a { margin-left: auto; }
-  .values { grid-row: 3; display: grid; gap: 0.45rem; max-height: 30vh; overflow-y: auto; padding: 0.6rem 1rem 0.7rem; border-top: 1px solid var(--rule); }
-  .code { grid-row: 4; min-height: 0; border-block: 1px solid var(--ink); }
-  .problems { grid-row: 5; max-height: 7.5rem; overflow-y: auto; padding: 0.4rem 1rem; font-size: 0.82rem; line-height: 1.45; }
-  .problems p { margin: 0; }
+  .ide { display: grid; grid-template: minmax(0, 1fr) / 2.9rem 13.5rem minmax(0, 1fr); height: 100%; min-height: 0; font-size: 0.84rem; line-height: 1.5; }
+  .ide.shut { grid-template-columns: 2.9rem minmax(0, 1fr); }
+  svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+  p { margin: 0; }
+  i { font: 700 0.85em/1 var(--mono); color: #6b2f7a; }
+
+  .activity { display: flex; flex-direction: column; background: var(--ink); }
+  .activity button, .activity a { display: grid; place-items: center; height: 2.9rem; border: 0; border-left: 2px solid transparent; background: none; color: rgba(243, 242, 238, 0.55); cursor: pointer; }
+  .activity .on, .activity :hover { color: var(--paper); }
+  .activity .on { border-color: var(--paper); }
+  .activity a { margin-top: auto; }
+  .activity :focus-visible { outline: 2px solid var(--paper); outline-offset: -4px; }
+
+  .side { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--paper-deep); border-right: 1px solid var(--rule); }
+  .title { display: flex; align-items: center; gap: 0.7rem; height: 2.2rem; padding: 0 0.9rem; }
+  .title span { flex: 1; }
+  .title .link { letter-spacing: 0; text-transform: none; color: var(--ink); }
+  .naming { display: grid; gap: 0.25rem; padding: 0.1rem 0.9rem 0.6rem; }
+  .naming .fine { margin: 0; }
+  .naming input { background: #fbfaf7; font-family: var(--mono); font-size: 0.78rem; }
+  .links { display: flex; gap: 0.9rem; }
+  .foot { padding: 0.45rem 0.9rem; border-top: 1px solid var(--rule); }
+  .list { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 0.6rem; }
+  .group { padding: 0.5rem 0.9rem 0.15rem; font-weight: 600; font-size: 0.74rem; }
+  .folder { padding: 0.1rem 0.9rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+  .none { padding: 0 0.9rem; }
+  .file { display: flex; align-items: center; gap: 0.45rem; width: 100%; padding: 0.12rem 0.9rem; border: 0; background: none; text-align: left; cursor: pointer; }
+  .file .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file small { color: var(--muted); font-size: 0.7rem; }
+  .file:hover { background: rgba(17, 17, 16, 0.05); }
+  .file.on { background: rgba(17, 17, 16, 0.12); }
+  .file:focus-visible, .open:focus-visible, .close:focus-visible, .act:focus-visible, .picks button:focus-visible { outline-offset: -2px; }
+  .hit .name { font: 0.75rem/1.5 var(--mono); }
+  .hit small { min-width: 1.4rem; text-align: right; }
+
+  .group-of-tabs { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .tabs { flex: none; display: flex; height: 2.2rem; background: var(--paper-deep); border-bottom: 1px solid var(--rule); }
+  .scroll { flex: 1; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; }
+  .tab { flex: none; display: flex; align-items: center; border-right: 1px solid var(--rule); border-top: 2px solid transparent; color: var(--muted); }
+  .tab.on { background: #fbfaf7; color: var(--ink); border-top-color: var(--ink); }
+  .open { display: flex; align-items: center; gap: 0.45rem; height: 100%; padding: 0 0.8rem; border: 0; background: none; white-space: nowrap; cursor: pointer; }
+  .open small { padding: 0 0.35rem; border: 1px solid var(--rule); font-size: 0.66rem; line-height: 1.4; color: var(--muted); }
+  .tab .dot { margin: 0 0.6rem 0 -0.2rem; }
+  .dot { flex: none; width: 7px; height: 7px; }
+  .close { width: 1.4rem; height: 1.4rem; margin: 0 0.35rem 0 -0.45rem; padding: 0; border: 0; background: none; font-size: 1.05rem; line-height: 1; cursor: pointer; }
+  .close:hover { background: rgba(17, 17, 16, 0.1); }
+  .act, .files { flex: none; display: flex; align-items: center; gap: 0.3rem; padding: 0 0.8rem; border: 0; border-left: 1px solid var(--rule); background: none; white-space: nowrap; cursor: pointer; }
+  .act:not(:disabled):hover { background: var(--ink); color: var(--paper); }
+  .act:disabled { opacity: 0.35; cursor: default; }
+  .act svg { width: 13px; height: 13px; fill: currentColor; }
+  .files { border: 0; border-right: 1px solid var(--rule); }
+  .files[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+  .crumbs { flex: none; display: flex; height: 1.6rem; align-items: center; padding: 0 0.9rem; background: #fbfaf7; color: var(--muted); font-size: 0.76rem; white-space: nowrap; overflow: hidden; }
+  .crumbs span + span::before { content: '›'; margin: 0 0.45rem; }
+
+  .code { flex: 1; min-height: 0; }
+  .low { flex: none; display: flex; flex-direction: column; height: 9rem; border-top: 1px solid var(--ink); }
+  .picks { flex: none; display: flex; gap: 1.3rem; padding: 0 0.9rem; }
+  .picks button { padding: 0.35rem 0 0.2rem; border: 0; border-bottom: 1px solid transparent; background: none; color: var(--muted); font-size: 0.78rem; cursor: pointer; }
+  .picks .on { color: var(--ink); border-color: var(--ink); }
+  .count { margin-left: 0.4rem; padding: 0 0.4rem; border-radius: 999px; background: #8a1c12; color: var(--paper); font-weight: 400; font-size: 0.7rem; }
+  .problems, .facts { flex: 1; min-height: 0; overflow-y: auto; padding: 0.4rem 0.9rem; font-size: 0.82rem; }
+  .problems .fine { margin: 0; }
   .problems > button { display: block; width: 100%; padding: 0.1rem 0; border: 0; background: none; text-align: left; color: #8a1c12; cursor: pointer; }
-  .facts { grid-row: 6; display: flex; flex-wrap: wrap; gap: 0 0.9rem; margin: 0; padding: 0.35rem 1rem 0.5rem; border-top: 1px solid var(--rule); font-family: var(--mono); font-size: 0.72rem; line-height: 1.5; user-select: text; -webkit-user-select: text; }
+  .facts { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0.1rem 1.1rem; font-family: var(--mono); font-size: 0.75rem; user-select: text; -webkit-user-select: text; }
   .facts b { font-weight: 400; color: #1c5088; }
+  [hidden] { display: none; }
+
   @media (max-width: 820px) {
-    .bar { padding: 0.5rem 0.8rem 0.3rem; }
-    .bar select { font-size: 16px; }
-    .links { padding: 0 0.8rem 0.4rem; }
-    .code { min-height: 11rem; }
-    .ide { height: auto; min-height: 100%; }
-    .values { max-height: none; }
+    .ide, .ide.shut { display: flex; flex-direction: column; height: auto; min-height: 100%; }
+    .activity, .crumbs { display: none; }
+    .side { order: 1; max-height: 18rem; border-right: 0; border-bottom: 1px solid var(--ink); }
+    .naming input { font-size: 16px; }
+    .file { padding-block: 0.4rem; }
+    .group-of-tabs { flex: 1; order: 2; }
+    .tabs { height: 2.6rem; }
+    .code { flex: 1 0 11rem; height: 11rem; }
+    .low { height: auto; max-height: 9rem; }
   }
 </style>

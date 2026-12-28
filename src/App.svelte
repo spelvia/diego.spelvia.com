@@ -31,6 +31,8 @@
   import Split from './lib/Split.svelte';
   import Shortcuts from './lib/Shortcuts.svelte';
   import Ide from './lib/Ide.svelte';
+  import Values from './lib/Values.svelte';
+  import { loadWork } from './lib/workspace.js';
   import { EXAMPLES } from './lib/examples.js';
   import { MAX_TEXT, UNTITLED, cleanPath, codeFor, factsOf, followSliders, loadFiles, refit, runCode } from './lib/code.js';
 
@@ -61,6 +63,9 @@
   let code = $state.raw(null); // the Pandora file behind the sliders, see code.js; replaced, never changed in place
   let facts = $state.raw({}); // what formulas can ask about this photo
   let files = $state.raw({}); // your Pandora files: { path: text }
+  let work = $state.raw({ open: [], drafts: {} }); // open tabs and unsaved text of IDE mode, see workspace.js
+  let bar = $state.raw(null); // what IDE mode says in the status bar
+  let previewW = $state(38); // width of the photo in IDE mode, in %
   let ide = $state(false); // IDE mode, instead of the sliders ("Manual")
   let pointer = $state.raw(null); // the mouse over the stage, for the brush outline
 
@@ -151,6 +156,7 @@
     } catch { /* storage blocked */ }
     try { ide = localStorage.getItem('pandora.mode') === 'ide'; } catch { /* storage blocked */ }
     files = loadFiles(localStorage);
+    work = loadWork(localStorage);
     copied = loadCopied(localStorage);
     // Resolves once the offline copy is saved (see main.js).
     navigator.serviceWorker?.ready.then(() => (offline = true));
@@ -960,21 +966,38 @@
     clearTimeout(typing);
     typing = setTimeout(commit, 600);
   }
-  /** what: the path of a file on the shelf, or a File from outside. */
-  async function openCode(what) {
-    let text, path;
-    if (typeof what === 'string') { path = what; text = shelf[path]; } else {
-      if (what.size > MAX_TEXT * 4) { error = `${what.name} is too large for a Pandora file.`; return; }
-      path = cleanPath(what.name) ?? UNTITLED;
-      text = await what.text();
-    }
-    if (typeof text !== 'string') return;
+  /** A Pandora file from outside goes on the open photo. */
+  async function openCode(from) {
+    if (from.size > MAX_TEXT * 4) { error = `${from.name} is too large for a Pandora file.`; return; }
+    useCode(cleanPath(from.name) ?? UNTITLED, await from.text());
+  }
+  function useCode(path, text) {
     if (text.length > MAX_TEXT) { error = `${path} is too large for a Pandora file.`; return; }
     if (!img) { notice = 'Open a photo first, then its code.'; return; }
     commit();
     setIde(true);
     setCode(text.replace(/\r\n?/g, '\n').replace(/^\uFEFF/, ''), { file: path, values: {} });
     commit();
+  }
+  /** A file this photo's code extends was saved. */
+  function filesChanged() {
+    if (!code || stale) return;
+    setCode(code.text);
+    commit();
+  }
+  const setValue = (k, v) => setCode(codeText, { values: { ...code?.values, [k]: v } });
+
+  /** The line between code and photo. */
+  function drag(e) {
+    const el = e.currentTarget, main = el.parentElement.getBoundingClientRect();
+    el.setPointerCapture(e.pointerId);
+    el.onpointermove = (m) => setPreviewW((main.right - m.clientX) / main.width * 100);
+    el.onpointerup = el.onpointercancel = () => (el.onpointermove = null);
+  }
+  const setPreviewW = (v) => (previewW = Math.min(65, Math.max(22, Math.round(v * 10) / 10)));
+  function dragKey(e) {
+    const by = { ArrowLeft: 2, ArrowRight: -2 }[e.key];
+    if (by) { e.preventDefault(); e.stopPropagation(); setPreviewW(previewW + by); }
   }
   const isCode = (f) => /\.ya?ml$/i.test(f.name);
 
@@ -1312,7 +1335,7 @@
     </nav>
   </header>
 
-  <main>
+  <main style:--preview={`${previewW}%`}>
     <section class={['stage', { zoomed: shown, picking, painting: painting || tab === 'heal' }]} {@attach stageGestures}
       onpointermove={(e) => { const b = e.currentTarget.getBoundingClientRect(); pointer = (painting || tab === 'heal') && e.pointerType === 'mouse' ? { x: e.clientX - b.left, y: e.clientY - b.top } : null; }} onpointerleave={() => (pointer = null)}
       bind:clientWidth={stageW} bind:clientHeight={stageH} aria-label="Preview">
@@ -1366,6 +1389,11 @@
       {#if grid}<Library grid photos={listed} total={photos.length} current={wanted} {adding} busy={busy && !opening} {filter} {sort} onfilter={(f) => (filter = f)} onsort={setSort} {selected} onselect={select} onpick={show} onremove={remove} ongrid={() => (grid = false)} canclose={!!img && !task} />{/if}
       {#if dragging && !glError}<div class="drop" aria-hidden="true"><span>Drop to open</span></div>{/if}
     </section>
+    {#if ide && img && !grid && !narrow}
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+      <div class="divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the photo" aria-valuemin="22" aria-valuemax="65" aria-valuenow={previewW} onpointerdown={drag} onkeydown={dragKey} ondblclick={() => (previewW = 38)}></div>
+      {#if ran.defs.length}<div class="under"><Values defs={ran.defs} values={ran.values} onvalue={setValue} oncommit={commit} /></div>{/if}
+    {/if}
     {#if !grid && (photos.length > 1 || (photos.length && !img))}
       <Library photos={listed} total={photos.length} current={wanted} marked={findPhoto(wanted)} {adding} busy={busy && !opening} {filter} onfilter={(f) => (filter = f)} onmark={(m) => mark(wanted, m)} onpick={show} ongrid={() => { if (mode === 'crop') setTab('edit'); grid = true; }} />
     {/if}
@@ -1414,9 +1442,10 @@
           <p class="fine"><a href="/licenses.txt">Open-source licences</a></p>
         </div>
       {:else if ide}
-        <Ide file={code?.file ?? UNTITLED} text={codeText} {ran} values={ran.values} {facts} {stale} bind:files
-          onchange={setCode} onvalue={(k, v) => setCode(codeText, { values: { ...code?.values, [k]: v } })} oncommit={commit}
-          onopen={openCode} onfresh={() => { code = null; commit(); }} onundo={() => { commit(); undo(); }} onredo={redo}
+        <Ide file={code?.file ?? UNTITLED} text={codeText} {ran} values={ran.values} {facts} {stale} {narrow} bind:files bind:work bind:bar
+          commands={[['Undo on the photo', '', undo], ['Before and after', '', () => (split = !split)], ['Export the photo', '', () => setTab('export')], ['Switch to Manual', '', () => setIde(false)], ['Shortcuts', '', () => (help = true)]]}
+          onchange={setCode} onvalue={setValue} oncommit={commit}
+          onimport={openCode} onuse={useCode} onsaved={filesChanged} onfresh={() => { code = null; commit(); }} onundo={() => { commit(); undo(); }} onredo={redo}
           onnotice={(m) => { notice = m; error = ''; }} onerror={(m) => (error = m)} />
       {:else if tab === 'presets'}
         <div class="block">
@@ -1550,6 +1579,7 @@
       {#if img}{img.name}.{img.ext ?? img.format} &middot; {img.bitmap.width}×{img.bitmap.height}{:else}No image{/if}
     </span>
     <span role="status" aria-live="polite" class={{ err: error }}>{error || notice || (adding ? `Adding ${Math.min(adding.done + 1, adding.total)} of ${adding.total}…` : '')}</span>
+    {#if ide && img && !grid && bar}<span class="wide-only marks"><span>{bar.problems} {bar.problems === 1 ? 'problem' : 'problems'}</span><span>Ln {bar.line}, Col {bar.column}</span><span>Pandora 1</span></span>{/if}
     {#if error}<button class="link" onclick={() => (error = '')}>Dismiss</button>{/if}
     <button class="link wide-only" onclick={() => (help = true)}>Shortcuts</button>
     <span class="fine">{offline ? 'Ready offline. ' : ''}No uploads, no tracking.</span>

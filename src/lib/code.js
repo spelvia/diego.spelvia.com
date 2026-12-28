@@ -30,16 +30,16 @@ export function cleanCode(c) {
 
 const fits = (d, v) => (d.type === 'number' ? Number.isFinite(v) && v >= d.min && v <= d.max : d.type === 'yes/no' ? typeof v === 'boolean' : typeof v === 'string' && (!d.options || d.options.includes(v)));
 
-const where = (code, shelf) => ({ file: code.file, load: (p) => (Object.hasOwn(shelf, p) ? shelf[p] : null) });
+const where = (code, shelf, uses = []) => ({ file: code.file, load: (p) => { uses.push(p); return Object.hasOwn(shelf, p) ? shelf[p] : null; } });
 
-/** { look, errors, defs, values }: look is null when there are mistakes. shelf: { path: text } for `extends`. */
+/** { look, errors, defs, values, uses }: look is null when there are mistakes. uses: the files it extends. shelf: { path: text } for `extends`. */
 export function runCode(code, photo, shelf) {
-  const { preset, errors } = compile(code.text, where(code, shelf));
-  if (!preset) return { look: null, errors, defs: [], values: {} };
+  const uses = [], { preset, errors } = compile(code.text, where(code, shelf, uses));
+  if (!preset) return { look: null, errors, defs: [], values: {}, uses };
   // A slider whose range or type has changed since goes back to its default.
   const values = Object.fromEntries(preset.values.filter((d) => Object.hasOwn(code.values, d.key) && fits(d, code.values[d.key])).map((d) => [d.key, code.values[d.key]]));
   const r = preset.render({ values, photo });
-  return { look: r.look && cleanLook(r.look), errors: r.errors, defs: preset.values, values };
+  return { look: r.look && cleanLook(r.look), errors: r.errors, defs: preset.values, values, uses };
 }
 
 /** The code after the sliders moved, or null when the text has mistakes. */
@@ -98,7 +98,7 @@ export async function refit(edits, file, shelf, maxTex) {
 // ---- your files -----------------------------------------------------------------
 
 const KEY = 'pandora.files';
-function cleanFiles(v) {
+export function cleanFiles(v) {
   const out = {};
   for (const [k, t] of Object.entries(v && typeof v === 'object' && !Array.isArray(v) ? v : {}).slice(0, MAX_FILES)) {
     if (cleanPath(k) === k && typeof t === 'string' && t.length <= MAX_TEXT) out[k] = t;
