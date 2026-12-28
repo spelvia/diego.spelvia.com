@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: # three machines share the browser suites; every suite must be in one
-        suites: [flows-1 files lens grain workbench, controls heal sorting tiff ide, flows-2 masks library batch]
+        suites: [flows-1 files lens grain workbench, controls heal sorting tiff ide, flows-2 masks maskfiles library batch]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:

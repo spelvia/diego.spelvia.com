@@ -2,11 +2,11 @@
   // IDE mode: files on the left, tabs and code in the middle, the photo on the
   // right (App draws that). See code.js and workspace.js.
   //
-  // The first tabs are the files applied to the open photo, in order. Other tabs
+  // The first tabs are the files applied to the open photo, presets in order, then masks. Other tabs
   // change the photo when it extends them and they are saved, or when applied to it.
   import { tick } from 'svelte';
-  import { SETTINGS, rename } from 'pandorabox';
-  import { MAX_TEXT, UNTITLED, blank, cleanPath, loadFiles, mark, nameFor, runCode, storeFiles } from './code.js';
+  import { MASK_SETTINGS, SETTINGS, rename } from 'pandorabox';
+  import { MAX_TEXT, UNTITLED, blank, cleanPath, isMask, loadFiles, mark, nameFor, runCode, storeFiles } from './code.js';
   import { EXAMPLES } from './examples.js';
   import { download } from './exporter.js';
   import { pathAt } from './editor.js';
@@ -25,21 +25,24 @@
   // one of the photo's own: then layer says which. unkept: the browser would not store the drafts.
   let side = $state('files'); // 'files' | 'search' | ''
   let low = $state('problems'); // 'problems' | 'look' | 'photo'
-  let naming = $state.raw(null); // { what: 'new' | 'save', value }
+  let naming = $state.raw(null); // { what: 'new' | 'save', value, kind }
   let words = $state('');
   let caret = $state.raw({ line: 1, column: 1 });
 
   const all = $derived({ ...EXAMPLES, ...files });
   const exists = (p) => Object.hasOwn(all, p) || Object.hasOwn(work.drafts, p);
-  const own = $derived(new Map(applied.map((f) => [f.file, f])));
+  const layers = $derived(applied.filter((f) => !isMask(f))), over = $derived(applied.filter(isMask));
+  const own = $derived(new Map([...layers, ...over].map((f) => [f.file, f])));
   const textOf = (p) => own.get(p)?.text ?? work.drafts[p] ?? all[p] ?? '';
   const current = $derived(work.active && exists(work.active) ? work.active : own.has(work.layer) ? work.layer : applied.at(-1).file);
-  const onPhoto = $derived(own.has(current)), place = $derived(applied.findIndex((f) => f.file === current));
+  const onPhoto = $derived(own.has(current)), place = $derived(layers.findIndex((f) => f.file === current));
   const real = $derived(applied.length > 1 || applied[0].file !== UNTITLED);
   const now = $derived(textOf(current));
   const said = $derived(onPhoto ? ran : runCode([{ file: current, text: now }], facts, all));
   const defs = $derived(said.files.find((f) => f.file === current)?.defs ?? []);
-  const sets = $derived([...SETTINGS.map((s) => [s.key, s.path.join('.')]), ...['rgb', 'r', 'g', 'b'].map((c, i) => [`curves.${c}`, `curves.${['rgb', 'red', 'green', 'blue'][i]}`])].filter(([id]) => Object.hasOwn(ran.from, id)));
+  const sets = $derived([...SETTINGS.map((s) => [s.key, s.path.join('.')]), ...['rgb', 'r', 'g', 'b'].map((c, i) => [`curves.${c}`, `curves.${['rgb', 'red', 'green', 'blue'][i]}`])].filter(([id]) => Object.hasOwn(ran.from, id))
+    .map(([id, name]) => ({ name, value: id.startsWith('curves.') ? '' : ran.look?.[id] ?? '', file: applied[ran.from[id]].file }))
+    .concat((ran.masks ?? []).flatMap((m) => MASK_SETTINGS.filter(({ key }) => m.adj[key]).map(({ key }) => ({ name: `${m.name}: ${key}`, value: m.adj[key], file: m.file })))));
   const tabs = $derived([...new Set([...own.keys(), ...work.open.filter(exists)])]);
   const shelf = $derived([...new Set([...Object.keys(all), ...Object.keys(work.drafts)])].sort());
   const dirty = (p) => (own.has(p) ? p !== UNTITLED && all[p] !== own.get(p).text : Object.hasOwn(work.drafts, p) && work.drafts[p] !== all[p]);
@@ -51,7 +54,7 @@
   $effect(() => {
     now; // a file's steps change with its text
     const h = onPhoto ? null : histories.get(current);
-    bar = { ...caret, problems: said.errors.length, file: !onPhoto, past: !!h?.past.length, future: !!h?.future.length };
+    bar = { ...caret, layer: onPhoto ? current : null, problems: said.errors.length, file: !onPhoto, past: !!h?.past.length, future: !!h?.future.length };
   });
   // The photo took this file, or another photo that has it came up.
   $effect(() => { if (own.has(work.active)) work = { ...work, active: null, layer: work.active }; });
@@ -143,7 +146,7 @@
   async function ask(what) {
     if (what === 'save' && naming?.what === 'save' && document.activeElement?.id === 'code-name') { named(); return; }
     side = 'files';
-    naming = { what, value: what === 'save' && current !== UNTITLED ? current : '' };
+    naming = { what, kind: 'Preset', value: what === 'save' && current !== UNTITLED ? current : '' };
     await tick();
     document.getElementById('code-name')?.select();
   }
@@ -154,7 +157,7 @@
     if (what === 'save' && path !== current && own.has(path)) { onnotice(`"${path}" is already on this photo. Type another name.`); return; }
     if (what === 'save' && taken && (all[path] !== now || (path !== current && dirty(path))) && !confirm(`Replace the file "${path}"?`)) return;
     // A copy is another preset, so it gets the name of its file.
-    const body = what === 'new' ? blank(path) : path === current ? now : rename(now, nameFor(path)) ?? now;
+    const body = what === 'new' ? blank(path, naming.kind) : path === current ? now : rename(now, nameFor(path)) ?? now;
     if (!store({ [path]: body })) return;
     naming = null;
     setDraft(path);
@@ -232,9 +235,9 @@
 <svelte:window onkeydowncapture={key} />
 <input bind:this={fileInput} class="visually-hidden" type="file" accept=".yaml,.yml" onchange={load} tabindex="-1" aria-hidden="true" />
 
-{#snippet row(p, name, depth = 0)}
+{#snippet row(p, name, depth = 0, number = 0)}
   <button class={['file', { on: p === current }]} style:padding-left={`${0.9 + depth * 0.8}rem`} aria-current={p === current ? 'true' : undefined} data-path={p} title={p} onclick={() => go(p)}>
-    <i aria-hidden="true">!</i><span class="name">{name}</span>{#if !own.has(p) && ran.uses.includes(p)}<small>used</small>{/if}{#if dirty(p)}<b class="dot" title="Not saved"></b>{/if}
+    {#if number}<small class="number">{number}</small>{:else}<i aria-hidden="true">!</i>{/if}<span class="name">{name}</span>{#if !own.has(p) && ran.uses.includes(p)}<small>used</small>{/if}{#if dirty(p)}<b class="dot" title="Not saved"></b>{/if}
   </button>
 {/snippet}
 {#snippet branch(paths)}
@@ -258,11 +261,18 @@
         {#if naming}
           <label class="naming"><span class="fine">{naming.what === 'new' ? 'Name of the new file' : 'Save as'}</span>
             <input id="code-name" type="text" value={naming.value} oninput={(e) => (naming = { ...naming, value: e.currentTarget.value })} maxlength="100" placeholder="looks/evening.yaml" autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown={fieldKeys(named, () => (naming = null))} />
+            {#if naming.what === 'new'}<span class="chips" role="group" aria-label="Kind of file">{#each ['Preset', 'Mask'] as k (k)}<button class={['chip', { on: naming.kind === k }]} aria-pressed={naming.kind === k} onclick={() => { naming = { ...naming, kind: k }; document.getElementById('code-name').focus(); }}>{k}</button>{/each}</span>{/if}
             <span class="links"><button class="link" onclick={named}>{naming.what === 'new' ? 'Create' : 'Save file'}</button><button class="link" onclick={() => { naming = null; refocus(); }}>Cancel</button></span></label>
         {/if}
         <div class="list">
-          <p class="group">On this photo{#if applied.length > 1}<small>the last one wins</small>{/if}</p>
-          {#each applied as f (f.file)}{@render row(f.file, f.file)}{/each}
+          {#if layers.length}
+            <p class="group">On this photo{#if layers.length > 1}<small>the last one wins</small>{/if}</p>
+            {#each layers as f, i (f.file)}{@render row(f.file, f.file, 0, layers.length > 1 ? i + 1 : 0)}{/each}
+          {/if}
+          {#if over.length}
+            <p class="group">Masks on top<small>they add up</small></p>
+            {#each over as f (f.file)}{@render row(f.file, f.file)}{/each}
+          {/if}
           <p class="group">Your files</p>
           {@render branch(shelf.filter((p) => Object.hasOwn(files, p) || !Object.hasOwn(EXAMPLES, p)))}
           {#if !Object.keys(files).length}<p class="fine none">None yet. Save this one, or start a new file.</p>{/if}
@@ -301,9 +311,9 @@
       <p class="crumbs" aria-hidden="true">{#each [...current.split('/'), ...crumbs] as c, i (i)}<span>{c}</span>{/each}</p>
       {#if !onPhoto}<button class="act" onclick={use} title={`Put this file on top of what the photo has (${mod}+Enter)`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg>Apply to this photo</button>
       {:else if real}
-        {#if applied.length > 1}
+        {#if layers.length > 1 && place >= 0}
           <button class="act" disabled={place === 0 || locked} onclick={() => shift(-1)} title="Apply this file earlier: later files win over it">Earlier</button>
-          <button class="act" disabled={place === applied.length - 1 || locked} onclick={() => shift(1)} title="Apply this file later: it wins over the ones before">Later</button>
+          <button class="act" disabled={place === layers.length - 1 || locked} onclick={() => shift(1)} title="Apply this file later: it wins over the ones before">Later</button>
         {/if}
         <button class="act" disabled={locked} onclick={takeOff}>Take off</button>
       {/if}
@@ -326,15 +336,15 @@
       </div>
       <div id="code-problems" class="problems" role="log" aria-label="Problems" hidden={low !== 'problems'}>
         {#if stale && onPhoto}
-          <p>The sliders changed while this code had mistakes, so it no longer matches the photo. <button class="link" onclick={onfresh}>Write new code from the sliders</button></p>
+          <p>The sliders or masks changed while this code had mistakes, so it no longer matches the photo. <button class="link" onclick={onfresh}>Write new code from the sliders</button></p>
         {/if}
         {#each said.errors.slice(0, 20) as e, i (i)}
           <button onclick={() => { if (e.line) go(e.file ?? current, e.line, e.column); }}><span class="mono">{e.file && e.file !== current ? `${e.file} ` : ''}{e.line ? `${e.line}:${e.column}` : ''}</span> {e.message}</button>
         {:else}<p class="fine">No problems.{now.length > MAX_TEXT * 0.9 ? ' This file is close to the size limit.' : ''}</p>{/each}
       </div>
       <div class="sets" hidden={low !== 'look'}>
-        {#each sets as [id, name] (id)}
-          <button onclick={() => go(applied[ran.from[id]].file)}><b>{name}</b><span>{id.startsWith('curves.') ? '' : ran.look?.[id] ?? ''}</span><small>{applied[ran.from[id]].file}</small></button>
+        {#each sets as s (s.name)}
+          <button onclick={() => go(s.file)}><b>{s.name}</b><span>{s.value}</span><small>{s.file}</small></button>
         {:else}<p class="fine">{ran.look ? 'Nothing is set yet.' : 'There is a mistake, see Problems.'}</p>{/each}
       </div>
       <p class="facts" hidden={low !== 'photo'}>{#each known as [k, v] (k)}<span><b>photo.{k}</b> {show(k, v)}</span>{/each}</p>
@@ -374,6 +384,7 @@
   .file { display: flex; align-items: center; gap: 0.45rem; width: 100%; padding: 0.12rem 0.9rem; border: 0; background: none; text-align: left; cursor: pointer; }
   .file .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .file small { color: var(--muted); font-size: 0.7rem; }
+  .file .number { min-width: 0.6rem; font-family: var(--mono); }
   .file:hover { background: rgba(17, 17, 16, 0.05); }
   .file.on { background: rgba(17, 17, 16, 0.12); }
   .file:focus-visible, .open:focus-visible, .close:focus-visible, .act:focus-visible, .picks button:focus-visible { outline-offset: -2px; }

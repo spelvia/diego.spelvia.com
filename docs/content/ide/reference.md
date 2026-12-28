@@ -1,7 +1,7 @@
 # Pandora file reference
 
-A Pandora file is YAML 1.2, ends in `.yaml`, and holds one preset. Its shape is
-that of Kubernetes:
+A Pandora file is YAML 1.2, ends in `.yaml`, and holds one preset or one
+mask. Its shape is that of Kubernetes:
 
 ```yaml
 apiVersion: pandora/v1
@@ -19,7 +19,7 @@ spec:
 | Key | What it is |
 | --- | --- |
 | `apiVersion` | The version of the format: `pandora/v1`. Required. |
-| `kind` | `Preset`. Required. |
+| `kind` | `Preset`, or `Mask` for a [part of the photo](#masks). Required. |
 | `metadata.name` | Required. Small letters, numbers and dashes, at most 40. |
 | `metadata.description` | Up to 500 characters. |
 | `spec.extends` | The path of another preset to build on. |
@@ -37,6 +37,8 @@ A photo can have up to 20 files, in order:
 - Each file has its own values. `values.mood` is never the one of another file.
 - The name says which preset is meant. Two files on one photo cannot have the
   same name; applying a name again replaces the file that had it.
+- Masks go on top of all presets and add up, so their order does not matter. Up to
+  8 fit on one photo.
 - With a mistake in one of them there is no result.
 
 This is different from `extends`, which makes one preset out of two.
@@ -91,6 +93,50 @@ look:
 ```
 
 A curve has 2 to 16 points, from left to right and at least 0.01 apart.
+
+## Masks
+
+A mask changes a part of the photo. It has a shape, `linear` or `radial`, and its
+settings add to what the photo already has.
+
+```yaml
+apiVersion: pandora/v1
+kind: Mask
+metadata:
+  name: darken-sky
+spec:
+  linear:
+    from: [50%, 0%]     # full effect at this place: across, down
+    to: [50%, 45%]      # no effect from here on
+  look:
+    exposure: -30
+```
+
+```yaml
+apiVersion: pandora/v1
+kind: Mask
+metadata:
+  name: spotlight
+spec:
+  radial:
+    at: [50%, 45%]      # the middle; [50%, 50%] when left out
+    size: 60%           # a circle; [60%, 40%] is an ellipse
+    turn: 0             # degrees, -360 to 360
+    feather: 80         # how soft the edge is, 0 to 100; 50 when left out
+  invert: true          # outside the shape instead of inside
+  look:
+    exposure: -35
+```
+
+- A place is in % of the width and the height of the photo, so a file fits photos
+  of any size. It can be outside the photo, from -400% to 500%.
+- `size` is in % of the longer side, so a circle stays a circle: 0.4% to 1600%.
+- Places are on the whole photo, before it is cropped or turned.
+- Formulas give the number without the %: `size: = values.width`.
+- `look` can have `exposure`, `contrast`, `highlights`, `shadows`, `whites`,
+  `blacks`, `temperature`, `tint`, `saturation`, `texture`, `clarity`, `dehaze` and
+  `sharpen`, each -100 to 100.
+- `values` and `extends` work as in a preset. A mask can only extend a mask.
 
 ## Formulas
 

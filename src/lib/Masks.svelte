@@ -6,7 +6,7 @@
   const mask = $derived(masks.find((m) => m.id === selected));
   const names = $derived.by(() => {
     const n = {};
-    return masks.map((m) => `${MASK_NAMES[m.type]} ${(n[m.type] = (n[m.type] ?? 0) + 1)}`);
+    return masks.map((m) => m.file ? m.name : `${MASK_NAMES[m.type]} ${(n[m.type] = (n[m.type] ?? 0) + 1)}`);
   });
   const now = (patch) => { onpatch(patch); oncommit(); };
 </script>
@@ -37,6 +37,7 @@
       <button class={['chip', { on: !mask.on }]} aria-pressed={!mask.on} onclick={() => now({ on: !mask.on })}>Turn off</button>
       <button class="chip" onclick={onremove}>Delete</button>
     </div>
+    {#if mask.file}<p class="fine">This mask is the file {mask.file}. What you change here is written there.</p>{/if}
     {#if mask.type === 'brush'}
       <div class="chips" role="group" aria-label="Brush">
         <button class={['chip', { on: !brush.erase }]} aria-pressed={!brush.erase} onclick={() => (brush.erase = false)}>Paint</button>

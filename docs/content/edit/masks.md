@@ -25,4 +25,10 @@ A photo can have 8 masks. Each has Exposure, Contrast, Highlights, Shadows, Whit
 - The brush keeps its size on screen, so zoom in for finer work.
 - Two fingers, or the wheel, move and zoom while you paint.
 
+## Masks as files
+
+A linear or radial mask can also be a [file](/ide/tour#masks), to use on other photos. What you change in the Masks tab is written to that file.
+
+## Good to know
+
 Masks stay on their subject when you crop, rotate or straighten the photo.

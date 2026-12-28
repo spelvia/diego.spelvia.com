@@ -1,6 +1,6 @@
 // What the code editor knows: colours for each line, suggestions, and keys that
 // write more than one character. No page, no state.
-import { API_VERSION, CURVES, FUNCTIONS, PHOTO, SETTINGS } from 'pandorabox';
+import { API_VERSION, CURVES, FUNCTIONS, KINDS, MASK_SETTINGS, PHOTO, SETTINGS, SHAPES } from 'pandorabox';
 
 const FORMULA = /("[^"]*"?|'[^']*'?)|(\d+(?:\.\d+)?)|(\b(?:values|photo)\.\w*)|([A-Za-z_]\w*)|(\s+|.)/g;
 
@@ -29,7 +29,7 @@ export function colour(line) {
     }
     if (take(/^(?:"[^"]*"?|'[^']*'?)/, 'text')) continue;
     if (take(/^\w+(?=\s*:\s)/, 'key')) continue;
-    if (take(/^-?\d+(?:\.\d+)?(?![\w.])/, 'num')) continue;
+    if (take(/^-?\d+(?:\.\d+)?%?(?![\w.])/, 'num')) continue;
     if (take(/^(?:true|false)\b/, 'num')) continue;
     if (take(/^[^\s[\]{},:#"'=]+/, '')) continue;
     take(/^(?:\s+|[\s\S])/, '');
@@ -38,8 +38,11 @@ export function colour(line) {
 }
 
 const map = (o) => new Map(Object.entries(o));
-const TOP = map({ apiVersion: API_VERSION, kind: 'Preset', metadata: 'group', spec: 'group' });
+const TOP = map({ apiVersion: API_VERSION, kind: KINDS[0], metadata: 'group', spec: 'group' });
 const METADATA = map({ name: 'text', description: 'text' }), SPEC = map({ extends: 'file', values: 'group', look: 'group' });
+const MASK = map({ extends: 'file', values: 'group', linear: 'group', radial: 'group', invert: 'true or false', look: 'group' });
+const IN_MASK = new Map(MASK_SETTINGS.map((s) => [s.key, `${s.min} to ${s.max}`]));
+const parts = (type) => new Map(Object.entries(SHAPES[type]).map(([k, p]) => [k, p.one ? 'like 30%' : p.pair ? 'like [50%, 0%]' : `${p.min} to ${p.max}`]));
 const groups = new Map([['', new Map()]]);
 for (const s of SETTINGS) {
   s.path.forEach((name, i) => {
@@ -93,13 +96,18 @@ export function complete(text, caret, { values = [], files = [], asked = false }
   const ext = /^\s+extends:\s+(\S*)$/.exec(line);
   if (ext) return pick(ext[1], files.map((label) => ({ label, note: 'file', insert: label })));
 
+  const kind = /^kind:\s+(\w*)$/.exec(line);
+  if (kind) return pick(kind[1], KINDS.map((label) => ({ label, note: '', insert: label })));
+
   const m = /^(\s*)(\w*)$/.exec(line);
   if (!m) return null;
-  const path = pathAt(lines, row);
+  const path = pathAt(lines, row), mask = /^kind:\s*['"]?Mask\b/m.test(text);
   let known = null;
   if (!path.length) known = m[1] ? null : TOP;
-  else if (path.length === 1) known = { metadata: METADATA, spec: SPEC }[path[0]];
-  else if (path[0] === 'spec' && path[1] === 'look') known = groups.get(path.slice(2).join('.'));
+  else if (path.length === 1) known = { metadata: METADATA, spec: mask ? MASK : SPEC }[path[0]];
+  else if (mask && path[0] === 'spec' && path.length === 2 && path[1] === 'look') known = IN_MASK;
+  else if (mask && path[0] === 'spec' && path.length === 2 && Object.hasOwn(SHAPES, path[1])) known = parts(path[1]);
+  else if (!mask && path[0] === 'spec' && path[1] === 'look') known = groups.get(path.slice(2).join('.'));
   else if (path[0] === 'spec' && path[1] === 'values' && path.length === 3) known = DEFINITION;
   if (!known) return null;
   // Not what this group already has.

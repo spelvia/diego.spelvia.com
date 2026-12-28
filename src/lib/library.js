@@ -152,15 +152,15 @@ export const isEdited = ({ adj, geo, masks, spots, code }) =>
 
 /** Stored data is checked like any other input. */
 export function cleanEdits(e) {
-  const a = e?.applied;
+  const a = e?.applied, code = cleanCode(e?.code), files = new Set(code?.files.map((f) => f.file));
   return {
     adj: cleanLook(e?.adj),
     geo: cleanGeo(e?.geo),
-    masks: cleanMasks(e?.masks),
+    masks: cleanMasks(e?.masks).filter((m) => !m.file || files.has(m.file)),
     spots: cleanSpots(e?.spots),
     applied: a && typeof a.id === 'string' && Number.isFinite(a.amount)
       ? { id: a.id.slice(0, 80), look: cleanLook(a.look), amount: Math.min(200, Math.max(0, a.amount)) } : null,
-    code: cleanCode(e?.code),
+    code,
     outName: typeof e?.outName === 'string' ? e.outName.slice(0, 120) : '',
   };
 }

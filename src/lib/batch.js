@@ -1,5 +1,6 @@
 // Work on many photos: the same edits, and exporting them together.
 import { FORMATS, exportPhoto } from './exporter.js';
+import { mixCode } from './code.js';
 import { NEUTRAL_LOOK } from './presets.js';
 import { freshGeo, readyGeo } from './geometry.js';
 import { inspect, loadImage, outputName, safeBaseName } from './image.js';
@@ -9,7 +10,8 @@ import { createZips } from './zip.js';
 /** `to` with the chosen parts of `from`: what = { look, crop, lens, masks, spots }. */
 export const withParts = (to, from, what) => ({
   ...to,
-  ...(what.look && { adj: from.adj, applied: from.applied, code: from.code ?? null }),
+  ...(what.look && { adj: from.adj, applied: from.applied }),
+  code: mixCode(to, from, what),
   geo: { ...(what.crop ? from.geo : to.geo), lens: (what.lens ? from : to).geo.lens },
   ...(what.masks && { masks: from.masks }),
   ...(what.spots && { spots: from.spots }),

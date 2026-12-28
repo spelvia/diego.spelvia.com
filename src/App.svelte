@@ -18,7 +18,7 @@
   import { MAX_SPOTS, radiusOf, sizeOf } from './lib/heal.js';
   import Heal from './lib/Heal.svelte';
   import Spots from './lib/Spots.svelte';
-  import { isFlat, isFull, newMask, photoSpace, strokeFull } from './lib/masks.js';
+  import { MAX_MASKS, isFlat, isFull, newMask, photoSpace, strokeFull } from './lib/masks.js';
   import Masks from './lib/Masks.svelte';
   import MaskShape from './lib/MaskShape.svelte';
   import Slider from './lib/Slider.svelte';
@@ -36,7 +36,7 @@
   import Values from './lib/Values.svelte';
   import { TABS_KEY, loadWork } from './lib/workspace.js';
   import { EXAMPLES } from './lib/examples.js';
-  import { MAX_TEXT, UNTITLED, applyFile, cleanPath, codeFor, factsOf, followSliders, loadFiles, refit, runCode } from './lib/code.js';
+  import { MAX_TEXT, UNTITLED, applyFile, cleanPath, codeFor, factsOf, followMasks, followSliders, freshCode, isMask, joinMasks, loadFiles, ofFiles, refit, replaceLook, runCode, sameMasks } from './lib/code.js';
 
   const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp,image/heic,image/heif,' +
     RAW_EXTENSIONS.map((e) => '.' + e).join(',');
@@ -187,8 +187,12 @@
   function commit() {
     clearTimeout(typing);
     typing = 0;
-    // The sliders moved: the same change in the code. Not possible while it has mistakes.
+    // Sliders or masks moved: the same change in the code. Not possible while it has mistakes.
     if (code && !sameLook(adj, code.look)) code = followSliders(code, $state.snapshot(adj), facts, shelf) ?? code;
+    if (code && !sameMasks(masks, code.masks, facts)) {
+      const next = followMasks(code, masks, facts, shelf);
+      if (next) { code = next; masks = joinMasks(masks, next.masks); }
+    }
     // Once edited by hand, the picture is no longer "that preset".
     if (applied && !sameLook(adj, scaleLook(applied.look, applied.amount / 100))) applied = null;
     const now = snapshot();
@@ -526,7 +530,7 @@
     const { failed, stopped } = await run('Copying edits', chosen.filter((p) => p.id !== current), async (p) => {
       const saved = await readAny(p);
       if (!saved) throw new Error('It is no longer in this browser\'s storage.');
-      const copy = withParts(saved.edits, from, parts), after = parts.look ? await refit(copy, saved.file, shelf, maxTex) : copy, { thumb, base } = await thumbWith(p.base, saved.file, after, maxTex);
+      const copy = withParts(saved.edits, from, parts), after = parts.look || parts.masks ? await refit(copy, saved.file, shelf, maxTex) : copy, { thumb, base } = await thumbWith(p.base, saved.file, after, maxTex);
       await putEdits(p, after, thumb, base);
       before.push({ id: p.id, before: saved.edits, after: now(after), thumb: p.thumb });
     });
@@ -769,10 +773,13 @@
   const space = $derived(img && box ? photoSpace(sourceMap(shape, shape.crop, { w: img.bitmap.width, h: img.bitmap.height }), box, img.bitmap.width, img.bitmap.height) : null);
   const painting = $derived(tab === 'masks' && mask?.type === 'brush');
   // Until a mask changes something, its area is the only thing to see.
-  const showing = $derived(tab === 'masks' && mask && (showArea || isFlat(mask)) ? mask.id : null);
+  // In IDE mode, the mask whose file is in front.
+  const shaped = $derived(ide ? masks.find((m) => m.file && m.file === bar?.layer) : tab === 'masks' ? mask : undefined);
+  const showing = $derived(shaped && ((!ide && showArea) || isFlat(shaped)) ? shaped.id : null);
   const brushRadius = $derived(3 + (brush.size / 100) ** 1.5 * 150); // CSS pixels
 
-  function patchMask(patch) { masks = masks.map((m) => (m.id === maskId ? { ...m, ...patch } : m)); }
+  let shaping = $state(false); // a handle is being dragged: its file follows when it is let go
+  function patchMask(patch, id = maskId) { masks = masks.map((m) => (m.id === id ? { ...m, ...patch } : m)); }
   function addMask(type) {
     if (!space) return;
     const m = newMask(type, space, vis);
@@ -782,6 +789,7 @@
     commit();
   }
   function removeMask() {
+    if (mask?.file) { moveCode(mask.file, null); maskId = null; return; }
     masks = masks.filter((m) => m.id !== maskId);
     maskId = null;
     commit();
@@ -948,8 +956,9 @@
 
   const shelf = $derived({ ...EXAMPLES, ...files });
   const codeFiles = $derived(code?.files ?? (ide && img ? [{ file: UNTITLED, text: codeFor($state.snapshot(adj), applied?.id.split('/').at(-1)), values: {}, known: [] }] : []));
-  const ran = $derived(ide && img ? runCode(codeFiles, facts, shelf) : null);
-  const stale = $derived(!!code && !sameLook(adj, code.look));
+  const spare = $derived(MAX_MASKS - (masks.length - ofFiles(masks).length)); // for masks of files
+  const ran = $derived(ide && img ? runCode(codeFiles, facts, shelf, spare) : null);
+  const stale = $derived(!!code && (!sameLook(adj, code.look) || !sameMasks(masks, code.masks, facts)));
 
   function setIde(on) {
     if (task || on === ide) return;
@@ -961,8 +970,18 @@
   let typing = 0;
   /** Other files, text or values. The photo follows at once; undo gets a step after a pause. */
   function setCode(files) {
-    const next = { files, look: code?.look ?? $state.snapshot(adj) }, { look } = runCode(files, facts, shelf);
-    if (look) { next.look = look; adj = structuredClone(look); applied = null; }
+    const r = runCode(files, facts, shelf, spare), next = { files, look: code?.look ?? $state.snapshot(adj), masks: code?.masks ?? [] };
+    if (r.look) {
+      if (!sameLook(adj, r.look)) applied = null;
+      Object.assign(next, { look: r.look, masks: r.masks });
+      adj = structuredClone(r.look);
+      masks = joinMasks(masks, r.masks);
+    } else {
+      // A file that is gone takes its mask along, also while another one has mistakes.
+      const here = (m) => !m.file || files.some((f) => f.file === m.file);
+      masks = masks.filter(here);
+      next.masks = next.masks.filter(here);
+    }
     code = files.length ? next : null;
     unsaved = true;
     clearTimeout(typing);
@@ -971,12 +990,12 @@
   /** Changes one of the photo's files. */
   const editCode = (file, patch) => setCode(codeFiles.map((f) => (f.file === file ? { ...f, ...patch } : f)));
   const setValue = (file, k, v) => editCode(file, { values: { ...codeFiles.find((f) => f.file === file)?.values, [k]: v } });
-  /** by: places to move it, a later file wins. null takes it off the photo. */
+  /** by: places to move a preset, a later one wins. null takes the file off the photo. */
   function moveCode(file, by) {
     commit();
-    const files = codeFiles.filter((f) => f.file !== file), at = codeFiles.findIndex((f) => f.file === file);
-    if (by !== null) files.splice(Math.max(0, at + by), 0, codeFiles[at]);
-    setCode(files);
+    const all = [...codeFiles.filter((f) => !isMask(f)), ...codeFiles.filter(isMask)], at = all.findIndex((f) => f.file === file), [it] = all.splice(at, 1);
+    if (by !== null) all.splice(Math.max(0, at + by), 0, it);
+    setCode(all);
     commit();
   }
   /** A Pandora file from outside goes on the open photo. */
@@ -993,6 +1012,7 @@
     const before = code || !sameLook(adj, NEUTRAL_LOOK) ? codeFiles : [];
     const files = applyFile(before, { file: path, text: text.replace(/\r\n?/g, '\n').replace(/^\uFEFF/, ''), values: {}, known }, shelf);
     if (!files) { error = 'This photo has as many files as it can take. Take one off first.'; return false; }
+    if (files.filter(isMask).length > spare) { error = `A photo can have ${MAX_MASKS} masks. Take one off first.`; return false; }
     setCode(files);
     commit();
     return true;
@@ -1026,7 +1046,7 @@
   const isCode = (f) => /\.ya?ml$/i.test(f.name);
 
   function applyPreset(p) {
-    code = null; // a preset replaces the whole look
+    code = replaceLook(code, p ? p.look : NEUTRAL_LOOK, p?.id.split('/').at(-1)); // a preset replaces the whole look
     applied = p && { id: p.id, look: p.look, amount: 100 };
     adj = p ? scaleLook(p.look, 1) : { ...NEUTRAL_LOOK };
     commit();
@@ -1057,7 +1077,8 @@
     notice = 'Settings copied. Go to another photo and paste them there.';
   }
   function pasteLook() {
-    applied = code = null;
+    applied = null;
+    code = replaceLook(code, copied);
     adj = { ...copied };
     commit();
   }
@@ -1452,8 +1473,8 @@
             onmove={(...a) => { spotLive = true; moveSpot(...a); }} oncommit={() => { spotLive = false; commit(); }} />
           {#if pointer && !spot}<div class="cursor" style:left={`${pointer.x}px`} style:top={`${pointer.y}px`} style:width={`${radiusOf(spotSize) * 2 / space.unitAt(...space.fromStage(pointer.x, pointer.y))}px`}></div>{/if}
         {/if}
-        {#if tab === 'masks' && mask && space && !comparing}
-          {#if mask.type !== 'brush'}<MaskShape {mask} {space} onchange={patchMask} oncommit={commit} />
+        {#if shaped && space && !comparing && !grid}
+          {#if shaped.type !== 'brush'}<MaskShape mask={shaped} {space} onchange={(patch) => { shaping = true; patchMask(patch, shaped.id); }} oncommit={() => { shaping = false; commit(); }} />
           {:else if pointer}<div class={['cursor', { erase: brush.erase }]} style:left={`${pointer.x}px`} style:top={`${pointer.y}px`} style:width={`${brushRadius * 2}px`}></div>{/if}
         {/if}
         {#if mode !== 'crop' && !grid}
@@ -1525,10 +1546,10 @@
           <p class="fine"><a href="/licenses.txt">Open-source licences</a></p>
         </div>
       {:else if ide}
-        <Ide bind:this={workbench} bind:palette applied={codeFiles} locked={busy} {ran} {facts} {stale} {narrow} bind:files bind:work bind:bar
+        <Ide bind:this={workbench} bind:palette applied={codeFiles} locked={busy} {ran} {facts} stale={stale && !shaping} {narrow} bind:files bind:work bind:bar
           {commands}
           onchange={editCode} onmove={moveCode} onvalue={setValue} oncommit={commit}
-          onimport={openCode} onuse={useCode} onknown={setKnown} onsaved={filesChanged} onfresh={() => { code = null; commit(); }} onundo={() => { commit(); undo(); }} onredo={redo}
+          onimport={openCode} onuse={useCode} onknown={setKnown} onsaved={filesChanged} onfresh={() => { code = freshCode($state.snapshot(adj), masks, facts); commit(); }} onundo={() => { commit(); undo(); }} onredo={redo}
           onnotice={(m) => { notice = m; error = ''; }} onerror={(m) => (error = m)} />
       {:else if tab === 'presets'}
         <div class="block">

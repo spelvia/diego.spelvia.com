@@ -1,5 +1,6 @@
 // Masks: slider values that apply to a part of the photo.
 //   { id, type: 'brush' | 'linear' | 'radial', on, invert, adj: { slider: value }, ...shape }
+//   and file, name when it comes from a Pandora file on the photo, see code.js
 //   linear: x0, y0 (full effect) to x1, y1 (none)
 //   radial: cx, cy, rx, ry, turn (radians), feather (0..100)
 //   brush:  strokes: [{ r, soft (0..100), erase, pts: [x, y, x, y, ...] }]
@@ -164,6 +165,7 @@ export function cleanMasks(list) {
     if (v.type === 'linear') { if (!read(['x0', 'y0', 'x1', 'y1'], -4, 5)) continue; }
     else if (v.type === 'radial') { if (!read(['cx', 'cy'], -4, 5) || !read(['rx', 'ry'], 0.002, 8) || !read(['turn'], -7, 7) || !read(['feather'], 0, 100)) continue; }
     else m.strokes = (Array.isArray(v.strokes) ? v.strokes : []).slice(0, MAX_STROKES).map(cleanStroke).filter(Boolean);
+    if (typeof v.file === 'string' && v.type !== 'brush') { m.file = v.file.slice(0, 100); m.name = String(v.name ?? '').slice(0, 40); }
     ids.add(id);
     out.push(m);
   }
