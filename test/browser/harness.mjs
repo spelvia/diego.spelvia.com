@@ -69,7 +69,7 @@ export async function launch({ port, size = '1280,900' }) {
       const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector });
       await send('DOM.setFileInputFiles', { nodeId, files: paths });
     },
-    click: (text, within = 'body') => page.eval(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(within)} + ' button')].find((b) => [b.textContent.trim(), b.getAttribute('aria-label')].includes(${JSON.stringify(text)})); if (!b || b.disabled) throw new Error('no button ' + ${JSON.stringify(text)}); b.click(); })()`),
+    click: (text, within = 'body') => page.eval(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(within)} + ' button')].find((b) => (${within.includes('.menus')} || !b.closest('.menus')) && [b.textContent.trim(), b.getAttribute('aria-label')].includes(${JSON.stringify(text)})); if (!b || b.disabled) throw new Error('no button ' + ${JSON.stringify(text)}); b.click(); })()`),
     async screenshot(path) { writeFileSync(path, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); },
   };
   return page;

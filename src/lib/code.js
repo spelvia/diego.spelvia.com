@@ -1,9 +1,10 @@
 // IDE mode: the Pandora file behind a photo's look. The language and its engine
 // are the package pandorabox; this is the glue between it and the editor.
 //
-// code: { file, text, values, look } or null. values: what the file's own
+// code: { file, text, values, look, known } or null. values: what the file's own
 // sliders are set to. look: the settings when text and sliders last agreed. While
-// the text has mistakes the photo keeps that look.
+// the text has mistakes the photo keeps that look. known: marks of the saved
+// texts of this file that the photo has had, so a newer one is not replaced unasked.
 import { LIMITS, compile, resolvePath, update, write } from 'pandorabox';
 import { NEUTRAL_LOOK, cleanLook, sameLook } from './presets.js';
 import { readMetadata } from './metadata.js';
@@ -13,10 +14,23 @@ export const UNTITLED = 'photo.yaml';
 export const MAX_TEXT = LIMITS.fileSize;
 const MAX_FILES = 100;
 
-/** A file name typed by someone, or null. */
+/** A file name typed by someone, or null. Cleaning a clean one changes nothing. */
 export function cleanPath(v) {
-  const p = resolvePath('x', String(v ?? '').normalize('NFC').replace(/\p{C}/gu, '').trim().slice(0, 100));
-  return p && (/\.ya?ml$/i.test(p) ? p : `${p}.yaml`);
+  let p = cleanOnce(v);
+  for (let i = 0; i < 4 && p; i++) { const again = cleanOnce(p); if (again === p) return p; p = again; }
+  return null;
+}
+function cleanOnce(v) {
+  const typed = String(v ?? '').normalize('NFC').replace(/\p{C}/gu, '').trim(), ext = /\.ya?ml$/i.exec(typed)?.[0] ?? '.yaml';
+  const p = resolvePath('x', (/\.ya?ml$/i.test(typed) ? typed.slice(0, -ext.length) : typed).slice(0, 100 - ext.length));
+  return p && p + ext;
+}
+
+/** A short number for a text, to tell whether a saved file is still the one a photo knows. */
+export function mark(t) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193);
+  return h >>> 0;
 }
 
 const cleanValues = (v) => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).slice(0, LIMITS.values)
@@ -25,21 +39,22 @@ const cleanValues = (v) => Object.fromEntries(Object.entries(v && typeof v === '
 /** Stored code is checked like any other input. */
 export function cleanCode(c) {
   if (typeof c?.text !== 'string' || c.text.length > MAX_TEXT) return null;
-  return { file: cleanPath(c.file) ?? UNTITLED, text: c.text, values: cleanValues(c.values), look: cleanLook(c.look) };
+  return { file: cleanPath(c.file) ?? UNTITLED, text: c.text, values: cleanValues(c.values), look: cleanLook(c.look),
+    known: (Array.isArray(c.known) ? c.known : []).slice(0, 4).filter((n) => Number.isInteger(n) && n >= 0 && n < 2 ** 32) };
 }
 
 const fits = (d, v) => (d.type === 'number' ? Number.isFinite(v) && v >= d.min && v <= d.max : d.type === 'yes/no' ? typeof v === 'boolean' : typeof v === 'string' && (!d.options || d.options.includes(v)));
 
-const where = (code, shelf) => ({ file: code.file, load: (p) => (Object.hasOwn(shelf, p) ? shelf[p] : null) });
+const where = (code, shelf, uses = []) => ({ file: code.file, load: (p) => { uses.push(p); return Object.hasOwn(shelf, p) ? shelf[p] : null; } });
 
-/** { look, errors, defs, values }: look is null when there are mistakes. shelf: { path: text } for `extends`. */
+/** { look, errors, defs, values, uses }: look is null when there are mistakes. uses: the files it extends. shelf: { path: text } for `extends`. */
 export function runCode(code, photo, shelf) {
-  const { preset, errors } = compile(code.text, where(code, shelf));
-  if (!preset) return { look: null, errors, defs: [], values: {} };
+  const uses = [], { preset, errors } = compile(code.text, where(code, shelf, uses));
+  if (!preset) return { look: null, errors, defs: [], values: {}, uses };
   // A slider whose range or type has changed since goes back to its default.
   const values = Object.fromEntries(preset.values.filter((d) => Object.hasOwn(code.values, d.key) && fits(d, code.values[d.key])).map((d) => [d.key, code.values[d.key]]));
   const r = preset.render({ values, photo });
-  return { look: r.look && cleanLook(r.look), errors: r.errors, defs: preset.values, values };
+  return { look: r.look && cleanLook(r.look), errors: r.errors, defs: preset.values, values, uses };
 }
 
 /** The code after the sliders moved, or null when the text has mistakes. */
@@ -98,7 +113,7 @@ export async function refit(edits, file, shelf, maxTex) {
 // ---- your files -----------------------------------------------------------------
 
 const KEY = 'pandora.files';
-function cleanFiles(v) {
+export function cleanFiles(v) {
   const out = {};
   for (const [k, t] of Object.entries(v && typeof v === 'object' && !Array.isArray(v) ? v : {}).slice(0, MAX_FILES)) {
     if (cleanPath(k) === k && typeof t === 'string' && t.length <= MAX_TEXT) out[k] = t;

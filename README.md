@@ -17,7 +17,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 - Camera RAW (LibRaw): decoded at 16 bits, edited at 10 bits per channel with the sensor's highlight headroom. On phones and computers with little memory, sensors over 40 MP are decoded at half size. Unsupported formats open the JPEG preview inside the file.
 - Export as JPEG, PNG or WebP with your own file name, or on computers as TIFF with 16 bits per colour. For that, RAW files are decoded again at full depth, so opening a photo needs no more memory than before.
 - Library: open many photos at once and move between them in a filmstrip or grid. Each keeps its own edits, file name and, while the page is open, undo steps.
-- Two modes over the same edit, Manual (sliders) and IDE (code). In IDE mode the look is a file in [Pandora](https://github.com/jovanfrandika/pandorabox), a YAML language with values, formulas and rules that depend on the photo. Moving a slider changes one line and leaves comments and other formulas alone. Copied to other photos, the formulas are worked out again for each. Files are kept in this browser (`localStorage`) and can be imported and downloaded.
+- Two modes over the same edit, Manual (sliders) and IDE (code). In IDE mode the look is a file in [Pandora](https://github.com/jovanfrandika/pandorabox), a YAML language with values, formulas and rules that depend on the photo. Moving a slider changes one line and leaves comments and other formulas alone. Copied to other photos, the formulas are worked out again for each. The layout is that of a code editor, with the same menu bar as Manual: explorer, tabs, search, a palette (Cmd/Ctrl+P), problems, a status bar and the photo beside the code. The first tab is the photo's own code; other files open beside it without touching the photo, until they are used on it or, when it extends them, saved. Files, open tabs and unsaved text are kept in this browser (`localStorage`); files can be imported and downloaded.
 - Stars, picks and rejects, with Lightroom's keys; filter by them, and sort by date taken or name.
 - Lens and perspective: distortion, dark corners, colour fringes, and leaning buildings; masks and spots stay on their subject.
 - Many at once: copy edits to selected photos, mark or remove them, and export them in a ZIP file made in the browser.
@@ -46,7 +46,7 @@ npm ci --ignore-scripts
 npm run dev        # http://localhost:5173
 npm test               # unit tests
 npm run test:app       # builds, then drives the site in Brave with its production headers (test/browser/all.mjs)
-npm run test:app -- files   # one suite: flows-1, flows-2, files, controls, masks, heal, library, sorting, batch, lens, tiff, ide, grain
+npm run test:app -- files   # one suite: flows-1, flows-2, files, controls, masks, heal, library, sorting, batch, lens, tiff, ide, workbench, grain
 RAW_SAMPLES=dir node test/browser/app.mjs   # decodes your own RAW files (raw.pixls.us has CC0 ones)
 npm run build && npx wrangler dev   # serves dist/ with the production headers
 ```

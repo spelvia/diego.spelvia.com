@@ -1,7 +1,7 @@
 // Runs every browser suite on the built site, several at once, each with its
 // own server and browser. JOBS=n sets how many (default: all).
 //   npm run test:app            build, then run all
-//   npm run test:app -- files   build, then run one: flows-1, flows-2, files, controls, masks, heal, library, sorting, batch, lens, tiff, ide, grain
+//   npm run test:app -- files   build, then run one: flows-1, flows-2, files, controls, masks, heal, library, sorting, batch, lens, tiff, ide, workbench, grain
 import { spawn } from 'node:child_process';
 
 const SUITES = {
@@ -17,6 +17,7 @@ const SUITES = {
   lens: ['lens.mjs', { PORT: 8941 }],
   tiff: ['tiff.mjs', { PORT: 8951 }],
   ide: ['ide.mjs', { PORT: 8961 }],
+  workbench: ['workbench.mjs', { PORT: 8971 }],
   grain: ['grain.mjs', {}],
 };
 const names = process.argv.slice(2);

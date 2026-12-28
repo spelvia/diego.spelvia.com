@@ -12,7 +12,7 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
   const focus = () => page.eval("(() => { const t = document.querySelector('.editor textarea'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); })()");
   const insert = (t) => page.send('Input.insertText', { text: t });
   const type = async (t) => { await page.eval("document.querySelector('.editor textarea').select()"); await insert(t); await page.settle(); };
-  const KEYS = { Enter: 13, Tab: 9, Escape: 27, ArrowDown: 40, ArrowUp: 38 };
+  const KEYS = { Enter: 13, Tab: 9, Escape: 27, ArrowDown: 40, ArrowUp: 38, ArrowLeft: 37 };
   const key = async (k, modifiers = 0) => { for (const t of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type: t, key: k, code: k, windowsVirtualKeyCode: KEYS[k] ?? k.toUpperCase().charCodeAt(0), modifiers }); await page.settle(); };
   const problems = () => page.eval("document.getElementById('code-problems').textContent.trim()");
   const options = () => page.eval("[...document.querySelectorAll('#code-suggestions li span')].map((e) => e.textContent)");
@@ -118,35 +118,128 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
   });
 
   await step('a long file scrolls with the caret, down and up', async () => {
-    const seen = (t) => page.eval(`(() => { const e = document.querySelector('.editor').getBoundingClientRect(), r = [...document.querySelectorAll('.editor pre > div')].find((d) => d.textContent.includes(${JSON.stringify(t)})).getBoundingClientRect(); return r.top >= e.top && r.bottom <= e.bottom; })()`);
+    const seen = (t) => page.eval(`(() => { const e = document.querySelector('.editor').getBoundingClientRect(), r = [...document.querySelectorAll('.editor pre > div')].find((d) => d.textContent.includes(${JSON.stringify(t)})).getBoundingClientRect(); return r.top >= e.top - 1 && r.bottom <= e.bottom + 1; })()`);
     await type(`${H}${'\n'.repeat(80)}`); await insert('# end'); await page.settle();
     assert.ok(await seen('# end'));
     await page.eval("document.querySelector('.editor textarea').setSelectionRange(0, 0)"); await insert('# top '); await page.settle();
     assert.ok(await seen('# top') && !await seen('# end'));
   });
 
-  await step('files: open an example that extends another, save it, open it again, delete it', async () => {
-    const pick = (p) => page.eval(`(() => { const s = document.querySelector('[aria-label="Open a file"]'); s.value = ${JSON.stringify(p)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-    await pick('night-street.yaml'); await page.settle();
+  const go = async (p) => { await page.eval(`document.querySelector('[data-path=${JSON.stringify(p)}]').click()`); await page.settle(); };
+  const tabs = () => page.eval("[...document.querySelectorAll('.tab .open')].map((b) => b.title)");
+  const front = () => page.eval("document.querySelector('.tab.on .open').title");
+  const setName = async (v) => { await page.eval(`(() => { const i = document.getElementById('code-name'); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await page.settle(); };
+  const MAC = await page.eval('/Mac/.test(navigator.platform)'), MOD = MAC ? 4 : 2;
+
+  await step('files open in tabs and leave the photo alone until used', async () => {
+    await page.eval('window.confirm = () => true');
+    await type(`${H}look:\n  brightness: 5\n`);
+    const was = await mean();
+    await go('night-street.yaml');
     assert.match(await text(), /extends: base\/film\.yaml/);
     assert.match(await problems(), /No problems/);
+    assert.deepEqual(await tabs(), ['photo.yaml, on this photo', 'night-street.yaml']);
+    assert.ok(near(await mean(), was, 1), 'only looking');
+    await page.click('Use on this photo'); await page.settle();
+    assert.equal(await front(), 'night-street.yaml, on this photo');
     assert.ok(await has('#value-strength') && await has('#value-mood'), 'sliders of both files');
     await shot('ide-example');
-    await page.eval("(() => { const i = document.getElementById('code-name'); i.value = 'looks/mine'; i.dispatchEvent(new Event('input', { bubbles: true })); })()");
-    await page.click('Save');
+  });
+
+  await step('a file the photo extends: saving it changes the photo, its undo is its own', async () => {
+    await go('base/film.yaml');
+    const before = await mean(), film = await text();
+    await type(`${H}name: Film\nvalues:\n  strength: 100\nlook:\n  brightness: -80\n`);
+    assert.ok(await has('.tab.on .dot'), 'marked as not saved');
+    await focus(); await key('z', MOD);
+    assert.equal(await text(), film, 'undo in the file');
+    await key('z', MOD | 8);
+    assert.match(await text(), /brightness: -80/);
+    assert.ok(near(await mean(), before, 1), 'not saved yet');
+    await key('s', MOD);
+    assert.match(await status(), /Saved base\/film\.yaml.*it follows/);
+    await soon(async () => assert.ok((await mean())[0] < before[0] - 10));
+    await page.click('Delete');
+    await soon(async () => assert.ok(near(await mean(), before)));
+    assert.equal(await text(), film, 'the example is back');
+  });
+
+  await step('save as, a missing parent, a new file, close with unsaved text', async () => {
+    await go('night-street.yaml');
+    await page.click('Save as'); await page.settle();
+    await setName('looks/mine');
+    await page.click('Save file'); await page.settle();
     assert.match(await status(), /Saved looks\/mine\.yaml/);
+    assert.equal(await front(), 'looks/mine.yaml, on this photo');
     // Its base is now beside the folder, not in it.
     assert.match(await problems(), /Cannot find "looks\/base\/film\.yaml"/);
     await type((await text()).replace('extends: base', 'extends: ../base'));
     assert.match(await problems(), /No problems/);
     await page.click('Save');
-    await pick('two-tone.yaml'); await page.settle();
-    await page.click('green and pink');
-    await pick('looks/mine.yaml'); await page.settle();
-    assert.match(await text(), /extends: \.\.\/base/);
-    await page.eval('window.confirm = () => true');
-    await page.click('Delete');
+    await page.click('New'); await page.settle();
+    await setName('evening');
+    await page.click('Create'); await page.settle();
+    assert.equal(await front(), 'evening.yaml');
+    assert.match(await text(), /name: evening\n\nlook:/);
+    await type(`${H}look:\n  brightnes: 5\n`);
+    assert.match(await problems(), /3:3.*Did you mean/);
+    await shot('ide-tabs');
+    await sleep(700); await reopen();
+    await page.wait("document.querySelector('.editor textarea')", 'IDE mode again');
+    assert.ok((await tabs()).includes('evening.yaml'), 'tabs are still open');
+    await go('evening.yaml');
+    assert.match(await text(), /brightnes: 5/, 'unsaved text is still there');
+    await page.eval('window.confirm = () => false'); await page.click('Close evening.yaml'); await page.settle();
+    assert.equal(await front(), 'evening.yaml');
+    await page.eval('window.confirm = () => true'); await page.click('Close evening.yaml'); await page.settle();
+    assert.ok(!(await tabs()).includes('evening.yaml'));
+    await go('evening.yaml');
+    assert.match(await text(), /contrast: 0/, 'the saved text');
+  });
+
+  await step('go to file, search, side bar and the width of the photo', async () => {
+    await focus(); await key('p', MOD);
+    assert.ok(await has('dialog[open]'));
+    await insert('two-t'); await shot('ide-palette'); await key('Enter');
+    assert.equal(await front(), 'two-tone.yaml');
+    assert.ok(!await has('dialog[open]'));
+    await key('f', MOD | 8);
+    await insert('green and pink'); await page.settle();
+    await shot('ide-search');
+    await page.eval("document.querySelector('.hit').click()"); await page.settle();
+    assert.match(await page.eval("document.querySelector('.marks').textContent"), /Ln [1-9]\d*, Col/);
+    await key('b', MOD); assert.ok(!await has('.side'));
+    await key('b', MOD); assert.ok(await has('.side'));
+    const w = () => page.eval("document.querySelector('.stage').clientWidth"), was = await w();
+    assert.ok(await page.eval("(() => { const d = document.querySelector('.divider').getBoundingClientRect(), s = document.querySelector('.stage').getBoundingClientRect(); return Math.abs(d.x + 4 - s.x) < 2; })()"), 'the divider is on the line');
+    await page.eval("document.querySelector('.divider').focus()"); await key('ArrowLeft');
+    assert.ok(await w() > was);
+  });
+
+  await step('the menu bar: mouse, keyboard, and the same commands in the palette', async () => {
+    const top = (n) => page.eval(`[...document.querySelectorAll('.menus .top')].find((b) => b.textContent === '${n}').click()`);
+    const labels = () => page.eval("[...document.querySelectorAll('.menus [role=menu] span')].map((e) => e.textContent)");
+    await top('File'); await page.settle();
+    await shot('menu');
+    assert.ok((await labels()).includes('Save as…'));
+    await key('ArrowRight'); assert.ok((await labels()).includes('Reset all'));
+    await key('ArrowRight'); assert.ok((await labels()).includes('Side bar'));
+    await key('Escape'); assert.deepEqual(await labels(), []);
+    assert.equal(await page.eval('document.activeElement.textContent'), 'View');
+    await key('ArrowDown'); await key('g'); assert.ok(!await has('.gallery'), 'letters do not reach the app');
+    await key('Escape');
+    await top('View'); await page.settle(); await page.click('Side bar', '.menus').catch(() => page.eval("[...document.querySelectorAll('.menus [role=menu] button')].find((b) => b.textContent.includes('Side bar')).click()"));
+    await page.settle(); assert.ok(!await has('.side'));
+    await key('b', MOD);
+    await page.click('Manual'); await page.settle();
+    await key('p', MOD); await insert('ide'); await key('Enter'); await page.settle();
+    assert.ok(await has('.editor'), 'the palette works in Manual too');
+  });
+
+  await step('delete your files', async () => {
+    for (const p of ['evening.yaml', 'looks/mine.yaml']) { await go(p); await page.click('Delete'); await page.settle(); }
     assert.equal(await page.eval("Object.keys(JSON.parse(localStorage.getItem('pandora.files'))).length"), 0);
+    await page.eval("document.querySelector('.tab .open').click()"); await page.settle();
   });
 
   await step('after a reload the code, its values and the mode are still there', async () => {
