@@ -60,6 +60,8 @@ main { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 300px;
 .ide main > .divider { grid-area: auto; position: absolute; z-index: 3; top: 0; bottom: 0; right: calc(var(--photo) - 4px); width: 8px; cursor: col-resize; touch-action: none; }
 .divider:hover, .divider:focus-visible, .divider:active { background: var(--ink); outline: 0; }
 .marks { display: flex; gap: 1.25rem; white-space: nowrap; }
+.marks .vim { padding: 0 0.45rem; background: var(--paper); color: var(--ink); text-transform: uppercase; font-size: 0.72rem; letter-spacing: 0.06em; }
+.marks .keys { min-width: 1.5rem; font-family: var(--mono); white-space: pre; }
 .arriving { position: absolute; inset: 0; z-index: 1; display: grid; background: var(--paper-deep); pointer-events: none; }
 .arriving img { width: 100%; height: 100%; min-height: 0; padding: 32px 32px 52px; object-fit: contain; filter: blur(2px); }
 

@@ -10,6 +10,7 @@
   import { download } from './exporter.js';
   import { pathAt } from './editor.js';
   import { starterFiles } from './starter.js';
+  import { createVim } from './vim.js';
   import { histories, loadWork, places, search, storeWork, tree } from './workspace.js';
   import Editor from './Editor.svelte';
   import Palette from './Palette.svelte';
@@ -17,7 +18,7 @@
 
   // applied: the photo's files, see code.js. ran: what runCode() says about them.
   // stale: the sliders moved while they had mistakes. locked: another photo is opening.
-  let { applied, ran, facts, stale, narrow, locked, files = $bindable(), work = $bindable(), bar = $bindable(), palette = $bindable(), commands,
+  let { applied, ran, facts, stale, narrow, locked, files = $bindable(), work = $bindable(), bar = $bindable(), palette = $bindable(), commands, vim: wanted,
     onchange, onmove, onvalue, oncommit, onimport, onuse, onknown, onsaved, onfresh, onundo, onredo, onnotice, onerror } = $props();
 
   let editor = $state(), fileInput;
@@ -28,6 +29,8 @@
   let naming = $state.raw(null); // { what: 'new' | 'save', value, kind }
   let words = $state('');
   let caret = $state.raw({ line: 1, column: 1 });
+  const keys = createVim({ max: MAX_TEXT }), vim = $derived(wanted && !narrow ? keys : null); // one for all files: copied text goes along
+  let vimming = $state.raw(null); // { mode, keys } for the status bar
 
   const exists = (p) => Object.hasOwn(files, p) || Object.hasOwn(work.drafts, p);
   const layers = $derived(applied.filter((f) => !isMask(f))), over = $derived(applied.filter(isMask));
@@ -53,7 +56,7 @@
   $effect(() => {
     now; // a file's steps change with its text
     const h = onPhoto ? null : histories.get(current);
-    bar = { ...caret, layer: onPhoto ? current : null, problems: said.errors.length, file: !onPhoto, past: !!h?.past.length, future: !!h?.future.length };
+    bar = { ...caret, layer: onPhoto ? current : null, problems: said.errors.length, file: !onPhoto, past: !!h?.past.length, future: !!h?.future.length, vim: vimming };
   });
   // The photo took this file, or another photo that has it came up.
   $effect(() => { if (own.has(work.active)) work = { ...work, active: null, layer: work.active }; });
@@ -90,8 +93,8 @@
     await tick();
     if (line) editor.goTo(line, column ?? 1); else if (!narrow) editor.focus();
   }
-  function close(path) {
-    if (own.has(path) || (dirty(path) && !confirm(`Close "${path}" without saving? Your changes to it are lost.`))) return;
+  function close(path, sure = false) {
+    if (own.has(path) || (dirty(path) && !sure && !confirm(`Close "${path}" without saving? Your changes to it are lost.`))) return;
     const i = tabs.indexOf(path);
     if (path === current) front(tabs[i + 1] ?? tabs[i - 1]);
     histories.delete(path); places.delete(path);
@@ -101,10 +104,11 @@
 
   // ---- typing in a file that is not the photo's: it has its own undo -------------
   const history = () => { if (!histories.has(current)) histories.set(current, { past: [], future: [], at: 0 }); return histories.get(current); };
-  function edit(v) {
-    if (onPhoto) { onchange(current, { text: v }); return; }
+  /** how: 'step' for one that undo takes back alone, 'join' for more of the one before. Else a pause decides. */
+  function edit(v, how) {
+    if (onPhoto) { onchange(current, { text: v }, how); return; }
     const h = history(), t = Date.now();
-    if (t - h.at > 600) h.past = [...h.past.slice(-99), now];
+    if (how === 'step' || (how !== 'join' && t - h.at > 600)) h.past = [...h.past.slice(-99), now];
     h.at = t; h.future = [];
     setDraft(current, v);
   }
@@ -208,6 +212,12 @@
     const f = e.currentTarget.files[0];
     e.currentTarget.value = '';
     if (f) { work = { ...work, active: null, layer: null }; await onimport(f); }
+  }
+  /** :w, :q and so on. */
+  function vimAct(what) {
+    if (what === 'save' || what === 'saveClose') save();
+    if (what === 'save' || (what === 'saveClose' && (naming || dirty(current)))) return; // it asks for a name first, or was not saved
+    if (onPhoto) onnotice(`${what === 'saveClose' ? 'Saved. ' : ''}${current} is on this photo, so its tab stays. Take off removes it.`); else close(current, what === 'drop');
   }
   const saveCopy = () => download(new Blob([now], { type: 'application/yaml' }), current.split('/').at(-1));
 
@@ -331,7 +341,8 @@
     <div class="code">
       {#key current}
         <Editor bind:this={editor} value={now} locked={locked && onPhoto} errors={said.errors.filter((e) => e.file === current)} values={defs} files={shelf.filter((p) => p !== current)} place={places.get(current)}
-          onplace={(p) => places.set(current, p)} oncaret={(c) => (caret = c)} onchange={edit} {oncommit} onundo={undo} onredo={redo} />
+          onplace={(p) => places.set(current, p)} oncaret={(c) => (caret = c)} onchange={edit} {oncommit} onundo={undo} onredo={redo}
+          {vim} onvim={(v) => (vimming = v)} onact={vimAct} onsay={onnotice} />
       {/key}
     </div>
 
@@ -422,7 +433,7 @@
   .crumbs { flex: 1; min-width: 0; display: flex; align-items: center; padding: 0 0.9rem; color: var(--muted); font-size: 0.76rem; white-space: nowrap; overflow: hidden; }
   .crumbs span + span::before { content: '›'; margin: 0 0.45rem; }
 
-  .code { flex: 1; min-height: 0; }
+  .code { position: relative; flex: 1; min-height: 0; }
   .low { flex: none; display: flex; flex-direction: column; height: 9rem; border-top: 1px solid var(--ink); }
   .picks { flex: none; display: flex; gap: 1.3rem; padding: 0 0.9rem; }
   .picks button { padding: 0.35rem 0 0.2rem; border: 0; border-bottom: 1px solid transparent; background: none; color: var(--muted); font-size: 0.78rem; cursor: pointer; }

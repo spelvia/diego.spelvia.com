@@ -74,6 +74,29 @@ Masks from the brush cannot be files. They stay in Manual.
 
 ![The box for going to a file or a command](/img/palette.webp)
 
+## Vim keys
+
+If your fingers know Vim, choose **View**, then **Vim keys**. The setting is off at first and stays as you leave it. The mode is in the bar at the bottom. It is for computers, not for phones.
+
+| Kind | Keys |
+| --- | --- |
+| Move | `h` `j` `k` `l`, `w` `b` `e`, `0` `^` `$`, `gg` `G`, `{` `}`, `f` `F` `t` `T` `;` `,`, `%`, `Ctrl + D` `Ctrl + U` |
+| Insert | `i` `I` `a` `A` `o` `O` |
+| Change | `d` `c` `y` `>` `<` with any move, or twice for the line; `x` `X` `s` `S` `D` `C` `r` `J` `p` `P` |
+| Parts | `iw` `aw` `ip` `ap`, and `i` or `a` with a quote or a bracket, such as `ci"` |
+| Select | `v` for letters, `V` for lines |
+| Again and back | `.`, `u`, `Ctrl + R`, and numbers such as `3dd` |
+| Search | `/` `?` `n` `N` `*` `#`; `:noh` hides the marks |
+| Commands | `:w` saves, `:q` closes the tab, `:q!` closes it without asking, `:wq` does both, `:12` goes to line 12 |
+
+- What you type until `Esc` is one step for undo.
+- Text you cut or copy with these keys stays in Pandora and goes from one file to another. For the clipboard of your computer, use `Cmd/Ctrl + C` and `Cmd/Ctrl + V`.
+- Searching is for plain text. Small letters also find capitals.
+- Files on the photo keep their tab, so `:q` leaves them open.
+- `Esc`, then `Tab` leaves the editor.
+
+There are no macros, marks, named registers or block selection.
+
 ## Where files live
 
 Files are kept in this browser. Use **Download** to keep a copy or give one to somebody, and **Import** to bring one in. You can also drop a `.yaml` file on the page.

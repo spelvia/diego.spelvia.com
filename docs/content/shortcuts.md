@@ -85,6 +85,7 @@ Press `?` in Pandora to see this list there.
 | Shift + Cmd/Ctrl + F | Search in files |
 | Cmd/Ctrl + Enter | Apply this file to the photo |
 | Esc, then Tab | Leave the editor |
+| View, Vim keys | Edit code with the keys of Vim |
 
 ## Sliders
 
