@@ -5,10 +5,10 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, readMetadata } from '../../src/lib/metadata.js';
-import { sleep } from './harness.mjs';
-import { run } from './kit.mjs';
+import { sleep, test } from './kit.mjs';
 
-await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, slide, read, press, has, value, save, setText, photo, noErrors }) => {
+test('batch', async ({ app }) => {
+  const { page, soon, reopen, tmp, URL_, step, shot, status, slide, read, press, has, value, save, setText, photo, noErrors } = app;
   const idle = () => page.wait("!document.querySelector('nav button').disabled && !document.querySelector('.arriving, progress') && !/Adding|Opening/.test(document.querySelector('[role=status]').textContent)", 'idle');
   const canvas = async (name, w, h, colour) => { const p = join(tmp, name); writeFileSync(p, Buffer.from(await page.eval(`(() => { const c = document.createElement('canvas'); c.width = ${w}; c.height = ${h}; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, ${w}, 0); g.addColorStop(0, '${colour}'); g.addColorStop(1, '#808080'); x.fillStyle = g; x.fillRect(0, 0, ${w}, ${h}); return c.toDataURL('image/png').split(',')[1]; })()`), 'base64')); return p; };
   const box = (n, shift = false) => page.eval(`document.querySelector('[aria-label="Select ${n}"]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: ${shift} }))`).then(() => page.settle());

@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildExif, embedExif } from '../../src/lib/metadata.js';
-import { sleep } from './harness.mjs';
-import { run } from './kit.mjs';
+import { sleep, test } from './kit.mjs';
 
-await run(async ({ page, soon, tmp, URL_, step, shot, status, slide, press, has, value, noErrors }) => {
+test('sorting', async ({ app }) => {
+  const { page, soon, tmp, URL_, step, shot, status, slide, press, has, value, noErrors } = app;
   const idle = () => page.wait("!document.querySelector('nav button').disabled && !document.querySelector('.arriving') && !/Adding|Opening/.test(document.querySelector('[role=status]').textContent)", 'idle');
   const names = () => page.eval("[...document.querySelectorAll('.pic')].map((b) => b.getAttribute('aria-label')).join(' ')"), now = () => page.eval("document.querySelector('.pic[aria-current]')?.getAttribute('aria-label') ?? document.querySelector('footer .mono').textContent.trim().split(' ')[0].replace('.jpeg', '.jpg')");
   const said = (name) => page.eval(`document.querySelector('.pic[aria-label="${name}"]')?.getAttribute('aria-description') ?? ''`);

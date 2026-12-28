@@ -1,19 +1,20 @@
 // Takes the pictures of the docs from the real app. Build the app first.
-//   npm run build && node docs/scripts/screenshots.mjs photo.arw [more photos]
+//   npm run build && PHOTOS="photo.arw more.arw" npx playwright test -c docs/scripts
 // The first photo is the one being edited. The ones in the docs are CC0 samples
 // from raw.pixls.us.
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { sleep } from '../../test/browser/harness.mjs';
-import { run } from '../../test/browser/kit.mjs';
+import { resolve } from 'node:path';
+import { sleep, test } from '../../test/browser/kit.mjs';
 
-const photos = process.argv.slice(2), out = new URL('../static/img/', import.meta.url).pathname;
-if (!photos.length) { console.error('Give at least one photo.'); process.exit(2); }
+const photos = (process.env.PHOTOS ?? '').split(' ').filter(Boolean).map((p) => resolve(p)), out = new URL('../static/img/', import.meta.url).pathname;
+if (!photos.length) throw new Error('Give at least one photo.');
 
 // The mask of the recipes.
 const MASK = /```yaml\n(apiVersion: pandora\/v1\nkind: Mask[\s\S]*?)```/.exec(readFileSync(new URL('../content/ide/recipes.md', import.meta.url), 'utf8'))[1];
 
-await run(async ({ page, slide, seed, has }) => {
+test('pictures of the docs', async ({ app }) => {
+  const { page, slide, seed, has } = app;
   const size = async (width, height, mobile = false) => { await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile }); await sleep(500); };
   const shot = async (name) => {
     await page.wait("!document.querySelector('.arriving')", 'the photo'); await page.settle(); await sleep(400);

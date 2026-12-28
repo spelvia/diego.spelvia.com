@@ -1,10 +1,10 @@
 // Vim keys in the editor, with real key presses. What each key does is in test/vim.test.js. See kit.mjs.
 import assert from 'node:assert/strict';
-import { sleep } from './harness.mjs';
 import { file as whole } from '../pandora.js';
-import { run } from './kit.mjs';
+import { sleep, test } from './kit.mjs';
 
-await run(async ({ page, soon, reopen, step, shot, status, open, seed, has, mean, photo, noErrors }) => {
+test('vim', async ({ app }) => {
+  const { page, soon, reopen, step, shot, status, open, seed, has, mean, photo, noErrors } = app;
   const T = "document.querySelector('.editor textarea')";
   const text = () => page.eval(`${T}.value`), readOnly = () => page.eval(`${T}.readOnly`), inCode = () => page.eval(`document.activeElement === ${T}`);
   const CODES = { Escape: 27, Enter: 13, Tab: 9, Backspace: 8, ArrowDown: 40, ArrowRight: 39, F1: 112 };

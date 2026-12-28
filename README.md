@@ -46,7 +46,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 ```sh
 cd docs && npm ci --ignore-scripts && npm start
 npm run reference  # after updating Pandorabox: copy its file reference
-npm run build && node docs/scripts/screenshots.mjs photo.arw   # from the root: take the pictures again
+npm run build && PHOTOS=photo.arw npx playwright test -c docs/scripts   # from the root: take the pictures again
 ```
 
 ## Develop
@@ -57,9 +57,10 @@ Node version: see `.tool-versions`. The checks and the deploy on GitHub read the
 npm ci --ignore-scripts
 npm run dev        # http://localhost:5173
 npm test               # unit tests
-npm run test:app       # builds, then drives the site in Brave with its production headers (test/browser/all.mjs)
-npm run test:app -- files   # one suite: flows-1, flows-2, files, controls, masks, heal, library, sorting, batch, lens, tiff, ide, workbench, starter, vim, grain
-RAW_SAMPLES=dir node test/browser/app.mjs   # decodes your own RAW files (raw.pixls.us has CC0 ones)
+npm run test:app       # builds, then drives the site in Brave with its production headers (Playwright, test/browser/*.spec.mjs)
+npm run test:app -- vim      # only the tests in files with this in their name
+npx playwright show-trace test-results/…/trace.zip   # each step of a failed test, with pictures
+RAW_SAMPLES=dir npx playwright test app   # decodes your own RAW files (raw.pixls.us has CC0 ones)
 npm run build && npx wrangler dev   # serves dist/ with the production headers
 ```
 

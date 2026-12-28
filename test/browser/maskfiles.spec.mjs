@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { file as whole } from '../pandora.js';
-import { run } from './kit.mjs';
+import { test } from './kit.mjs';
 
-await run(async ({ page, soon, reopen, tmp, step, shot, status, open, slide, value, box, read, drag, press, has, photo, save, colours, noErrors }) => {
+test('maskfiles', async ({ app }) => {
+  const { page, soon, reopen, tmp, step, shot, status, open, slide, value, box, read, drag, press, has, photo, save, colours, noErrors } = app;
   const make = async (name, w, h) => {
     const path = join(tmp, name);
     writeFileSync(path, Buffer.from(await page.eval(`(() => { const c = document.createElement('canvas'); c.width = ${w}; c.height = ${h}; const x = c.getContext('2d'); x.fillStyle = '#808080'; x.fillRect(0, 0, ${w}, ${h}); return c.toDataURL('image/png').split(',')[1]; })()`), 'base64'));

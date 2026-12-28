@@ -3,11 +3,11 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { sleep } from './harness.mjs';
 import { MASK_SLIDERS } from '../../src/lib/masks.js';
-import { run } from './kit.mjs';
+import { sleep, test } from './kit.mjs';
 
-await run(async ({ page, reopen, tmp, URL_, step, shot, open, save, slide, box, read, drag, press, has, value, photo, noErrors }) => {
+test('masks', async ({ app }) => {
+  const { page, reopen, tmp, URL_, step, shot, open, save, slide, box, read, drag, press, has, value, photo, noErrors } = app;
   // Colour patches with a fine pattern, so every slider has something to change.
   const file = join(tmp, 'field.png');
   writeFileSync(file, Buffer.from(await page.eval(`(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 400; const x = c.getContext('2d');

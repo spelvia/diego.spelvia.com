@@ -5,13 +5,13 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeBmp } from '../fixtures.mjs';
-import { sleep } from './harness.mjs';
-import { run } from './kit.mjs';
+import { sleep, test } from './kit.mjs';
 
 const W = 900, H = 600, D = Math.hypot(W, H) / 2;
 const shade = (x, y) => [128 + x / W * 160, 128 + y / H * 160, 90].map((v) => Math.min(255, Math.max(0, Math.round(v)))); // x, y from the middle
 
-await run(async ({ page, reopen, tmp, URL_, step, shot, open, save, slide, box, read, click, drag, press, has, value, setText, noErrors }) => {
+test('lens', async ({ app }) => {
+  const { page, reopen, tmp, URL_, step, shot, open, save, slide, box, read, click, drag, press, has, value, setText, noErrors } = app;
   const make = (name, colour) => { const p = join(tmp, name); writeFileSync(p, makeBmp(W, H, (x, y) => colour(x + 0.5 - W / 2, y + 0.5 - H / 2))); return p; };
   /** Exports, and tells how far the picture is from an even gradient: [w, h, worst error, steepness]. */
   const evenness = async (name) => {

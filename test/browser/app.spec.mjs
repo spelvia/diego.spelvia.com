@@ -1,23 +1,22 @@
 // The main flows, end to end on the built site with its production headers:
 // edit, presets, autosave, crop, zoom, colour, export, CSP, and offline with the
 // server stopped. Run `npm run build` first, or use `npm run test:app`.
-//   PART=1|2         run one half of the independent steps
 //   RAW_SAMPLES=dir  only decode every file in dir, then go offline
 import assert from 'node:assert/strict';
 import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, readMetadata } from '../../src/lib/metadata.js';
-import { sleep } from './harness.mjs';
-import { run } from './kit.mjs';
+import { sleep, test } from './kit.mjs';
 
-const PART = +(process.env.PART ?? 0);
+const dir = process.env.RAW_SAMPLES;
 
-await run(async ({ page, soon, reopen, tmp, URL_, step: always, shot, status, open, save, setText, slide, mean, photo, click, stopServer, noErrors }) => {
+// The independent steps in two halves, to run side by side.
+for (const PART of dir ? [0] : [1, 2]) test(`flows ${PART || 'with RAW files'}`, async ({ app }) => {
+  const { page, soon, reopen, tmp, URL_, step: always, shot, status, open, save, setText, slide, mean, photo, click, stopServer, noErrors } = app;
   const step = async (name, fn, part = 0) => { if (!PART || !part || part === PART) await always(name, fn); };
 
   await step('opens a JPEG', async () => { await open(photo); assert.match(await page.eval("document.querySelector('footer .mono').textContent"), /1200×800/); });
   const plain = await mean();
-  const dir = process.env.RAW_SAMPLES;
   const raws = dir ? readdirSync(dir).filter((f) => !f.startsWith('.')) : [];
   if (!dir) {
 

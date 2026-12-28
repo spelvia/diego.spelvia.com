@@ -36,8 +36,8 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix: # three machines share the browser suites; every suite must be in one
-        suites: [flows-1 files lens grain workbench starter, controls heal sorting tiff ide, flows-2 masks maskfiles library batch vim]
+      matrix: # three machines share the browser tests
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -53,20 +53,19 @@ jobs:
       # Chrome comes with the runner. There is no GPU, so WebGL runs in software
       # and the tests get more time. No secrets reach this job.
       - name: Browser tests
-        run: mkdir -p "$FAIL_SHOTS" && npm run test:app -- ${{ matrix.suites }}
+        run: npm run test:app -- --shard=${{ matrix.part }}/3
         env:
-          BROWSER: google-chrome
+          BROWSER: /usr/bin/google-chrome
           HEADLESS: 1
           ANGLE: swiftshader
           SLOW: 2
           JOBS: 2
-          FAIL_SHOTS: ${{ runner.temp }}/shots
           WRANGLER_SEND_METRICS: 'false'
-      - name: Keep screenshots of failed suites
+      - name: Keep what failed tests looked like # open the zip with: npx playwright show-trace
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: failed-screens-${{ strategy.job-index }}
-          path: ${{ runner.temp }}/shots
+          name: failed-tests-${{ matrix.part }}
+          path: test-results
           if-no-files-found: ignore
           retention-days: 7

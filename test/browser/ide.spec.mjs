@@ -3,12 +3,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { sleep } from './harness.mjs';
 import { buildExif, embedExif, readMetadata } from '../../src/lib/metadata.js';
 import { file as whole } from '../pandora.js';
-import { SOME_FILES, run } from './kit.mjs';
+import { SOME_FILES, sleep, test } from './kit.mjs';
 
-await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has, seed, value, mean, photo, noErrors }) => {
+test('ide', async ({ app }) => {
+  const { page, soon, reopen, tmp, step, shot, status, open, press, has, seed, value, mean, photo, noErrors } = app;
   const text = () => page.eval("document.querySelector('.editor textarea').value");
   const focus = () => page.eval("(() => { const t = document.querySelector('.editor textarea'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); })()");
   const insert = (t) => page.send('Input.insertText', { text: t });
