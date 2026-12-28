@@ -216,6 +216,26 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
     assert.ok(await w() > was);
   });
 
+  await step('the menu bar: mouse, keyboard, and the same commands in the palette', async () => {
+    const top = (n) => page.eval(`[...document.querySelectorAll('.menus .top')].find((b) => b.textContent === '${n}').click()`);
+    const labels = () => page.eval("[...document.querySelectorAll('.menus [role=menu] span')].map((e) => e.textContent)");
+    await top('File'); await page.settle();
+    await shot('menu');
+    assert.ok((await labels()).includes('Save as…'));
+    await key('ArrowRight'); assert.ok((await labels()).includes('Reset all'));
+    await key('ArrowRight'); assert.ok((await labels()).includes('Side bar'));
+    await key('Escape'); assert.deepEqual(await labels(), []);
+    assert.equal(await page.eval('document.activeElement.textContent'), 'View');
+    await key('ArrowDown'); await key('g'); assert.ok(!await has('.gallery'), 'letters do not reach the app');
+    await key('Escape');
+    await top('View'); await page.settle(); await page.click('Side bar', '.menus').catch(() => page.eval("[...document.querySelectorAll('.menus [role=menu] button')].find((b) => b.textContent.includes('Side bar')).click()"));
+    await page.settle(); assert.ok(!await has('.side'));
+    await key('b', MOD);
+    await page.click('Manual'); await page.settle();
+    await key('p', MOD); await insert('ide'); await key('Enter'); await page.settle();
+    assert.ok(await has('.editor'), 'the palette works in Manual too');
+  });
+
   await step('delete your files', async () => {
     for (const p of ['evening.yaml', 'looks/mine.yaml']) { await go(p); await page.click('Delete'); await page.settle(); }
     assert.equal(await page.eval("Object.keys(JSON.parse(localStorage.getItem('pandora.files'))).length"), 0);

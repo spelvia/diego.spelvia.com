@@ -31,6 +31,8 @@
   import Split from './lib/Split.svelte';
   import Shortcuts from './lib/Shortcuts.svelte';
   import Ide from './lib/Ide.svelte';
+  import Menus from './lib/Menus.svelte';
+  import Palette from './lib/Palette.svelte';
   import Values from './lib/Values.svelte';
   import { loadWork } from './lib/workspace.js';
   import { EXAMPLES } from './lib/examples.js';
@@ -1184,7 +1186,7 @@
   }
 
   function onKey(e) {
-    if (help) return;
+    if (help || palette) return;
     if (task) { if (e.key === 'Escape') cancelTask(); if (!e.target.closest?.('button')) e.preventDefault(); return; }
     const mod = e.metaKey || e.ctrlKey;
     if (e.target instanceof HTMLTextAreaElement && !(mod && e.key.toLowerCase() === 'o')) return;
@@ -1194,6 +1196,7 @@
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (grid) { if (!e.shiftKey) undoBatch(); } else e.shiftKey ? redo() : undo(); }
     else if (mod && grid && e.key.toLowerCase() === 'a') { e.preventDefault(); selectAll(); }
     else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); if (!grid) redo(); }
+    else if (mod && e.key.toLowerCase() === 'p') { e.preventDefault(); palette = true; }
     else if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); fileInput?.click(); }
     else if (mod && e.key.toLowerCase() === 's') {
       e.preventDefault();
@@ -1240,6 +1243,48 @@
     if (opening) { arriving = findPhoto(wanted); return; }
     requestAnimationFrame(() => requestAnimationFrame(() => { if (!opening) arriving = null; }));
   });
+
+  // ---- menus -------------------------------------------------------------------
+
+  const MOD = /Mac|iP/.test(navigator.platform) ? 'Cmd' : 'Ctrl';
+  let palette = $state(false);
+  let workbench = $state(); // IDE mode, while it is on screen
+  const editing = $derived(!!img && !grid && !busy);
+  const inIde = $derived(ide && !!img && !grid);
+  const menus = $derived.by(() => {
+    const no = !editing || mode === 'crop', act = (label, name, note, off = false) => ({ label, note, off, run: () => workbench?.act(name) });
+    return [
+      ['File', [
+        { label: 'Open photos…', note: `${MOD}+O`, run: () => fileInput.click(), off: busy },
+        { label: 'All photos', note: 'G', run: () => { if (mode === 'crop') setTab('edit'); grid = true; }, off: !photos.length || grid || busy },
+        ...(inIde ? [null, act('New file', 'new'), act('Import a file…', 'import'), act('Save', 'save', `${MOD}+S`), act('Save as…', 'saveAs', `Shift+${MOD}+S`), act('Download this file', 'download')] : []),
+        null, { label: 'Export the photo…', note: inIde ? '' : `${MOD}+S`, run: () => setTab('export'), off: !editing },
+      ]],
+      ['Edit', [
+        { label: inIde ? 'Undo on the photo' : 'Undo', note: `${MOD}+Z`, run: () => (grid ? undoBatch() : undo()), off: grid ? !undone || busy : !past.length || no },
+        { label: inIde ? 'Redo on the photo' : 'Redo', note: `Shift+${MOD}+Z`, run: redo, off: !future.length || no },
+        null, { label: 'Copy settings', run: copyLook, off: no || sameLook(adj, NEUTRAL_LOOK) }, { label: 'Paste settings', run: pasteLook, off: no || !copied }, { label: 'Reset all', run: resetAll, off: no },
+      ]],
+      ['View', [
+        { label: 'Manual', note: 'I', on: !ide, run: () => setIde(false), off: !editing }, { label: 'IDE', note: 'I', on: ide, run: () => setIde(true), off: !editing },
+        ...(inIde ? [null, act('Side bar', 'side', `${MOD}+B`)] : []),
+        null, { label: 'Before and after', note: 'Y', on: split, run: () => (split = !split), off: no }, { label: 'Show clipping', note: 'J', on: clip, run: () => (clip = !clip), off: no },
+        null, { label: 'Zoom in', note: '+', run: () => zoomBy(1.5), off: no }, { label: 'Zoom out', note: '-', run: () => zoomBy(1 / 1.5), off: no || !zoom }, { label: zoom ? 'Fit on screen' : 'Zoom to 100%', note: 'Z', run: () => toggleZoom(), off: no },
+      ]],
+      ['Go', [
+        { label: 'Go to a file or command…', note: `${MOD}+P`, run: () => (palette = true) },
+        ...(inIde ? [act('Search in files', 'find', `Shift+${MOD}+F`)] : []),
+        null, { label: 'Previous photo', note: 'Left', run: () => step(-1), off: no || photos.length < 2 }, { label: 'Next photo', note: 'Right', run: () => step(1), off: no || photos.length < 2 },
+        ...(inIde ? [] : [null, ...TABS.map(([k, label]) => ({ label, run: () => setTab(k), off: !editing }))]),
+      ]],
+      ['Help', [
+        { label: 'Shortcuts', note: '?', run: () => (help = true) },
+        { label: 'The Pandora language', href: 'https://github.com/jovanfrandika/pandorabox/blob/main/docs/language.md' }, { label: 'Open-source licences', href: '/licenses.txt' },
+      ]],
+    ];
+  });
+  // Everything the menus can do now, for the palette.
+  const commands = $derived(menus.flatMap(([, list]) => list).filter((o) => o?.run && !o.off && !/^Go to a file/.test(o.label)).map(({ label, note = '', run }) => ({ label: `> ${label.replace('…', '')}`, note, run })));
 
   const cancelTask = () => { if (task) task = { ...task, stopping: true }; };
 
@@ -1321,17 +1366,21 @@
   <header>
     <div class="brand">
       <span class="wordmark">Pandora</span>
-      <span class="kicker">Photo editor &middot; nothing leaves this device</span>
+      {#if !narrow}<Menus {menus} />{/if}
     </div>
-    <div class="modes wide-only" role="group" aria-label="Mode">
-      <button class={{ on: !ide }} aria-pressed={!ide} disabled={!img || grid} onclick={() => setIde(false)} title="Edit with sliders (I)">Manual</button>
-      <button class={{ on: ide }} aria-pressed={ide} disabled={!img || grid} onclick={() => setIde(true)} title="Edit as code (I)">IDE</button>
-    </div>
+    <button class="command wide-only" onclick={() => (palette = true)} title={`Go to a file or command (${MOD}+P)`} aria-label="Go to a file or command">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6" /><path d="m14.5 14.5 6 6" /></svg>
+      <span>{img && !grid ? `${img.name}.${img.ext ?? img.format}` : 'Pandora'}</span><small>{MOD}+P</small>
+    </button>
     <nav aria-label="File">
-      <button class="pill" onclick={() => fileInput.click()} disabled={busy}>Open</button>
-      <button class="pill ghost" onclick={() => (grid ? undoBatch() : undo())} disabled={grid ? !undone || busy : !past.length || mode === 'crop'} title="Undo (Cmd/Ctrl+Z)">Undo</button>
-      <button class="pill ghost" onclick={redo} disabled={grid || !future.length || mode === 'crop'} title="Redo (Shift+Cmd/Ctrl+Z)">Redo</button>
-      <button class="pill solid wide-only" onclick={() => setTab('export')} disabled={!img || busy} title="Export settings (Cmd/Ctrl+S)">Export</button>
+      <button class="pill" onclick={() => fileInput.click()} disabled={busy} title={`Open photos (${MOD}+O)`}>Open</button>
+      <button class="pill ghost icon" onclick={() => (grid ? undoBatch() : undo())} disabled={grid ? !undone || busy : !past.length || mode === 'crop'} aria-label="Undo" title="Undo (Cmd/Ctrl+Z)"><svg class="wide-only" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 3.5 9.5 8 14M4 9.5h10a5.5 5.5 0 0 1 0 11H9" /></svg><span class="narrow-only">Undo</span></button>
+      <button class="pill ghost icon" onclick={redo} disabled={grid || !future.length || mode === 'crop'} aria-label="Redo" title="Redo (Shift+Cmd/Ctrl+Z)"><svg class="wide-only" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4.5 4.5L16 14M20 9.5H10a5.5 5.5 0 0 0 0 11h5" /></svg><span class="narrow-only">Redo</span></button>
+      <div class="modes wide-only" role="group" aria-label="Mode">
+        <button class={{ on: !ide }} aria-pressed={!ide} disabled={!img || grid} onclick={() => setIde(false)} title="Edit with sliders (I)">Manual</button>
+        <button class={{ on: ide }} aria-pressed={ide} disabled={!img || grid} onclick={() => setIde(true)} title="Edit as code (I)">IDE</button>
+      </div>
+      <button class="pill solid wide-only" onclick={() => setTab('export')} disabled={!img || busy} title="Export settings">Export</button>
     </nav>
   </header>
 
@@ -1442,8 +1491,8 @@
           <p class="fine"><a href="/licenses.txt">Open-source licences</a></p>
         </div>
       {:else if ide}
-        <Ide file={code?.file ?? UNTITLED} text={codeText} {ran} values={ran.values} {facts} {stale} {narrow} bind:files bind:work bind:bar
-          commands={[['Undo on the photo', '', undo], ['Before and after', '', () => (split = !split)], ['Export the photo', '', () => setTab('export')], ['Switch to Manual', '', () => setIde(false)], ['Shortcuts', '', () => (help = true)]]}
+        <Ide bind:this={workbench} bind:palette file={code?.file ?? UNTITLED} text={codeText} {ran} values={ran.values} {facts} {stale} {narrow} bind:files bind:work bind:bar
+          {commands}
           onchange={setCode} onvalue={setValue} oncommit={commit}
           onimport={openCode} onuse={useCode} onsaved={filesChanged} onfresh={() => { code = null; commit(); }} onundo={() => { commit(); undo(); }} onredo={redo}
           onnotice={(m) => { notice = m; error = ''; }} onerror={(m) => (error = m)} />
@@ -1586,4 +1635,5 @@
   </footer>
 </div>
 
+{#if palette && !inIde}<Palette items={commands} onclose={() => (palette = false)} />{/if}
 {#if help}<Shortcuts onclose={() => (help = false)} />{/if}

@@ -15,7 +15,7 @@
   import Values from './Values.svelte';
 
   // ran: what runCode() says about the photo's code. stale: the sliders moved while it had mistakes.
-  let { file, text, ran, values, facts, stale, narrow, files = $bindable(), work = $bindable(), bar = $bindable(), commands,
+  let { file, text, ran, values, facts, stale, narrow, files = $bindable(), work = $bindable(), bar = $bindable(), palette = $bindable(), commands,
     onchange, onvalue, oncommit, onimport, onuse, onsaved, onfresh, onundo, onredo, onnotice, onerror } = $props();
 
   let editor = $state(), fileInput;
@@ -24,7 +24,6 @@
   let low = $state('problems'); // 'problems' | 'photo'
   let naming = $state.raw(null); // { what: 'new' | 'save', value }
   let words = $state('');
-  let palette = $state(false);
   let caret = $state.raw({ line: 1, column: 1 });
   const places = new Map(), histories = new Map(); // by path: where the caret was; undo steps
 
@@ -156,15 +155,13 @@
   const mac = /Mac|iP/.test(navigator.platform), mod = mac ? 'Cmd' : 'Ctrl';
   const entries = $derived([
     ...[...new Set([file, ...shelf])].map((p) => ({ label: p, note: p === file ? 'on this photo' : Object.hasOwn(files, p) ? 'your file' : 'example', run: () => go(p) })),
-    ...[
-      ['Save', `${mod}+S`, save], ['Save as', '', () => ask('save')], ['New file', '', () => ask('new')],
-      ...(onPhoto ? [] : [['Use on this photo', `${mod}+Enter`, use]]),
-      ['Import a file', '', () => fileInput.click()], ['Download this file', '', saveCopy],
-      ...(Object.hasOwn(files, current) ? [['Delete this file', '', remove]] : []),
-      ['Search in files', `Shift+${mod}+F`, find], ['Show or hide the side bar', `${mod}+B`, () => (side = side ? '' : 'files')],
-      ...commands,
-    ].map(([label, note, run]) => ({ label: `> ${label}`, note, run })),
+    ...(onPhoto ? [] : [{ label: '> Use on this photo', note: `${mod}+Enter`, run: use }]),
+    ...(Object.hasOwn(files, current) ? [{ label: '> Delete this file', note: '', run: remove }] : []),
+    ...commands,
   ]);
+  const ACTS = { new: () => ask('new'), save, saveAs: () => ask('save'), import: () => fileInput.click(), download: saveCopy, find, side: () => (side = side ? '' : 'files') };
+  /** For the menu bar. */
+  export function act(name) { ACTS[name]?.(); }
   async function find() { side = 'search'; await tick(); document.getElementById('code-search')?.select(); }
 
   function key(e) {
@@ -201,7 +198,6 @@
   <div class="activity" role="group" aria-label="Side bar">
     <button class={{ on: side === 'files' }} aria-pressed={side === 'files'} aria-label="Files" title={`Files (${mod}+B)`} onclick={() => (side = side === 'files' ? '' : 'files')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h7l5 5v9H8zM15 3v5h5" /><path d="M8 7H4v14h11v-4" /></svg></button>
     <button class={{ on: side === 'search' }} aria-pressed={side === 'search'} aria-label="Search in files" title={`Search in files (Shift+${mod}+F)`} onclick={() => (side === 'search' ? (side = '') : find())}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="14" cy="10" r="6" /><path d="m9.5 14.5-6 6" /></svg></button>
-    <button aria-label="Go to a file or command" title={`Go to a file or command (${mod}+P)`} onclick={() => (palette = true)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 7 5 5-5 5M12 18h7" /></svg></button>
     <a href="https://github.com/jovanfrandika/pandorabox/blob/main/docs/language.md" target="_blank" rel="noopener noreferrer" aria-label="The Pandora language" title="The Pandora language"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.6-5-2-8-2v14c3 0 6 .4 8 2 2-1.6 5-2 8-2V4c-3 0-6 .4-8 2zM12 6v14" /></svg></a>
   </div>
 
