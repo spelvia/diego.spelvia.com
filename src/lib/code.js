@@ -16,6 +16,11 @@ const MAX_FILES = 100;
 
 /** A file name typed by someone, or null. Cleaning a clean one changes nothing. */
 export function cleanPath(v) {
+  let p = cleanOnce(v);
+  for (let i = 0; i < 4 && p; i++) { const again = cleanOnce(p); if (again === p) return p; p = again; }
+  return null;
+}
+function cleanOnce(v) {
   const typed = String(v ?? '').normalize('NFC').replace(/\p{C}/gu, '').trim(), ext = /\.ya?ml$/i.exec(typed)?.[0] ?? '.yaml';
   const p = resolvePath('x', (/\.ya?ml$/i.test(typed) ? typed.slice(0, -ext.length) : typed).slice(0, 100 - ext.length));
   return p && p + ext;

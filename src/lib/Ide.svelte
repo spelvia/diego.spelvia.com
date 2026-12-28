@@ -4,7 +4,7 @@
   //
   // The first tab is the code of the open photo. Other tabs are files: they
   // change the photo when it extends them and they are saved, or when put on it.
-  import { tick, untrack } from 'svelte';
+  import { tick } from 'svelte';
   import { MAX_TEXT, UNTITLED, cleanPath, loadFiles, mark, runCode, storeFiles } from './code.js';
   import { EXAMPLES } from './examples.js';
   import { download } from './exporter.js';
@@ -59,8 +59,6 @@
     const at = document.activeElement;
     if (!narrow && (!at || at === document.body || at.disabled)) editor?.focus();
   }
-  let first = true;
-  $effect(() => { current; if (first) first = false; else untrack(refocus); });
 
   /** Drafts as stored now: another browser tab may just have added some. */
   const drafts = () => (work.unkept ? work.drafts : loadWork(localStorage).drafts);
@@ -109,7 +107,9 @@
     h[to].push(now); h.at = 0;
     setDraft(current, v);
   }
-  const undo = () => (onPhoto ? onundo() : turn('past', 'future')), redo = () => (onPhoto ? onredo() : turn('future', 'past'));
+  // Undo can bring another file to the front, with a new text field.
+  const keeping = (run) => () => { const typing = document.activeElement?.matches('.editor textarea'); run(); if (typing) refocus(); };
+  const undo = keeping(() => (onPhoto ? onundo() : turn('past', 'future'))), redo = keeping(() => (onPhoto ? onredo() : turn('future', 'past')));
 
   // ---- files ---------------------------------------------------------------------
   /** changes: { path: text, or null to delete }. On top of what is stored now: another browser tab may have saved too. */
@@ -272,8 +272,8 @@
       {#if narrow}<button class="files" aria-pressed={!!side} onclick={() => (side = side ? '' : 'files')}>Files</button>{/if}
       <div class="scroll" role="group" aria-label="Open files">
         {#each tabs as p (p)}
-          <div class={['tab', { on: p === current }]} {@attach (el) => { if (p === current) el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}>
-            <button class="open" aria-pressed={p === current} title={p === file ? `${p}, on this photo` : p} onclick={() => go(p)} onauxclick={(e) => { if (e.button === 1) close(p); }}><i aria-hidden="true">!</i>{short(p)}{#if p === file}<small>photo</small>{/if}</button>
+          <div class={['tab', { on: p === current }]} {@attach (el) => { if (tabs.length && p === current) el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}>
+            <button class="open" aria-pressed={p === current} title={p === file ? `${p}, on this photo` : p} onclick={() => go(p)} onauxclick={(e) => { if (e.button === 1) close(p); }}><i aria-hidden="true">!</i><span>{short(p)}</span>{#if p === file}<small>photo</small>{/if}</button>
             {#if dirty(p)}<b class="dot" title="Not saved"></b>{/if}
             {#if p !== file}<button class="close" aria-label={`Close ${p}`} title="Close" onclick={() => close(p)}>&times;</button>{/if}
           </div>
@@ -357,6 +357,7 @@
   .tab { flex: none; display: flex; align-items: center; border-right: 1px solid var(--rule); border-top: 2px solid transparent; color: var(--muted); }
   .tab.on { background: #fbfaf7; color: var(--ink); border-top-color: var(--ink); }
   .open { display: flex; align-items: center; gap: 0.45rem; height: 100%; padding: 0 0.8rem; border: 0; background: none; white-space: nowrap; cursor: pointer; }
+  .open span { max-width: 13rem; overflow: hidden; text-overflow: ellipsis; }
   .open small { padding: 0 0.35rem; border: 1px solid var(--rule); font-size: 0.66rem; line-height: 1.4; color: var(--muted); }
   .tab .dot { margin: 0 0.6rem 0 -0.2rem; }
   .dot { flex: none; width: 7px; height: 7px; }

@@ -163,6 +163,27 @@ await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, open, pres
     await pic('one.jpg'); assert.match(await front(), /on this photo/);
   });
 
+  await step('arrow keys go through photos without landing in the code', async () => {
+    await pic('two.jpg'); await go('two-tone.yaml'); await page.click('Use on this photo'); await page.settle();
+    await pic('one.jpg'); const names = [await front()];
+    await page.eval('document.activeElement.blur()');
+    const side = await page.eval("(() => { const l = [...document.querySelectorAll('.strip .pic')].map((e) => e.getAttribute('aria-label')); return l.indexOf('two.jpg') > l.indexOf('one.jpg') ? 'ArrowRight' : 'ArrowLeft'; })()");
+    await press(side); await page.wait("document.querySelector('footer .mono').textContent.includes('two') && !document.querySelector('nav button').disabled", 'the other photo'); await page.settle();
+    names.push(await front()); assert.notEqual(names[0], names[1], 'two different files');
+    assert.ok(!await inCode()); const code = await text();
+    await key('p'); assert.equal(await text(), code);
+    await press('u'); await pic('one.jpg');
+  });
+
+  await step('no typing into a photo that is on its way out', async () => {
+    const three = join(tmp, 'three.jpg'); copyFileSync(photo, three);
+    await page.eval("window.__seen = false; new MutationObserver(() => { if (document.querySelector('.editor textarea')?.readOnly) window.__seen = true; }).observe(document.querySelector('.panel'), { subtree: true, attributes: true, childList: true })");
+    await open(three);
+    assert.ok(await page.eval('window.__seen'), 'read-only while the new photo opened');
+    assert.ok(!await page.eval("document.querySelector('.editor textarea').readOnly"));
+    await pic('one.jpg');
+  });
+
   await step('two browser tabs: neither throws away what the other stored', async () => {
     // The other window writes, and its news has not arrived here yet.
     await page.eval(`(() => { const t = JSON.parse(localStorage.getItem('pandora.tabs')); t.drafts['theirs.yaml'] = 'pandora: 1'; localStorage.setItem('pandora.tabs', JSON.stringify(t)); const f = JSON.parse(localStorage.getItem('pandora.files')); f['theirs2.yaml'] = 'pandora: 1'; localStorage.setItem('pandora.files', JSON.stringify(f)); })()`);

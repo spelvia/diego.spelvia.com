@@ -1510,7 +1510,7 @@
           <p class="fine"><a href="/licenses.txt">Open-source licences</a></p>
         </div>
       {:else if ide}
-        <Ide bind:this={workbench} bind:palette file={code?.file ?? UNTITLED} text={codeText} known={code?.known ?? []} locked={opening} {ran} values={ran.values} {facts} {stale} {narrow} bind:files bind:work bind:bar
+        <Ide bind:this={workbench} bind:palette file={code?.file ?? UNTITLED} text={codeText} known={code?.known ?? []} locked={busy} {ran} values={ran.values} {facts} {stale} {narrow} bind:files bind:work bind:bar
           {commands}
           onchange={setCode} onvalue={setValue} oncommit={commit}
           onimport={openCode} onuse={useCode} onknown={setKnown} onsaved={filesChanged} onfresh={() => { code = null; commit(); }} onundo={() => { commit(); undo(); }} onredo={redo}
