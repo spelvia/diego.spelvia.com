@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { starterFiles } from '../src/lib/starter.js';
-import { compile } from 'pandorabox';
+import { compile } from '../src/engine/index.js';
 import { ADJUSTMENTS } from '../src/lib/renderer.js';
 import { BUILT_IN, MAX_PRESETS } from '../src/lib/presets.js';
 import { MASK_SLIDERS, MAX_MASKS } from '../src/lib/masks.js';

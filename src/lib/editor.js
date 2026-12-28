@@ -1,6 +1,6 @@
 // What the code editor knows: colours for each line, suggestions, and keys that
 // write more than one character. No page, no state.
-import { API_VERSION, CURVES, FUNCTIONS, KINDS, MASK_SETTINGS, PHOTO, SETTINGS, SHAPES } from 'pandorabox';
+import { API_VERSION, CURVES, FUNCTIONS, KINDS, MASK_SETTINGS, PHOTO, SETTINGS, SHAPES } from '../engine/index.js';
 
 const FORMULA = /("[^"]*"?|'[^']*'?)|(\d+(?:\.\d+)?)|(\b(?:values|photo)\.\w*)|([A-Za-z_]\w*)|(\s+|.)/g;
 

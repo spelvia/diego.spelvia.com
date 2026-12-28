@@ -1,5 +1,5 @@
 // The files to start with, and the farewell to the old examples. No page, no state.
-import { compile, resolvePath } from 'pandorabox';
+import { compile, resolvePath } from '../engine/index.js';
 import { nameFor } from './code.js';
 
 const VALUES = [

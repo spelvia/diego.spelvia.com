@@ -1,9 +1,15 @@
 {
   "name": "pandora.frandika.com",
   "private": true,
-  "version": "0.2.3",
+  "version": "0.3.0",
   "type": "module",
   "description": "Client-side photo editor. Images never leave the device.",
+  "imports": {
+    "#engine-bytes": {
+      "node": "./src/engine/bytes.node.js",
+      "default": "./src/engine/bytes.js"
+    }
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -19,7 +25,7 @@
     "@playwright/test": "1.66.1",
     "@sveltejs/vite-plugin-svelte": "7.4.0",
     "libraw-wasm": "1.6.0",
-    "pandorabox": "github:spelvia/pandorabox#997a621fe0ad88fd6c522b0ff16e858c0b972d1e",
+    "pandorabox": "https://github.com/spelvia/pandorabox/releases/download/v0.6.0/pandorabox-0.6.0.tgz",
     "svelte": "5.63.0",
     "vite": "8.4.5",
     "wrangler": "4.177.0"

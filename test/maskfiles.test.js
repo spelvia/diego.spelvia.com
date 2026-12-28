@@ -5,7 +5,7 @@ import { complete } from '../src/lib/editor.js';
 import { cleanEdits } from '../src/lib/library.js';
 import { MASK_SLIDERS, MAX_MASKS, cleanMasks } from '../src/lib/masks.js';
 import { NEUTRAL_LOOK } from '../src/lib/presets.js';
-import { MASK_SETTINGS } from 'pandorabox';
+import { MASK_SETTINGS } from '../src/engine/index.js';
 import { file as whole } from './pandora.js';
 
 const WIDE = { width: 6000, height: 4000 }, TALL = { width: 4000, height: 6000 };

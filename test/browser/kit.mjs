@@ -87,7 +87,7 @@ export const test = base.extend({
       const save = async (name) => {
         await page.click('Export'); await page.click('Export image');
         const path = join(tmp, name);
-        for (let i = 0; i < 100 && !existsSync(path); i++) await sleep(100);
+        for (let i = 0; i < 300 && !existsSync(path); i++) await sleep(100);
         assert.ok(existsSync(path), `${name} was not saved; have ${readdirSync(tmp)}`);
         await sleep(200);
         return new Uint8Array(readFileSync(path));

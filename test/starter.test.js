@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LIMITS, compile } from 'pandorabox';
+import { LIMITS, compile } from '../src/engine/index.js';
 import { blank, cleanPath, freeName, nameFor, runCode } from '../src/lib/code.js';
 import { NEUTRAL_LOOK, sameLook } from '../src/lib/presets.js';
 import { starterFiles, usedExamples } from '../src/lib/starter.js';

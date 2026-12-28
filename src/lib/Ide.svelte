@@ -5,7 +5,7 @@
   // The first tabs are the files applied to the open photo, presets in order, then masks. Other tabs
   // change the photo when it extends them and they are saved, or when applied to it.
   import { tick } from 'svelte';
-  import { MASK_SETTINGS, SETTINGS, rename } from 'pandorabox';
+  import { MASK_SETTINGS, SETTINGS, rename } from '../engine/index.js';
   import { MAX_TEXT, UNTITLED, blank, cleanPath, freeName, isMask, loadFiles, mark, runCode, storeFiles } from './code.js';
   import { download } from './exporter.js';
   import { pathAt } from './editor.js';
