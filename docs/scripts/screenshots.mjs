@@ -31,6 +31,7 @@ await run(async ({ page, slide, has }) => {
   await page.click('Delete'); await page.click('Crop'); await page.click('4:5'); await shot('crop'); await page.click('Cancel');
   await page.click('Export'); await shot('export');
   await page.click('IDE'); await page.settle(); await go('night-street.yaml'); await page.click('Apply to this photo'); await page.click('Settings'); await quiet(); await shot('ide');
+  await go('masks/darken-sky.yaml'); await page.click('Apply to this photo'); await page.click('Problems'); await quiet(); await shot('ide-mask');
   await page.click('Go to a file or command'); await page.settle(); await page.send('Input.insertText', { text: 'e' }); await shot('palette');
   await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await page.settle();
   if (photos.length > 1) {

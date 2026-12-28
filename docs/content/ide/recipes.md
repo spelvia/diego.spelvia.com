@@ -116,3 +116,44 @@ spec:
 ```
 
 Apply `base/film.yaml` first and `calm-sky.yaml` after it: the photo gets both.
+
+## A softer sky on any photo
+
+Drag the lower handle to the horizon after you apply it.
+
+```yaml
+apiVersion: pandora/v1
+kind: Mask
+metadata:
+  name: soft-sky
+spec:
+  values:
+    amount: 25
+  linear:
+    from: [50%, 0%]
+    to: [50%, 45%]
+  look:
+    exposure: = -values.amount
+    highlights: = -values.amount
+    saturation: 10
+```
+
+## Light on the subject
+
+`invert` makes the mask work outside the circle, so everything around the subject gets darker.
+
+```yaml
+apiVersion: pandora/v1
+kind: Mask
+metadata:
+  name: light-on-subject
+spec:
+  radial:
+    at: [50%, 45%]
+    size: 60%
+    feather: 80
+  invert: true
+  look:
+    exposure: -30
+    clarity: -10
+```

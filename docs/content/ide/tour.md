@@ -24,7 +24,8 @@ Think of the photo as a canvas. You apply files to it, as many as you like, up t
 
 Other files open in tabs beside them. Looking at one changes nothing. To put it on the photo, choose **Apply to this photo**, or press `Cmd/Ctrl + Enter`.
 
-- **The last file wins.** When two files set the same slider, the photo gets the one of the later file. The other settings of both stay.
+- **The last file wins.** When two files set the same slider, the photo gets the one of the later file. The other settings of both stay. With two files or more, the explorer numbers them in that order.
+- **Masks go on top.** They have a list of their own, and their effects add up, so their order does not matter.
 - **Earlier** and **Later** change the order. **Take off** removes a file and what it did.
 - **Applying the same name again** replaces the file that had it, so nothing is there twice.
 - **Settings**, below the code, lists every setting and the file it comes from.
@@ -45,7 +46,17 @@ While the code has a mistake, the photo keeps its last good look. Nothing breaks
 
 ## Sliders and code together
 
-Switch to Manual and move a slider: only that line changes, in the file the setting comes from. A setting that no file has goes in `photo.yaml`, or else in the last file. Your comments and the other formulas stay. A slider that had a formula gets a plain number instead, and undo brings the formula back.
+Switch to Manual and move a slider: only that line changes, in the file the setting comes from. A setting that no file has goes in `photo.yaml`, or else in the last preset. Your comments and the other formulas stay. A slider that had a formula gets a plain number instead, and undo brings the formula back.
+
+## Masks
+
+A file with `kind: Mask` changes a part of the photo, such as the sky. Choose **New**, then **Mask**, and apply it.
+
+![A mask file in the editor, with its handles on the photo](/img/ide-mask.webp)
+
+While its tab is open, the handles are on the photo. Drag them and the numbers in the file change. The mask is also in the **Masks** tab in Manual, under its own name. Places are in % of the photo, so one file works on photos of any size. All the parts are in the [reference](/ide/reference#masks).
+
+Masks from the brush cannot be files. They stay in Manual.
 
 ## Finding things
 

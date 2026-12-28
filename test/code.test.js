@@ -60,7 +60,8 @@ test('copied code is worked out again for the other photo', async () => {
   assert.deepEqual([there.adj.noise, there.code.look.noise, there.code.files], [50, 50, NIGHT.files]);
   // Sliders moved while the code had mistakes: the picture wins.
   const stale = { adj: { ...look, noise: 1 }, code: { ...NIGHT, look } };
-  assert.equal(await refit(stale, jpeg(6400), {}, 4096), stale);
+  const kept = await refit(stale, jpeg(6400), {}, 4096);
+  assert.deepEqual([kept.adj, kept.code.look], [stale.adj, look]);
 });
 
 test('stored code and files are checked', () => {

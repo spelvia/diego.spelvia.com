@@ -61,7 +61,7 @@ await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, slide, rea
   });
 
   await step('keys and quick clicks: the last one asked for is shown', async () => {
-    await press('ArrowRight'); await idle(); assert.equal(await now(), 'odd.dng'); await press('ArrowRight'); await idle(); assert.equal(await now(), 'odd.dng', 'the end');
+    await press('ArrowRight'); await soon(async () => assert.equal(await now(), 'odd.dng')); await idle(); await press('ArrowRight'); await idle(); assert.equal(await now(), 'odd.dng', 'the end');
     for (const n of ['red.png', 'grey.dng', 'green.png', 'blue.jpg']) await page.click(n, '.strip'); await idle(); assert.equal(await now(), 'blue.jpg'); assert.ok(near(await mid(), [48, 48, 176], 8)); assert.equal(await value('exposure'), 0);
     await press('ArrowLeft'); await press('ArrowLeft'); await idle(); assert.equal(await now(), 'red.png'); assert.equal(await value('exposure'), 40);
     // A slider keeps its own arrow keys; a crop in progress is kept when leaving.

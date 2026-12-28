@@ -76,7 +76,7 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
     await page.eval("(() => { const s = document.getElementById('fade'); s.value = 20; for (const t of ['input', 'change']) s.dispatchEvent(new Event(t, { bubbles: true })); })()");
     await page.click('IDE');
     assert.match(await text(), /brightnes: 50/, 'your text is not thrown away');
-    assert.match(await problems(), /sliders changed/);
+    assert.match(await problems(), /sliders or masks changed/);
     await page.click('Write new code from the sliders');
     assert.equal(await text(), whole('look:\n  brightness: 50\n  fade: 20\n', 'my-look'));
   });
