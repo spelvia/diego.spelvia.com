@@ -1,3 +1,3 @@
 # The manual has its own address, see docs/wrangler.jsonc.
-/docs https://docs.pandora.frandika.com/ 302
-/docs/* https://docs.pandora.frandika.com/:splat 302
+/docs https://docs.pandora.spelvia.com/ 302
+/docs/* https://docs.pandora.spelvia.com/:splat 302

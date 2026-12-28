@@ -4,7 +4,7 @@ sidebar_label: What is Pandora
 ---
 # Pandora
 
-Pandora is a photo editor that runs in your browser, at [pandora.frandika.com](https://pandora.frandika.com). Your photos are never uploaded. There is no account, and it works offline after the first visit.
+Pandora is a photo editor that runs in your browser, at [pandora.spelvia.com](https://pandora.spelvia.com). Your photos are never uploaded. There is no account, and it works offline after the first visit.
 
 ![Pandora with a RAW photo open and the light and colour sliders](/img/edit.webp)
 

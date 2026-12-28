@@ -1,4 +1,4 @@
-# pandora.frandika.com
+# pandora.spelvia.com
 
 A photo editor that runs entirely in the browser. Images never leave the device.
 
@@ -42,7 +42,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 
 ## Docs
 
-[docs.pandora.frandika.com](https://docs.pandora.frandika.com) is a Docusaurus site in `docs/`, with its own packages and its own address, so its inline scripts stay away from the photos the app keeps. `pandora.frandika.com/docs` forwards there. `test/docs.test.js` fails when it no longer matches the app.
+[docs.pandora.spelvia.com](https://docs.pandora.spelvia.com) is a Docusaurus site in `docs/`, with its own packages and its own address, so its inline scripts stay away from the photos the app keeps. `pandora.spelvia.com/docs` forwards there. `test/docs.test.js` fails when it no longer matches the app.
 
 ```sh
 cd docs && npm ci --ignore-scripts && npm start
