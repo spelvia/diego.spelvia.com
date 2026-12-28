@@ -1,8 +1,9 @@
 import './app.css';
-import { mount } from 'svelte';
-import App from './App.svelte';
 
-mount(App, { target: document.getElementById('app') });
+import('./start.js').catch((e) => {
+  console.error(e);
+  document.getElementById('app').textContent = 'Pandora could not start. It needs WebAssembly, which this browser does not have or has turned off (Lockdown Mode does that).';
+});
 
 // Offline: save the app's own files. Not in dev, where it would hide changes.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

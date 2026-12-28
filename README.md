@@ -26,9 +26,10 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 
 ## Security model
 
-- **The page has no network.** CSP `default-src 'none'; connect-src 'none'`: the page's code cannot make requests. This is a second line of defence, not proof against hostile code in a dependency: such code could still open an address with something in it. Scripts, styles and fonts are `'self'` only; no inline code, no `eval`, no WebAssembly.
+- **The page has no network.** CSP `default-src 'none'; connect-src 'none'`: the page's code cannot make requests. This is a second line of defence, not proof against hostile code in a dependency: such code could still open an address with something in it. Scripts, styles and fonts are `'self'` only; no inline code, no `eval`.
+- **WebAssembly for Pandora files.** `'wasm-unsafe-eval'` lets the page start WebAssembly and nothing else. The engine is written in Rust, imports nothing, may use 64 MB and is replaced after a crash. It is part of the app's script, so the page needs no way to load it. CI of [Pandorabox](https://github.com/spelvia/pandorabox) builds it, and `package-lock.json` pins its checksum.
 - **Two workers have their own, narrower-purpose CSP** (`public/_headers`):
-  - `/raw/*` decodes RAW. It is the only place WebAssembly may run. It can load files from this site only, and is terminated after each photo.
+  - `/raw/*` decodes RAW. It can load files from this site only, and is terminated after each photo.
   - `/sw.js` saves the app's own files for offline use. It never sees photos.
 - **LibRaw without `eval`.** Its loader generates bindings with `new Function`. `build/plugins.js` replaces both uses with plain closures, and the build fails if the package no longer matches.
 - **No third parties.** No analytics, CDNs or remote fonts.
@@ -57,7 +58,7 @@ Node version: see `.tool-versions`. The checks and the deploy on GitHub read the
 npm ci --ignore-scripts
 npm run dev        # http://localhost:5173
 npm test               # unit tests
-npm run test:app       # builds, then drives the site in Brave with its production headers (Playwright, test/browser/*.spec.mjs)
+npm run test:app       # builds, then drives the site in Brave, two browsers at a time (JOBS=n for more), with its production headers (Playwright, test/browser/*.spec.mjs)
 npm run test:app -- vim      # only the tests in files with this in their name
 npx playwright show-trace test-results/…/trace.zip   # each step of a failed test, with pictures
 RAW_SAMPLES=dir npx playwright test app   # decodes your own RAW files (raw.pixls.us has CC0 ones)

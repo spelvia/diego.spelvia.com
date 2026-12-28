@@ -31,14 +31,15 @@ test('files', async ({ app }) => {
   await step('headers: a strict policy on every path', async () => {
     const get = async (path) => (await fetch(URL_ + path)).headers;
     const index = await get(''), csp = index.get('content-security-policy');
-    for (const rule of ["default-src 'none'", "script-src 'self'", "connect-src 'none'", "frame-ancestors 'none'", "form-action 'none'", "base-uri 'none'"]) assert.ok(csp.split('; ').includes(rule), rule);
-    assert.doesNotMatch(csp, /unsafe|https?:|\*/);
+    // Word for word, so nothing gets looser unnoticed. 'wasm-unsafe-eval' lets the page run WebAssembly, and no code from text.
+    assert.equal(csp, "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; font-src 'self'; connect-src 'none'; worker-src 'self'; manifest-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests");
     assert.equal(index.get('x-content-type-options'), 'nosniff'); assert.equal(index.get('referrer-policy'), 'no-referrer');
     assert.equal(index.get('cross-origin-opener-policy'), 'same-origin'); assert.match(index.get('strict-transport-security'), /max-age=\d{8}/);
     const html = await (await fetch(URL_)).text();
     assert.doesNotMatch(html, /<script(?![^>]*src=)|\son\w+=|(src|href)="https?:/i, 'no inline code and nothing from other sites');
     const sw = await fetch(URL_ + 'sw.js'), js = await sw.text(), raw = js.match(/\/raw\/\w+\/worker\.js/)[0].slice(1);
-    assert.match(sw.headers.get('content-security-policy'), /connect-src 'self'/); assert.doesNotMatch(sw.headers.get('content-security-policy'), /wasm/); assert.match(sw.headers.get('cache-control'), /no-cache/);
+    assert.equal(sw.headers.get('content-security-policy'), "default-src 'none'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    assert.equal((await get(raw)).get('content-security-policy'), "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"); assert.match(sw.headers.get('cache-control'), /no-cache/);
     for (const path of ['assets/index-gone.js', 'assets/index-gone.css', 'raw/gone/worker.js', 'gone']) {
       const r = await fetch(URL_ + path); assert.equal(r.status, 404, path);
       assert.doesNotMatch(r.headers.get('cache-control') ?? '', /immutable|max-age=[1-9]/, `${path} must not be kept`);

@@ -6,7 +6,7 @@ import { BUILT_IN, NEUTRAL_LOOK, sameLook } from '../src/lib/presets.js';
 import { RANGES } from '../src/lib/renderer.js';
 import { cleanEdits, isEdited } from '../src/lib/library.js';
 import { buildExif, embedExif, parseTiff, readMetadata } from '../src/lib/metadata.js';
-import { SETTINGS, compile } from 'pandorabox';
+import { SETTINGS, compile } from '../src/engine/index.js';
 import { file as whole } from './pandora.js';
 
 const one = (path, spec, more) => ({ file: path, text: whole(spec, path.replace(/\W/g, '-')), values: {}, known: [], ...more });

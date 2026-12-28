@@ -298,10 +298,13 @@ for (const PART of dir ? [0] : [1, 2]) test(`flows ${PART || 'with RAW files'}`,
     });
   }
 
-  await step('the page itself still cannot use the network or run wasm', async () => {
+  await step('the page itself cannot use the network or run code from text', async () => {
     assert.equal(await page.eval("fetch('/').then(() => 'open', () => 'blocked')"), 'blocked');
     assert.equal(await page.eval("fetch('https://example.com/').then(() => 'open', () => 'blocked')"), 'blocked');
-    assert.equal(await page.eval("WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])).then(() => 'open', () => 'blocked')"), 'blocked');
+    // From a timer: what the tests run directly is not held to the page's policy.
+    const later = (code) => page.eval(`new Promise((r) => setTimeout(() => { try { ${code}; r('open'); } catch { r('blocked'); } }))`);
+    assert.equal(await later("eval('1')"), 'blocked'); assert.equal(await later("new Function('return 1')()"), 'blocked');
+    assert.equal(await page.eval("new Promise((r) => { const s = document.createElement('script'); s.textContent = 'window.__inline = 1'; document.head.append(s); s.remove(); setTimeout(() => r(window.__inline ?? 'blocked')); })"), 'blocked');
   });
   noErrors();
 

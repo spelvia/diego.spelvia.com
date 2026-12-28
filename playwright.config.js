@@ -3,10 +3,10 @@
 //   HEADLESS=1    no windows: a window would also get events from the machine's own cursor
 //   ANGLE=swiftshader  software GL, for machines with no GPU
 //   SLOW=n        n times more time for everything
-//   JOBS=n        how many at once (default: all)
+//   JOBS=n        how many browsers at once (default: 2, so the computer stays usable)
 import { defineConfig } from '@playwright/test';
 
-const { BROWSER = '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser', HEADLESS, ANGLE, SLOW = 1, JOBS = 17 } = process.env;
+const { BROWSER = '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser', HEADLESS, ANGLE, SLOW = 1, JOBS = 2 } = process.env;
 
 export default defineConfig({
   testDir: 'test/browser',

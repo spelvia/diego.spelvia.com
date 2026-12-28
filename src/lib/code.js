@@ -7,7 +7,7 @@
 // saved texts of that file the photo has had, so a newer one is not replaced unasked.
 // look, masks: the settings and the masks of files when both sides last agreed. While a file has mistakes
 // the photo keeps that look.
-import { CURVES, LIMITS, SETTINGS, SHAPES, apply, compile, resolvePath, shapeValue, toName, update, write, writeMask } from 'pandorabox';
+import { CURVES, LIMITS, SETTINGS, SHAPES, apply, compile, resolvePath, shapeValue, toName, update, write, writeMask } from '../engine/index.js';
 import { MASK_SLIDERS, MAX_MASKS, cleanMasks } from './masks.js';
 import { NEUTRAL_LOOK, cleanLook, sameLook } from './presets.js';
 import { readMetadata } from './metadata.js';
@@ -196,7 +196,7 @@ export const blank = (path, kind = 'Preset') => (kind === 'Mask'
   : `apiVersion: pandora/v1\nkind: Preset\nmetadata:\n  name: ${nameFor(path)}\nspec:\n  look:\n    contrast: 0\n`);
 /** looks/Evening 2.yaml -> looks-evening-2. The folder too, as a photo can have each name once. */
 export function nameFor(path) {
-  const name = path.replace(/\.ya?ml$/i, '').split('/').map((p) => toName(p, '')).filter(Boolean).join('-');
+  const name = path.replace(/\.ya?ml$/i, '').split('/').filter((p) => /[a-z0-9]/i.test(p.normalize('NFKD'))).map((p) => toName(p)).join('-'); // 晴 leaves nothing for a name
   return toName(name.slice(-40));
 }
 /** A name for `path` that no other file on the photo has. text says which kind it is. */

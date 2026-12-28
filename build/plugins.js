@@ -1,4 +1,5 @@
-// Two small build steps:
+// Three small build steps:
+//  wasmEngine()    puts the engine for Pandora files into the app's script.
 //  rawDecoder()    serves LibRaw + our worker verbatim under /raw/<hash>/, so
 //                  public/_headers can give that path its own CSP.
 //  offlineWorker() writes /sw.js with the exact list of built files.
@@ -6,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
+import { gzipSync } from 'node:zlib';
 
 const require = createRequire(import.meta.url);
 const root = join(import.meta.dirname, '..');
@@ -56,6 +58,24 @@ export function patchLibraw(source) {
   }
   if (/new Function|\beval\(/.test(s)) throw new Error('libraw-wasm still contains dynamic code');
   return s + HELPERS;
+}
+
+const EXPORTS = ['memory', 'pandora_alloc', 'pandora_ask', 'pandora_free'];
+
+export function wasmEngine() {
+  const id = 'virtual:pandora-engine';
+  return {
+    name: 'pandora-engine',
+    resolveId: (v) => (v === id ? `\0${id}` : null),
+    load(v) {
+      if (v !== `\0${id}`) return null;
+      const bytes = readFileSync(require.resolve('pandorabox/pandora.wasm')), module = new WebAssembly.Module(bytes);
+      const has = WebAssembly.Module.exports(module).map((e) => e.name).filter((n) => !n.startsWith('__')).sort();
+      // It must not be able to reach anything of the page.
+      if (WebAssembly.Module.imports(module).length || has.join() !== EXPORTS.join()) throw new Error(`the engine changed: exports ${has}`);
+      return `export default ${JSON.stringify(gzipSync(bytes, { level: 9 }).toString('base64'))}`;
+    },
+  };
 }
 
 export function rawDecoder() {
