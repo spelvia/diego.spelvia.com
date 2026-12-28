@@ -9,23 +9,35 @@ In IDE mode a look is a text file. Choose **IDE** at the top, or press `I`.
 
 | Part | What it is |
 | --- | --- |
-| Explorer | The file of this photo, your files, and the examples. |
+| Explorer | The files on this photo, your files, and the examples. |
 | Tabs | The files you have open. |
 | Editor | Suggestions while you type. `Ctrl + Space` asks for them. |
 | Problems | Mistakes, each with its line. Click one to go there. |
+| Settings | What the photo gets, and from which file. |
 | Photo facts | What a formula can know about this photo, such as its ISO. |
 | Photo | Changes while you type. Drag the line beside it to make it larger. |
-| Values | Sliders that the file itself defines. |
+| Values | Sliders that the files themselves define. |
 
-## The photo's file and other files
+## Files on the photo
 
-The **first tab is the code of the open photo**. What you type there changes the photo at once, and it is kept with the photo.
+Think of the photo as a canvas. You apply files to it, as many as you like, up to 20. They are the **first tabs**, marked **photo**, and what you type there changes the photo at once. Each photo keeps its own copy of them.
 
-Other files open in tabs beside it. Looking at one changes nothing. To put its look on the photo, choose **Use on this photo**, or press `Cmd/Ctrl + Enter`.
+Other files open in tabs beside them. Looking at one changes nothing. To put it on the photo, choose **Apply to this photo**, or press `Cmd/Ctrl + Enter`.
 
-A dot marks a file that is not saved yet. `Cmd/Ctrl + S` saves it. If the photo's file [extends](/ide/reference#extends) that file, the photo changes when you save.
+- **The last file wins.** When two files set the same slider, the photo gets the one of the later file. The other settings of both stay.
+- **Earlier** and **Later** change the order. **Take off** removes a file and what it did.
+- **Applying the same name again** replaces the file that had it, so nothing is there twice.
+- **Settings**, below the code, lists every setting and the file it comes from.
+
+A photo you edited with sliders has a file of its own, `photo.yaml`.
+
+## Saving
+
+A dot marks a file that is not saved yet. `Cmd/Ctrl + S` saves it. If a file on the photo [extends](/ide/reference#extends) that file, the photo changes when you save.
 
 You can change the examples too. Saving one makes your own copy, and deleting that copy brings the example back.
+
+**Save as** makes a copy under another name.
 
 ## Mistakes
 
@@ -33,7 +45,7 @@ While the code has a mistake, the photo keeps its last good look. Nothing breaks
 
 ## Sliders and code together
 
-Switch to Manual and move a slider: only that line of the code changes. Your comments and the other formulas stay. A slider that had a formula gets a plain number instead, and undo brings the formula back.
+Switch to Manual and move a slider: only that line changes, in the file the setting comes from. A setting that no file has goes in `photo.yaml`, or else in the last file. Your comments and the other formulas stay. A slider that had a formula gets a plain number instead, and undo brings the formula back.
 
 ## Finding things
 

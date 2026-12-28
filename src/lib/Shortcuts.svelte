@@ -8,7 +8,7 @@
     ['Masks', [['[ / ]', 'Smaller or larger brush or spot'], ['X', 'Paint or erase'], ['O', 'Show the area in red'], ['Two fingers, wheel', 'Move and zoom while painting']]],
     ['View', [['Z', 'Fit or 100%'], ['+ / -', 'Zoom in or out'], ['Y', 'Before and after'], ['J', 'Show clipping'], ['\\', 'Hold to see the original'], ['?', 'This list']]],
     ['Photo', [['Double-click', 'Fit or 100%'], ['Pinch, Ctrl + wheel', 'Zoom'], ['Drag', 'Move around when zoomed'], ['Press and hold', 'See the original']]],
-    ['Code', [['Ctrl + Space', 'Suggestions'], ['Tab, Shift + Tab', 'Further in or out'], ['Cmd/Ctrl + S', 'Save the file'], ['Cmd/Ctrl + P', 'Go to a file or command'], ['Cmd/Ctrl + B', 'Show or hide the files'], ['Shift + Cmd/Ctrl + F', 'Search in files'], ['Cmd/Ctrl + Enter', 'Use this file on the photo'], ['Esc, then Tab', 'Leave the editor']]],
+    ['Code', [['Ctrl + Space', 'Suggestions'], ['Tab, Shift + Tab', 'Further in or out'], ['Cmd/Ctrl + S', 'Save the file'], ['Cmd/Ctrl + P', 'Go to a file or command'], ['Cmd/Ctrl + B', 'Show or hide the files'], ['Shift + Cmd/Ctrl + F', 'Search in files'], ['Cmd/Ctrl + Enter', 'Apply this file to the photo'], ['Esc, then Tab', 'Leave the editor']]],
     ['Sliders', [['Arrow keys', 'Change the value'], ['Enter', 'Type a value'], ['Double-click', 'Reset']]],
   ];
 </script>

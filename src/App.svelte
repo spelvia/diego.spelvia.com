@@ -36,7 +36,7 @@
   import Values from './lib/Values.svelte';
   import { TABS_KEY, loadWork } from './lib/workspace.js';
   import { EXAMPLES } from './lib/examples.js';
-  import { MAX_TEXT, UNTITLED, cleanPath, codeFor, factsOf, followSliders, loadFiles, refit, runCode } from './lib/code.js';
+  import { MAX_TEXT, UNTITLED, applyFile, cleanPath, codeFor, factsOf, followSliders, loadFiles, refit, runCode } from './lib/code.js';
 
   const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp,image/heic,image/heif,' +
     RAW_EXTENSIONS.map((e) => '.' + e).join(',');
@@ -62,7 +62,7 @@
   let spotSize = $state(20);
   let spotLive = $state(false); // one is being dragged
   let tried = []; // sources already offered for the selected spot
-  let code = $state.raw(null); // the Pandora file behind the sliders, see code.js; replaced, never changed in place
+  let code = $state.raw(null); // the Pandora files behind the sliders, see code.js; replaced, never changed in place
   let facts = $state.raw({}); // what formulas can ask about this photo
   let files = $state.raw({}); // your Pandora files: { path: text }
   let work = $state.raw({ open: [], drafts: {}, active: null, unkept: false }); // open tabs and unsaved text of IDE mode, see workspace.js
@@ -181,7 +181,7 @@
     spots = v.spots;
     applied = v.applied;
     // What is saved on the shelf does not go back with undo, so neither does what the photo knows of it.
-    code = v.code && code?.file === v.code.file ? { ...v.code, known: code.known } : v.code ?? null;
+    code = v.code && { ...v.code, files: v.code.files.map((f) => ({ ...f, known: (code?.files.find((o) => o.file === f.file) ?? f).known })) };
     committed = snapshot();
   }
   function commit() {
@@ -947,8 +947,8 @@
   // ---- code --------------------------------------------------------------------
 
   const shelf = $derived({ ...EXAMPLES, ...files });
-  const codeText = $derived(code?.text ?? (ide && img ? codeFor($state.snapshot(adj), applied?.id.split('/').at(-1)) : ''));
-  const ran = $derived(ide && img ? runCode({ file: code?.file ?? UNTITLED, text: codeText, values: code?.values ?? {} }, facts, shelf) : null);
+  const codeFiles = $derived(code?.files ?? (ide && img ? [{ file: UNTITLED, text: codeFor($state.snapshot(adj), applied?.id.split('/').at(-1)), values: {}, known: [] }] : []));
+  const ran = $derived(ide && img ? runCode(codeFiles, facts, shelf) : null);
   const stale = $derived(!!code && !sameLook(adj, code.look));
 
   function setIde(on) {
@@ -959,15 +959,25 @@
   }
 
   let typing = 0;
-  /** New text or values. The photo follows at once; undo gets a step after a pause. */
-  function setCode(text, patch) {
-    const next = { ...(code ?? { file: UNTITLED, values: {}, look: $state.snapshot(adj), known: [] }), text, ...patch };
-    const { look } = runCode(next, facts, shelf);
+  /** Other files, text or values. The photo follows at once; undo gets a step after a pause. */
+  function setCode(files) {
+    const next = { files, look: code?.look ?? $state.snapshot(adj) }, { look } = runCode(files, facts, shelf);
     if (look) { next.look = look; adj = structuredClone(look); applied = null; }
-    code = next;
+    code = files.length ? next : null;
     unsaved = true;
     clearTimeout(typing);
     typing = setTimeout(commit, 600);
+  }
+  /** Changes one of the photo's files. */
+  const editCode = (file, patch) => setCode(codeFiles.map((f) => (f.file === file ? { ...f, ...patch } : f)));
+  const setValue = (file, k, v) => editCode(file, { values: { ...codeFiles.find((f) => f.file === file)?.values, [k]: v } });
+  /** by: places to move it, a later file wins. null takes it off the photo. */
+  function moveCode(file, by) {
+    commit();
+    const files = codeFiles.filter((f) => f.file !== file), at = codeFiles.findIndex((f) => f.file === file);
+    if (by !== null) files.splice(Math.max(0, at + by), 0, codeFiles[at]);
+    setCode(files);
+    commit();
   }
   /** A Pandora file from outside goes on the open photo. */
   async function openCode(from) {
@@ -975,27 +985,31 @@
     useCode(cleanPath(from.name) ?? UNTITLED, await from.text());
   }
   function useCode(path, text, known = []) {
-    if (text.length > MAX_TEXT) { error = `${path} is too large for a Pandora file.`; return; }
-    if (!img) { notice = 'Open a photo first, then its code.'; return; }
+    if (text.length > MAX_TEXT) { error = `${path} is too large for a Pandora file.`; return false; }
+    if (!img) { notice = 'Open a photo first, then its code.'; return false; }
     commit();
     setIde(true);
-    setCode(text.replace(/\r\n?/g, '\n').replace(/^\uFEFF/, ''), { file: path, values: {}, known });
+    // Sliders moved by hand stay below the file; an untouched photo has nothing to keep.
+    const before = code || !sameLook(adj, NEUTRAL_LOOK) ? codeFiles : [];
+    const files = applyFile(before, { file: path, text: text.replace(/\r\n?/g, '\n').replace(/^\uFEFF/, ''), values: {}, known }, shelf);
+    if (!files) { error = 'This photo has as many files as it can take. Take one off first.'; return false; }
+    setCode(files);
     commit();
+    return true;
   }
-  /** The photo's code was saved: not an edit, so no undo step. */
-  function setKnown(known) {
+  /** One of the photo's files was saved: not an edit, so no undo step. */
+  function setKnown(file, known) {
     commit();
-    code = { ...code, known };
+    code = { ...code, files: code.files.map((f) => (f.file === file ? { ...f, known } : f)) };
     committed = snapshot();
     changed();
   }
-  /** A file this photo's code extends was saved. */
+  /** A file that the photo's files extend was saved. */
   function filesChanged() {
     if (!code || stale) return;
-    setCode(code.text);
+    setCode(code.files);
     commit();
   }
-  const setValue = (k, v) => setCode(codeText, { values: { ...code?.values, [k]: v } });
 
   /** The line between code and photo. */
   function drag(e) {
@@ -1460,7 +1474,7 @@
     {#if ide && img && !grid && !narrow}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div class="divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the photo" aria-valuemin="22" aria-valuemax="65" aria-valuenow={previewW} onpointerdown={drag} onkeydown={dragKey} ondblclick={() => (previewW = 38)}></div>
-      {#if ran.defs.length}<div class="under"><Values defs={ran.defs} values={ran.values} onvalue={setValue} oncommit={commit} /></div>{/if}
+      {#if ran.files.some((f) => f.defs.length)}<div class="under"><Values files={ran.files} onvalue={setValue} oncommit={commit} /></div>{/if}
     {/if}
     {#if !grid && (photos.length > 1 || (photos.length && !img))}
       <Library photos={listed} total={photos.length} current={wanted} marked={findPhoto(wanted)} {adding} busy={busy && !opening} {filter} onfilter={(f) => (filter = f)} onmark={(m) => mark(wanted, m)} onpick={show} ongrid={() => { if (mode === 'crop') setTab('edit'); grid = true; }} />
@@ -1511,9 +1525,9 @@
           <p class="fine"><a href="/licenses.txt">Open-source licences</a></p>
         </div>
       {:else if ide}
-        <Ide bind:this={workbench} bind:palette file={code?.file ?? UNTITLED} text={codeText} known={code?.known ?? []} locked={busy} {ran} values={ran.values} {facts} {stale} {narrow} bind:files bind:work bind:bar
+        <Ide bind:this={workbench} bind:palette applied={codeFiles} locked={busy} {ran} {facts} {stale} {narrow} bind:files bind:work bind:bar
           {commands}
-          onchange={setCode} onvalue={setValue} oncommit={commit}
+          onchange={editCode} onmove={moveCode} onvalue={setValue} oncommit={commit}
           onimport={openCode} onuse={useCode} onknown={setKnown} onsaved={filesChanged} onfresh={() => { code = null; commit(); }} onundo={() => { commit(); undo(); }} onredo={redo}
           onnotice={(m) => { notice = m; error = ''; }} onerror={(m) => (error = m)} />
       {:else if tab === 'presets'}
@@ -1648,7 +1662,7 @@
       {#if img}{img.name}.{img.ext ?? img.format} &middot; {img.bitmap.width}×{img.bitmap.height}{:else}No image{/if}
     </span>
     <span role="status" aria-live="polite" class={{ err: error }}>{error || notice || (adding ? `Adding ${Math.min(adding.done + 1, adding.total)} of ${adding.total}…` : '')}</span>
-    {#if ide && img && !grid && bar}<span class="wide-only marks"><span>{bar.problems} {bar.problems === 1 ? 'problem' : 'problems'}</span><span>Ln {bar.line}, Col {bar.column}</span><span>Pandora 1</span></span>{/if}
+    {#if ide && img && !grid && bar}<span class="wide-only marks"><span>{bar.problems} {bar.problems === 1 ? 'problem' : 'problems'}</span><span>Ln {bar.line}, Col {bar.column}</span><span>pandora/v1</span></span>{/if}
     {#if error}<button class="link" onclick={() => (error = '')}>Dismiss</button>{/if}
     <button class="link wide-only" onclick={() => (help = true)}>Shortcuts</button>
     <span class="fine">{offline ? 'Ready offline. ' : ''}No uploads, no tracking.</span>

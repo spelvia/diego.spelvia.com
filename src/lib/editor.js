@@ -1,6 +1,6 @@
 // What the code editor knows: colours for each line, suggestions, and keys that
 // write more than one character. No page, no state.
-import { CURVES, FUNCTIONS, PHOTO, SETTINGS } from 'pandorabox';
+import { API_VERSION, CURVES, FUNCTIONS, PHOTO, SETTINGS } from 'pandorabox';
 
 const FORMULA = /("[^"]*"?|'[^']*'?)|(\d+(?:\.\d+)?)|(\b(?:values|photo)\.\w*)|([A-Za-z_]\w*)|(\s+|.)/g;
 
@@ -37,7 +37,9 @@ export function colour(line) {
   return out;
 }
 
-const TOP = { pandora: 'version', name: 'text', description: 'text', extends: 'file', values: 'group', look: 'group' };
+const map = (o) => new Map(Object.entries(o));
+const TOP = map({ apiVersion: API_VERSION, kind: 'Preset', metadata: 'group', spec: 'group' });
+const METADATA = map({ name: 'text', description: 'text' }), SPEC = map({ extends: 'file', values: 'group', look: 'group' });
 const groups = new Map([['', new Map()]]);
 for (const s of SETTINGS) {
   s.path.forEach((name, i) => {
@@ -88,16 +90,17 @@ export function complete(text, caret, { values = [], files = [], asked = false }
       ...FUNCTIONS.map((label) => ({ label, note: 'function', insert: `${label}(` })),
     ]);
   }
-  const ext = /^extends:\s+(\S*)$/.exec(line);
+  const ext = /^\s+extends:\s+(\S*)$/.exec(line);
   if (ext) return pick(ext[1], files.map((label) => ({ label, note: 'file', insert: label })));
 
   const m = /^(\s*)(\w*)$/.exec(line);
   if (!m) return null;
   const path = pathAt(lines, row);
   let known = null;
-  if (!path.length) known = m[1] ? null : new Map(Object.entries(TOP));
-  else if (path[0] === 'look') known = groups.get(path.slice(1).join('.'));
-  else if (path[0] === 'values' && path.length === 2) known = DEFINITION;
+  if (!path.length) known = m[1] ? null : TOP;
+  else if (path.length === 1) known = { metadata: METADATA, spec: SPEC }[path[0]];
+  else if (path[0] === 'spec' && path[1] === 'look') known = groups.get(path.slice(2).join('.'));
+  else if (path[0] === 'spec' && path[1] === 'values' && path.length === 3) known = DEFINITION;
   if (!known) return null;
   // Not what this group already has.
   const all = text.split('\n'), used = new Set();
@@ -110,7 +113,7 @@ export function complete(text, caret, { values = [], files = [], asked = false }
     }
   }
   return pick(m[2], [...known].filter(([k]) => !used.has(k)).map(([label, note]) => ({
-    label, note, insert: note === 'group' ? `${label}:\n${m[1]}  ` : `${label}: `,
+    label, note, insert: note === 'group' ? `${label}:\n${m[1]}  ` : `${label}: ${path.length ? '' : note}`,
   })));
 }
 

@@ -83,7 +83,7 @@ Press `?` in Pandora to see this list there.
 | Cmd/Ctrl + P | Go to a file or command |
 | Cmd/Ctrl + B | Show or hide the files |
 | Shift + Cmd/Ctrl + F | Search in files |
-| Cmd/Ctrl + Enter | Use this file on the photo |
+| Cmd/Ctrl + Enter | Apply this file to the photo |
 | Esc, then Tab | Leave the editor |
 
 ## Sliders

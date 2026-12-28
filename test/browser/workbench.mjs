@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import { copyFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sleep } from './harness.mjs';
+import { file as whole } from '../pandora.js';
 import { run } from './kit.mjs';
 
 await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, open, press, has, mean, photo, drag, noErrors }) => {
-  const H = 'pandora: 1\n';
   const text = () => page.eval("document.querySelector('.editor textarea').value");
   const type = async (t) => { await page.eval("(() => { const f = document.querySelector('.editor textarea'); f.focus(); f.select(); })()"); await page.send('Input.insertText', { text: t }); await page.settle(); };
   const CODES = { Enter: 13, Escape: 27, F1: 112 };
@@ -28,39 +28,39 @@ await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, open, pres
   await page.click('IDE');
 
   await step('another photo while a file is open: the tab and its text stay, each photo keeps its own code', async () => {
-    await type(`${H}look:\n  brightness: 40\n`);
+    await type(whole(`look:\n  brightness: 40\n`));
     await go('two-tone.yaml');
-    await type(`${H}name: Draft\n`);
+    await type(whole(``, 'draft'));
     await open(two);
     assert.equal(await front(), 'two-tone.yaml');
-    assert.equal(await text(), `${H}name: Draft\n`);
-    await type(`${H}name: Draft two\n`); await sleep(700);
+    assert.equal(await text(), whole(``, 'draft'));
+    await type(whole(``, 'draft-two')); await sleep(700);
     await go('photo.yaml');
     assert.doesNotMatch(await text(), /brightness/, 'the second photo has no edits');
     await pic('one.jpg');
     assert.match(await text(), /brightness: 40/);
     await go('two-tone.yaml');
-    assert.equal(await text(), `${H}name: Draft two\n`);
+    assert.equal(await text(), whole(``, 'draft-two'));
   });
 
   await step('unsaved text survives Manual, all photos and back', async () => {
     await page.click('Manual'); await page.click('IDE'); await page.settle();
-    await go('two-tone.yaml'); assert.match(await text(), /Draft two/);
+    await go('two-tone.yaml'); assert.match(await text(), /draft-two/);
     await page.eval('document.activeElement.blur()'); await press('g'); await page.settle(); assert.ok(await has('.gallery'));
     await press('g'); await page.settle();
-    await go('two-tone.yaml'); assert.match(await text(), /Draft two/);
+    await go('two-tone.yaml'); assert.match(await text(), /draft-two/);
   });
 
   await step('a mistake in a file the photo extends: click it to go there', async () => {
-    await go('photo.yaml'); await type(`${H}extends: base/film.yaml\nlook:\n  contrast: 5\n`);
+    await go('photo.yaml'); await type(whole(`extends: base/film.yaml\nlook:\n  contrast: 5\n`));
     const good = await mean();
-    await go('base/film.yaml'); await type(`${H}look:\n  brightnes: 90\n`); await key('s', MOD);
+    await go('base/film.yaml'); await type(whole(`look:\n  brightnes: 90\n`)); await key('s', MOD);
     await go('photo.yaml');
-    assert.match(await problems(), /base\/film\.yaml 3:3.*brightness/);
+    assert.match(await problems(), /base\/film\.yaml 7:5.*brightness/);
     assert.ok(near(await mean(), good), 'the photo keeps its look');
     await page.eval("document.querySelector('#code-problems button').click()"); await page.settle();
     assert.equal(await front(), 'base/film.yaml');
-    assert.match(await page.eval("document.querySelector('.marks').textContent"), /1 problem.*Ln 3, Col 3/);
+    assert.match(await page.eval("document.querySelector('.marks').textContent"), /1 problem.*Ln 7, Col 5/);
     await page.eval('window.confirm = () => true'); await page.click('Delete'); await page.settle();
     await go('photo.yaml'); assert.match(await problems(), /No problems/);
   });
@@ -94,9 +94,9 @@ await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, open, pres
     await key('Enter'); assert.ok(await has('dialog[open]'), 'Enter does nothing then');
     await key('b', MOD); assert.ok(await has('.side'), 'the side bar stays');
     await key('Escape'); assert.ok(!await has('dialog[open]'));
-    await go('a/look.yaml'); await type(`${H}name: Anywhere\n`);
+    await go('a/look.yaml'); await type(whole(``, 'anywhere'));
     await page.eval('document.activeElement.blur()'); await key('s', MOD);
-    assert.match((await stored('pandora.files'))['a/look.yaml'], /Anywhere/);
+    assert.match((await stored('pandora.files'))['a/look.yaml'], /anywhere/);
     assert.ok(await has('.editor'), 'not the export settings');
   });
 
@@ -118,17 +118,17 @@ await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, open, pres
 
   await step('use, undo, use again: one tab each, and unsaved text is not lost', async () => {
     await yes(true);
-    await go('clean-raw.yaml'); await page.click('Use on this photo'); await page.settle();
+    await go('clean-raw.yaml'); await page.click('Apply to this photo'); await page.settle();
     for (let i = 0; i < 2; i++) {
-      await go('two-tone.yaml'); await type(`${H}name: Mine\nlook:\n  brightness: 30\n`);
-      await page.click('Use on this photo'); await page.settle();
+      await go('two-tone.yaml'); await type(whole(`look:\n  brightness: 30\n`, 'mine'));
+      await page.click('Apply to this photo'); await page.settle();
       assert.equal(await front(), 'two-tone.yaml, on this photo');
       assert.ok(await inCode());
       await undo();
       assert.equal(await front(), 'clean-raw.yaml, on this photo');
       assert.ok(await inCode(), 'the keyboard is still in the code');
       const t = await tabs(); assert.equal(new Set(t).size, t.length, `${t}`);
-      await go('two-tone.yaml'); assert.match(await text(), /name: Mine/);
+      await go('two-tone.yaml'); assert.match(await text(), /name: mine/);
     }
     await undo(); await key('s', MOD);
   });
@@ -136,16 +136,16 @@ await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, open, pres
   await step('undo is about the file in front, also from the title bar', async () => {
     await go('clean-raw.yaml'); const own = await text();
     await go('a/look.yaml'); const was = await text();
-    await type(`${H}name: Changed\n`); await page.click('Save'); await page.settle();
+    await type(whole(``, 'changed')); await page.click('Save'); await page.settle();
     assert.ok(await inCode(), 'Save gives the keyboard back');
     await page.eval('document.activeElement.blur()'); await undo();
     assert.equal(await text(), was);
-    await page.click('Redo'); await page.settle(); assert.match(await text(), /Changed/);
+    await page.click('Redo'); await page.settle(); assert.match(await text(), /changed/);
     await page.click('Undo'); await page.settle(); assert.equal(await text(), was);
     await go('clean-raw.yaml'); assert.equal(await text(), own, 'the photo was left alone');
     await go('a/look.yaml'); await page.click('Manual'); await page.click('IDE'); await page.settle();
     assert.equal(await front(), 'a/look.yaml', 'the same file is in front');
-    await page.click('Redo'); await page.settle(); assert.match(await text(), /Changed/, 'and its steps are still there');
+    await page.click('Redo'); await page.settle(); assert.match(await text(), /changed/, 'and its steps are still there');
   });
 
   await step('after Save as and closing a tab, letters are only letters', async () => {
@@ -164,7 +164,7 @@ await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, open, pres
   });
 
   await step('arrow keys go through photos without landing in the code', async () => {
-    await pic('two.jpg'); await go('two-tone.yaml'); await page.click('Use on this photo'); await page.settle();
+    await pic('two.jpg'); await go('two-tone.yaml'); await page.click('Apply to this photo'); await page.settle();
     await pic('one.jpg'); const names = [await front()];
     await page.eval('document.activeElement.blur()');
     const side = await page.eval("(() => { const l = [...document.querySelectorAll('.strip .pic')].map((e) => e.getAttribute('aria-label')); return l.indexOf('two.jpg') > l.indexOf('one.jpg') ? 'ArrowRight' : 'ArrowLeft'; })()");
@@ -187,7 +187,7 @@ await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, open, pres
   await step('two browser tabs: neither throws away what the other stored', async () => {
     // The other window writes, and its news has not arrived here yet.
     await page.eval(`(() => { const t = JSON.parse(localStorage.getItem('pandora.tabs')); t.drafts['theirs.yaml'] = 'pandora: 1'; localStorage.setItem('pandora.tabs', JSON.stringify(t)); const f = JSON.parse(localStorage.getItem('pandora.files')); f['theirs2.yaml'] = 'pandora: 1'; localStorage.setItem('pandora.files', JSON.stringify(f)); })()`);
-    await go('b/look.yaml'); await type(`${H}name: B\n`);
+    await go('b/look.yaml'); await type(whole(``, 'b'));
     assert.ok(Object.hasOwn((await stored('pandora.tabs')).drafts, 'theirs.yaml'));
     await key('s', MOD); assert.ok(Object.hasOwn(await stored('pandora.files'), 'theirs2.yaml'));
     assert.ok(await has('[data-path="theirs2.yaml"]'));
@@ -198,25 +198,25 @@ await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, open, pres
 
   await step('a newer file is not replaced by the older copy of a photo without asking', async () => {
     await pic('one.jpg');
-    await go('late.yaml'); await page.click('Use on this photo'); await page.settle();
-    await type(`${H}name: First\n`); await yes(false); await key('s', MOD);
+    await go('late.yaml'); await page.click('Apply to this photo'); await page.settle();
+    await type(whole(``, 'first')); await yes(false); await key('s', MOD);
     assert.equal(await asked(), 0, 'its own file: no question');
-    await undo(); assert.doesNotMatch(await text(), /First/, 'saving is not an undo step');
+    await undo(); assert.doesNotMatch(await text(), /first/, 'saving is not an undo step');
     await key('s', MOD); assert.equal(await asked(), 0, 'nor after undo');
     await pic('two.jpg');
-    await go('late.yaml'); await type(`${H}name: Newer\n`); await key('s', MOD);
+    await go('late.yaml'); await type(whole(``, 'newer')); await key('s', MOD);
     await pic('one.jpg'); assert.equal(await front(), 'late.yaml, on this photo');
     await key('s', MOD);
-    assert.equal(await asked(), 1); assert.match((await stored('pandora.files'))['late.yaml'], /Newer/);
-    await yes(true); await key('s', MOD); assert.doesNotMatch((await stored('pandora.files'))['late.yaml'], /Newer/);
+    assert.equal(await asked(), 1); assert.match((await stored('pandora.files'))['late.yaml'], /newer/);
+    await yes(true); await key('s', MOD); assert.doesNotMatch((await stored('pandora.files'))['late.yaml'], /newer/);
   });
 
   await step('saving over an unsaved draft clears it; a new parent changes the photo', async () => {
     await yes(true);
-    await go('two-tone.yaml'); await type(`${H}name: Old draft\n`);
-    await go('late.yaml'); await type(`${H}extends: base/new.yaml\n`); assert.match(await problems(), /Cannot find/);
+    await go('two-tone.yaml'); await type(whole(``, 'old-draft'));
+    await go('late.yaml'); await type(whole('extends: base/new.yaml\n', 'late')); assert.match(await problems(), /Cannot find/);
     const before = await mean();
-    await go('a/look.yaml'); await type(`${H}look:\n  brightness: -80\n`);
+    await go('a/look.yaml'); await type(whole(`look:\n  brightness: -80\n`));
     await key('s', MOD | 8); await nameIt('base/new');
     await soon(async () => assert.ok((await mean())[0] < before[0] - 10));
     await go('late.yaml'); await key('s', MOD | 8); await nameIt('two-tone');
@@ -268,8 +268,8 @@ await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, open, pres
     assert.ok(!await has('.menus'));
     await page.click('Files'); await page.settle(); await go('a/look.yaml');
     assert.ok(!await has('.side'), 'and again after choosing one');
-    await type(`${H}values:\n  mood: 40\nlook:\n  brightness: = values.mood\n`);
-    await page.click('Save'); await page.click('Use on this photo'); await page.settle();
+    await type(whole(`values:\n  mood: 40\nlook:\n  brightness: = values.mood\n`));
+    await page.click('Save'); await page.click('Apply to this photo'); await page.settle();
     assert.equal(await front(), 'a/look.yaml, on this photo');
     assert.ok(await has('#value-mood'));
     assert.ok(await page.eval('document.documentElement.scrollWidth <= innerWidth'), 'nothing sticks out');
@@ -280,14 +280,14 @@ await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, open, pres
 
   await step('no room to keep unsaved text: the app says so, and the text stays', async () => {
     await page.eval("window.__set = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('full'); }");
-    await go('two-tone.yaml'); await type(`${H}name: Full\n`);
+    await go('two-tone.yaml'); await type(whole(``, 'full'));
     assert.match(await status(), /would not keep unsaved text/);
     await key('s', MOD); assert.match(await status(), /would not save the file/);
-    assert.equal(await text(), `${H}name: Full\n`);
+    assert.equal(await text(), whole(``, 'full'));
     assert.ok(await has('.tab.on .dot'), 'still marked as not saved');
     assert.ok(await page.eval("(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()"), 'asks before closing');
     await page.eval('Storage.prototype.setItem = window.__set'); await page.click('Dismiss');
-    await key('s', MOD); assert.match((await stored('pandora.files'))['two-tone.yaml'], /Full/);
+    await key('s', MOD); assert.match((await stored('pandora.files'))['two-tone.yaml'], /full/);
   });
 
   await step('damaged and hostile saved tabs do not break the page', async () => {

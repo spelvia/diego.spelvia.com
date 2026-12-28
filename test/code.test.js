@@ -1,14 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanCode, cleanPath, codeFor, factsFrom, factsOf, followSliders, loadFiles, refit, runCode, storeFiles } from '../src/lib/code.js';
+import { applyFile, blank, cleanCode, cleanPath, codeFor, factsFrom, factsOf, followSliders, loadFiles, refit, runCode, storeFiles } from '../src/lib/code.js';
 import { changedAt, colour, complete, indentLines, newLine, pathAt } from '../src/lib/editor.js';
 import { BUILT_IN, NEUTRAL_LOOK, sameLook } from '../src/lib/presets.js';
 import { RANGES } from '../src/lib/renderer.js';
 import { cleanEdits, isEdited } from '../src/lib/library.js';
 import { buildExif, embedExif, parseTiff, readMetadata } from '../src/lib/metadata.js';
-import { SETTINGS } from 'pandorabox';
+import { SETTINGS, compile } from 'pandorabox';
+import { file as whole } from './pandora.js';
 
-const code = (text, more) => ({ file: 'photo.yaml', text: `pandora: 1\n${text}`, values: {}, look: NEUTRAL_LOOK, ...more });
+const one = (path, spec, more) => ({ file: path, text: whole(spec, path.replace(/\W/g, '-')), values: {}, known: [], ...more });
+const code = (spec, more) => ({ files: [one('photo.yaml', spec, more)], look: NEUTRAL_LOOK });
+const having = (c, values) => c.files.map((f) => ({ ...f, values }));
 const NIGHT = code('values:\n  mood: 40\nlook:\n  contrast: = values.mood   # mine\n  noise: = if(photo.iso > 3200, 50, 10)\n');
 
 test('Pandora files and the sliders have the same settings and ranges', () => {
@@ -16,20 +19,20 @@ test('Pandora files and the sliders have the same settings and ranges', () => {
 });
 
 test('every built-in preset survives as code', () => {
-  for (const [, list] of BUILT_IN) for (const p of list) assert.ok(sameLook(runCode({ file: 'a.yaml', text: codeFor(p.look, p.name), values: {} }, {}, {}).look, p.look), p.id);
-  assert.ok(sameLook(runCode({ file: 'a.yaml', text: codeFor(NEUTRAL_LOOK), values: {} }, {}, {}).look, NEUTRAL_LOOK));
+  for (const [, list] of BUILT_IN) for (const p of list) assert.ok(sameLook(runCode([{ file: 'a.yaml', text: codeFor(p.look, p.name) }], {}, {}).look, p.look), p.id);
+  assert.ok(sameLook(runCode([{ file: 'a.yaml', text: codeFor(NEUTRAL_LOOK) }], {}, {}).look, NEUTRAL_LOOK));
 });
 
 test('values that no longer fit go back to the default', () => {
-  const r = runCode({ ...NIGHT, values: { mood: 70, gone: 1 } }, {}, {});
-  assert.deepEqual([r.look.contrast, r.values], [70, { mood: 70 }]);
-  assert.equal(runCode({ ...NIGHT, values: { mood: 700 } }, {}, {}).look.contrast, 40);
-  assert.equal(runCode({ ...NIGHT, values: { mood: 'x' } }, {}, {}).look.contrast, 40);
+  const r = runCode(having(NIGHT, { mood: 70, gone: 1 }), {}, {});
+  assert.deepEqual([r.look.contrast, r.files[0].values], [70, { mood: 70 }]);
+  assert.equal(runCode(having(NIGHT, { mood: 700 }), {}, {}).look.contrast, 40);
+  assert.equal(runCode(having(NIGHT, { mood: 'x' }), {}, {}).look.contrast, 40);
 });
 
 test('a slider changes its own line; mistakes leave the code alone', () => {
-  const now = runCode(NIGHT, { iso: 100 }, {}).look, next = followSliders(NIGHT, { ...now, contrast: 5, grain: 9 }, { iso: 100 }, {});
-  assert.equal(next.text, 'pandora: 1\nvalues:\n  mood: 40\nlook:\n  contrast: 5   # mine\n  noise: = if(photo.iso > 3200, 50, 10)\n  grain: 9\n');
+  const now = runCode(NIGHT.files, { iso: 100 }, {}).look, next = followSliders(NIGHT, { ...now, contrast: 5, grain: 9 }, { iso: 100 }, {});
+  assert.equal(next.files[0].text, whole('values:\n  mood: 40\nlook:\n  contrast: 5   # mine\n  noise: = if(photo.iso > 3200, 50, 10)\n  grain: 9\n', 'photo-yaml'));
   assert.equal(next.look.contrast, 5);
   assert.equal(followSliders(code('look:\n  contrast: = (\n'), { ...NEUTRAL_LOOK, grain: 9 }, {}, {}), null);
 });
@@ -52,20 +55,20 @@ test('copied code is worked out again for the other photo', async () => {
   const jpeg = (iso) => new File([embedExif(new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2, 0xff, 0xd9, 0, 0, 0, 0]), 'jpg', exif(iso), 1, 1)], 'a.jpg');
   assert.equal(factsFrom(readMetadata(new Uint8Array(await jpeg(6400).arrayBuffer()), 'jpeg')).iso, 6400);
   assert.equal((await factsOf(jpeg(200), {})).iso, 200);
-  const look = runCode(NIGHT, { iso: 100 }, {}).look, edits = { adj: look, code: { ...NIGHT, look } };
+  const look = runCode(NIGHT.files, { iso: 100 }, {}).look, edits = { adj: look, code: { ...NIGHT, look } };
   const there = await refit(edits, jpeg(6400), {}, 4096);
-  assert.deepEqual([there.adj.noise, there.code.look.noise, there.code.text], [50, 50, NIGHT.text]);
+  assert.deepEqual([there.adj.noise, there.code.look.noise, there.code.files], [50, 50, NIGHT.files]);
   // Sliders moved while the code had mistakes: the picture wins.
   const stale = { adj: { ...look, noise: 1 }, code: { ...NIGHT, look } };
   assert.equal(await refit(stale, jpeg(6400), {}, 4096), stale);
 });
 
 test('stored code and files are checked', () => {
-  assert.equal(cleanEdits({ code: { text: 5 } }).code, null);
+  for (const bad of [{ text: 'pandora: 1\n' }, { files: 5 }, { files: [] }, { files: [null, { text: 5 }, { text: 'x'.repeat(70_000) }] }]) assert.equal(cleanEdits({ code: bad }).code, null);
   assert.equal(cleanEdits({}).code, null);
-  assert.equal(cleanCode({ text: 'x'.repeat(70_000) }), null);
-  const c = cleanCode({ text: 'x', file: '../../etc', values: { mood: 1, __proto__: 2, Bad: 3, list: [], n: NaN }, look: { contrast: 900 } });
-  assert.deepEqual([c.file, c.values, c.look.contrast], ['photo.yaml', { mood: 1 }, 100]);
+  const c = cleanCode({ files: [{ text: 'x', file: '../../etc', values: { mood: 1, __proto__: 2, Bad: 3, list: [], n: NaN }, known: [1, -1, 'x'] }, { file: 'photo.yaml', text: 'same path' }, { file: 'b.yaml', text: 'y' }], look: { contrast: 900 } });
+  assert.deepEqual([c.files, c.look.contrast], [[{ file: 'photo.yaml', text: 'x', values: { mood: 1 }, known: [1] }, { file: 'b.yaml', text: 'y', values: {}, known: [] }], 100]);
+  assert.equal(cleanCode({ files: Array.from({ length: 50 }, (_, i) => ({ file: `${i}.yaml`, text: '' })) }).files.length, 20);
   assert.equal(isEdited(cleanEdits({ code: c })), true);
   assert.equal(isEdited(cleanEdits({})), false);
   const box = new Map(), storage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) };
@@ -94,19 +97,22 @@ test('colours never change the text', () => {
 
 test('suggestions follow the place in the file', () => {
   const at = (t, more) => { const caret = t.indexOf('|'); return complete(t.replace('|', ''), caret, more)?.items.map((i) => i.label) ?? null; };
-  assert.deepEqual(at('lo|'), ['look']);
-  assert.deepEqual(at('look:\n  contr|'), ['contrast']);
-  assert.deepEqual(at('look:\n  mixer:\n    re|'), ['red', 'green']);
-  assert.deepEqual(at('look:\n  mixer:\n    red:\n      s|'), ['saturation']);
-  assert.deepEqual(at('look:\n  grading:\n    all:\n      hue: 1\n      |', { asked: true }), ['strength', 'brightness']);
-  assert.deepEqual(at('look:\n  curves:\n    bl|'), ['blue']);
-  assert.deepEqual(at('look:\n  noise: = photo.i|'), ['iso']);
-  assert.ok(at('look:\n  noise: = photo.|').includes('iso'));
-  assert.deepEqual(at('look:\n  noise: = values.|', { values: [{ key: 'mood', type: 'number' }] }), ['mood']);
-  assert.equal(at('look:\n  noise: = values.|'), null);
-  assert.ok(at('look:\n  noise: = 5 + m|').includes('min'));
-  assert.deepEqual(at('extends: fi|', { files: ['base/film.yaml'] }), ['base/film.yaml']);
-  for (const t of ['|', '# lo|', 'name: lo|', 'look:\n  noise: = contains(photo.lens, "m|', 'look:\n  con|trast', 'values:\n  mo|', 'look:\n  noise: 5|']) assert.equal(at(t), null, t);
+  assert.deepEqual(at('ap|'), ['apiVersion']);
+  assert.equal(complete('ki', 2).items[0].insert, 'kind: Preset');
+  assert.deepEqual(at('metadata:\n  na|'), ['name']);
+  assert.deepEqual(at('spec:\n  lo|'), ['look']);
+  assert.deepEqual(at('spec:\n  look:\n    contr|'), ['contrast']);
+  assert.deepEqual(at('spec:\n  look:\n    mixer:\n      re|'), ['red', 'green']);
+  assert.deepEqual(at('spec:\n  look:\n    mixer:\n      red:\n        s|'), ['saturation']);
+  assert.deepEqual(at('spec:\n  look:\n    grading:\n      all:\n        hue: 1\n        |', { asked: true }), ['strength', 'brightness']);
+  assert.deepEqual(at('spec:\n  look:\n    curves:\n      bl|'), ['blue']);
+  assert.deepEqual(at('spec:\n  look:\n    noise: = photo.i|'), ['iso']);
+  assert.ok(at('spec:\n  look:\n    noise: = photo.|').includes('iso'));
+  assert.deepEqual(at('spec:\n  look:\n    noise: = values.|', { values: [{ key: 'mood', type: 'number' }] }), ['mood']);
+  assert.equal(at('spec:\n  look:\n    noise: = values.|'), null);
+  assert.ok(at('spec:\n  look:\n    noise: = 5 + m|').includes('min'));
+  assert.deepEqual(at('spec:\n  extends: fi|', { files: ['base/film.yaml'] }), ['base/film.yaml']);
+  for (const t of ['|', '# lo|', 'lo|', 'metadata:\n  name: lo|', 'spec:\n  look:\n    noise: = contains(photo.lens, "m|', 'spec:\n  look:\n    con|trast', 'spec:\n  values:\n    mo|', 'spec:\n  look:\n    noise: 5|', 'odd:\n  lo|']) assert.equal(at(t), null, t);
   assert.deepEqual(pathAt(['a:', '  b:', '', '    c'], 3), ['a', 'b']);
 });
 
@@ -119,4 +125,51 @@ test('keys that write more than one character', () => {
   assert.equal(indentLines('  a\n b', 3, 6, true).insert, 'a\nb');
   assert.equal(changedAt('a: 1\nb', 'a: 25\nb'), 5);
   assert.equal(changedAt('abc', 'abc'), 0);
+});
+
+test('several files: a slider changes the file its setting comes from', () => {
+  const film = one('film.yaml', 'values:\n  s: 20\nlook:\n  grain: = values.s\n  curves: { red: [[0, 0.1], [1, 1]] }\n'), mine = one('photo.yaml', 'look:\n  contrast: 5\n'), top = one('top.yaml', 'look:\n  fade: 7\n');
+  const c = { files: [film, mine, top], look: NEUTRAL_LOOK }, now = runCode(c.files, {}, {}).look;
+  assert.deepEqual([now.grain, now.contrast, now.fade], [20, 5, 7]);
+  const texts = (adj) => followSliders(c, { ...now, ...adj }, {}, {}).files.map((f, i) => (f.text === c.files[i].text ? '' : f.text));
+  assert.deepEqual(texts({}), ['', '', '']);
+  assert.deepEqual(texts({ grain: 3 }), [film.text.replace('= values.s', '3'), '', '']);
+  assert.deepEqual(texts({ fade: 1 }), ['', '', top.text.replace('7', '1')]);
+  assert.deepEqual(texts({ dehaze: 4 }), ['', `${mine.text}    dehaze: 4\n`, ''], 'a new one goes in photo.yaml');
+  assert.deepEqual(followSliders({ ...c, files: [film, top] }, { ...now, contrast: 9 }, {}, {}).files.map((f) => /contrast: 9/.test(f.text)), [false, true], 'or else in the last file');
+  const line = [[0, 0], [1, 1]], curves = { rgb: line, r: [[0, 0.2], [1, 1]], g: line, b: [[0, 0.3], [1, 1]] };
+  const [a, b] = texts({ curves }); assert.match(a, /0\.2/); assert.match(b, /blue/);
+  assert.equal(runCode(followSliders(c, { ...now, curves: null }, {}, {}).files, {}, {}).look.curves, null);
+});
+
+test('sliders and files agree after any change', () => {
+  let seed = 9; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+  const files = [one('film.yaml', 'look:\n  grain: 5\n  grading: { shadows: { hue: 215, strength: 0 } }\n'), one('b.yaml', 'extends: base.yaml\nlook:\n  contrast: = 1 + 1\n'), one('photo.yaml', '')], shelf = { 'base.yaml': whole('look:\n  fade: 4\n  mixer: { red: { hue: 3 } }\n') };
+  let c = { files, look: runCode(files, {}, shelf).look };
+  for (let i = 0; i < 150; i++) {
+    const adj = { ...c.look };
+    for (let k = 0; k < 3; k++) { const s = SETTINGS[Math.floor(rnd() * SETTINGS.length)]; adj[s.key] = Math.round(s.min + rnd() * (s.max - s.min)); }
+    c = followSliders(c, adj, {}, shelf); assert.ok(c, `round ${i}`);
+    assert.ok(sameLook(runCode(c.files, {}, shelf).look, adj) && sameLook(c.look, adj));
+  }
+});
+
+test('applying: on top, in place of the same path or name, and only so many', () => {
+  const a = one('a.yaml', ''), b = one('b.yaml', ''), names = (l) => l.map((f) => f.file);
+  assert.deepEqual(names(applyFile([a], b, {})), ['a.yaml', 'b.yaml']);
+  const again = { ...a, text: whole('look:\n  fade: 1\n', 'a-yaml') };
+  assert.equal(applyFile([a, b], again, {})[0], again);
+  const twin = { ...one('other/a.yaml', ''), text: a.text };
+  assert.deepEqual(names(applyFile([a, b], twin, {})), ['other/a.yaml', 'b.yaml']);
+  assert.deepEqual(names(applyFile([a, b], { ...b, text: a.text }, {})), ['b.yaml'], 'its name was the one of another file');
+  assert.deepEqual(names(applyFile([{ ...a, text: '{' }], { ...b, text: '{' }, {})), ['a.yaml', 'b.yaml'], 'mistakes have no name');
+  const full = Array.from({ length: 20 }, (_, i) => one(`${i}.yaml`, ''));
+  assert.equal(applyFile(full, a, {}), null);
+  assert.equal(applyFile(full, full[3], {}).length, 20);
+});
+
+test('what several files say together', () => {
+  const broken = { 'base.yaml': 'pandora: 1\n' }, r = runCode([one('a.yaml', 'extends: base.yaml\n'), one('b.yaml', 'extends: base.yaml\n'), one('c.yaml', 'values:\n  m: 1\n')], {}, broken);
+  assert.deepEqual([r.look, r.errors.length, r.uses, r.files.map((f) => f.defs.length)], [null, 1, ['base.yaml'], [0, 0, 1]], 'one mistake is said once');
+  assert.deepEqual(compile(blank('looks/Été 2.yaml')).preset.name, 'ete-2');
 });

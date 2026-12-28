@@ -2,10 +2,11 @@
   // IDE mode: files on the left, tabs and code in the middle, the photo on the
   // right (App draws that). See code.js and workspace.js.
   //
-  // The first tab is the code of the open photo. Other tabs are files: they
-  // change the photo when it extends them and they are saved, or when put on it.
+  // The first tabs are the files applied to the open photo, in order. Other tabs
+  // change the photo when it extends them and they are saved, or when applied to it.
   import { tick } from 'svelte';
-  import { MAX_TEXT, UNTITLED, cleanPath, loadFiles, mark, runCode, storeFiles } from './code.js';
+  import { SETTINGS, rename } from 'pandorabox';
+  import { MAX_TEXT, UNTITLED, blank, cleanPath, loadFiles, mark, nameFor, runCode, storeFiles } from './code.js';
   import { EXAMPLES } from './examples.js';
   import { download } from './exporter.js';
   import { pathAt } from './editor.js';
@@ -14,32 +15,36 @@
   import Palette from './Palette.svelte';
   import Values from './Values.svelte';
 
-  // ran: what runCode() says about the photo's code. stale: the sliders moved while it had mistakes.
-  // known: see code.js. locked: another photo is opening.
-  let { file, text, known: seen, ran, values, facts, stale, narrow, locked, files = $bindable(), work = $bindable(), bar = $bindable(), palette = $bindable(), commands,
-    onchange, onvalue, oncommit, onimport, onuse, onknown, onsaved, onfresh, onundo, onredo, onnotice, onerror } = $props();
+  // applied: the photo's files, see code.js. ran: what runCode() says about them.
+  // stale: the sliders moved while they had mistakes. locked: another photo is opening.
+  let { applied, ran, facts, stale, narrow, locked, files = $bindable(), work = $bindable(), bar = $bindable(), palette = $bindable(), commands,
+    onchange, onmove, onvalue, oncommit, onimport, onuse, onknown, onsaved, onfresh, onundo, onredo, onnotice, onerror } = $props();
 
   let editor = $state(), fileInput;
-  // work: { open, drafts, active, unkept }. active: the file in front, null for the
-  // photo's own. unkept: the browser would not store the drafts.
+  // work: { open, drafts, active, layer, unkept }. active: the file in front, null for
+  // one of the photo's own: then layer says which. unkept: the browser would not store the drafts.
   let side = $state('files'); // 'files' | 'search' | ''
-  let low = $state('problems'); // 'problems' | 'photo'
+  let low = $state('problems'); // 'problems' | 'look' | 'photo'
   let naming = $state.raw(null); // { what: 'new' | 'save', value }
   let words = $state('');
   let caret = $state.raw({ line: 1, column: 1 });
 
   const all = $derived({ ...EXAMPLES, ...files });
   const exists = (p) => Object.hasOwn(all, p) || Object.hasOwn(work.drafts, p);
-  const textOf = (p) => (p === file ? text : work.drafts[p] ?? all[p] ?? '');
-  const current = $derived(work.active && exists(work.active) ? work.active : file);
-  const onPhoto = $derived(current === file);
+  const own = $derived(new Map(applied.map((f) => [f.file, f])));
+  const textOf = (p) => own.get(p)?.text ?? work.drafts[p] ?? all[p] ?? '';
+  const current = $derived(work.active && exists(work.active) ? work.active : own.has(work.layer) ? work.layer : applied.at(-1).file);
+  const onPhoto = $derived(own.has(current)), place = $derived(applied.findIndex((f) => f.file === current));
+  const real = $derived(applied.length > 1 || applied[0].file !== UNTITLED);
   const now = $derived(textOf(current));
-  const said = $derived(onPhoto ? ran : runCode({ file: current, text: now, values: {} }, facts, all));
-  const tabs = $derived([...new Set([file, ...work.open.filter(exists)])]);
+  const said = $derived(onPhoto ? ran : runCode([{ file: current, text: now }], facts, all));
+  const defs = $derived(said.files.find((f) => f.file === current)?.defs ?? []);
+  const sets = $derived([...SETTINGS.map((s) => [s.key, s.path.join('.')]), ...['rgb', 'r', 'g', 'b'].map((c, i) => [`curves.${c}`, `curves.${['rgb', 'red', 'green', 'blue'][i]}`])].filter(([id]) => Object.hasOwn(ran.from, id)));
+  const tabs = $derived([...new Set([...own.keys(), ...work.open.filter(exists)])]);
   const shelf = $derived([...new Set([...Object.keys(all), ...Object.keys(work.drafts)])].sort());
-  const dirty = (p) => (p === file ? file !== UNTITLED && all[p] !== text : Object.hasOwn(work.drafts, p) && work.drafts[p] !== all[p]);
+  const dirty = (p) => (own.has(p) ? p !== UNTITLED && all[p] !== own.get(p).text : Object.hasOwn(work.drafts, p) && work.drafts[p] !== all[p]);
   const short = (p) => { const n = p.split('/').at(-1); return tabs.filter((t) => t.split('/').at(-1) === n).length > 1 ? p : n; };
-  const found = $derived(side === 'search' ? search(Object.fromEntries([...new Set([...shelf, file])].map((p) => [p, textOf(p)])), words) : []);
+  const found = $derived(side === 'search' ? search(Object.fromEntries([...new Set([...shelf, ...own.keys()])].map((p) => [p, textOf(p)])), words) : []);
   const crumbs = $derived.by(() => { const lines = now.split('\n'), row = Math.min(caret.line, lines.length) - 1, own = /^\s*(\w+)\s*:/.exec(lines[row])?.[1]; return [...pathAt(lines, row), ...(own ? [own] : [])]; });
   const known = $derived(Object.entries(facts).filter(([, v]) => v !== null));
   const show = (k, v) => (typeof v !== 'number' ? String(v) : k === 'shutter' && v < 0.5 ? `1/${Math.round(1 / v)}` : String(+v.toFixed(2)));
@@ -49,7 +54,7 @@
     bar = { ...caret, problems: said.errors.length, file: !onPhoto, past: !!h?.past.length, future: !!h?.future.length };
   });
   // The photo took this file, or another photo that has it came up.
-  $effect(() => { if (work.active === file) work = { ...work, active: null }; });
+  $effect(() => { if (own.has(work.active)) work = { ...work, active: null, layer: work.active }; });
 
   $effect(() => { side = narrow ? '' : 'files'; }); // on a phone the files cover the code
 
@@ -73,18 +78,18 @@
     const rest = without(drafts(), path);
     setWork({ ...patch, drafts: v === undefined ? rest : { ...rest, [path]: v } });
   }
-  const front = (path) => { work = { ...work, active: path === file ? null : path }; };
+  const front = (path) => { work = own.has(path) ? { ...work, active: null, layer: path } : { ...work, active: path }; };
   function without(o, k) { const { [k]: _, ...rest } = o; return rest; }
 
   async function go(path, line, column) {
-    if (path !== file && !work.open.includes(path)) setWork({ open: [...work.open, path] });
+    if (!own.has(path) && !work.open.includes(path)) setWork({ open: [...work.open, path] });
     front(path);
     if (narrow) side = '';
     await tick();
     if (line) editor.goTo(line, column ?? 1); else if (!narrow) editor.focus();
   }
   function close(path) {
-    if (path === file || (dirty(path) && !confirm(`Close "${path}" without saving? Your changes to it are lost.`))) return;
+    if (own.has(path) || (dirty(path) && !confirm(`Close "${path}" without saving? Your changes to it are lost.`))) return;
     const i = tabs.indexOf(path);
     if (path === current) front(tabs[i + 1] ?? tabs[i - 1]);
     histories.delete(path); places.delete(path);
@@ -95,7 +100,7 @@
   // ---- typing in a file that is not the photo's: it has its own undo -------------
   const history = () => { if (!histories.has(current)) histories.set(current, { past: [], future: [], at: 0 }); return histories.get(current); };
   function edit(v) {
-    if (onPhoto) { onchange(v); return; }
+    if (onPhoto) { onchange(current, { text: v }); return; }
     const h = history(), t = Date.now();
     if (t - h.at > 600) h.past = [...h.past.slice(-99), now];
     h.at = t; h.future = [];
@@ -121,16 +126,16 @@
     return true;
   }
   function save() {
-    if (onPhoto && file === UNTITLED) { ask('save'); return; }
+    if (onPhoto && current === UNTITLED) { ask('save'); return; }
     const path = current;
     if (onPhoto) {
-      const newer = (t) => t !== undefined && t !== now && !seen.includes(mark(t));
-      if ((newer(all[path]) || newer(work.drafts[path])) && !confirm(`"${path}" was changed since this photo took it. Replace it with the code of this photo?`)) return;
+      const newer = (t) => t !== undefined && t !== now && !own.get(path).known.includes(mark(t));
+      if ((newer(all[path]) || newer(work.drafts[path])) && !confirm(`"${path}" was changed since this photo took it. Replace it with the copy on this photo?`)) return;
     }
     if (!store({ [path]: now })) return;
     setDraft(path);
-    if (onPhoto) onknown([mark(now)]);
-    const used = !onPhoto && ran.uses.includes(path);
+    if (onPhoto) onknown(path, [mark(now)]);
+    const used = ran.uses.includes(path);
     if (used) onsaved();
     onnotice(`Saved ${path} in this browser.${used ? ' This photo uses it, so it follows.' : ''}`);
     refocus();
@@ -146,12 +151,14 @@
     const path = cleanPath(naming.value), { what } = naming, taken = path && exists(path);
     if (!path || path === UNTITLED) { onnotice('Type another name for the file.'); return; }
     if (what === 'new' && taken) { onnotice(`There is already a file "${path}".`); return; }
+    if (what === 'save' && path !== current && own.has(path)) { onnotice(`"${path}" is already on this photo. Type another name.`); return; }
     if (what === 'save' && taken && (all[path] !== now || (path !== current && dirty(path))) && !confirm(`Replace the file "${path}"?`)) return;
-    const body = what === 'new' ? `pandora: 1\nname: ${path.split('/').at(-1).replace(/\.ya?ml$/i, '').replace(/[^\p{L}\p{N} -]/gu, ' ').trim().slice(0, 40) || 'My look'}\n\nlook:\n  contrast: 0\n` : now;
+    // A copy is another preset, so it gets the name of its file.
+    const body = what === 'new' ? blank(path) : path === current ? now : rename(now, nameFor(path)) ?? now;
     if (!store({ [path]: body })) return;
     naming = null;
     setDraft(path);
-    if (what === 'save' && onPhoto) { onchange(body, { file: path, known: [mark(body)] }); oncommit(); refocus(); } else {
+    if (what === 'save' && onPhoto) { onchange(current, { text: body, file: path, known: [mark(body)] }); oncommit(); work = { ...work, active: null, layer: path }; refocus(); } else {
       if (ran.uses.includes(path)) onsaved();
       go(path);
     }
@@ -161,7 +168,7 @@
     const path = current, back = Object.hasOwn(EXAMPLES, path);
     if (!confirm(back ? `Throw away your copy of "${path}"? The example it came from stays.` : `Delete the file "${path}"?${onPhoto ? ' This photo keeps its look.' : ''}`)) return;
     if (!store({ [path]: null })) return;
-    if (!onPhoto && !back) front(file);
+    if (!onPhoto && !back) work = { ...work, active: null };
     setDraft(path, undefined, back ? {} : { open: work.open.filter((p) => p !== path) });
     if (ran.uses.includes(path)) onsaved();
     onnotice(`Deleted ${back ? 'your copy of ' : ''}${path}.`);
@@ -170,24 +177,33 @@
   function use() {
     if (onPhoto || locked) return;
     const path = current, body = now;
-    // Undo puts the last file back, so its tab stays, and so does unsaved text of this one.
-    if (exists(file)) setWork({ open: [...new Set([...work.open, file])] });
-    onuse(path, body, [body, all[path] ?? body].map(mark));
-    front(null);
+    // Undo takes it off again, so its tab stays, and so does its unsaved text.
+    if (!work.open.includes(path)) setWork({ open: [...work.open, path] });
+    if (!onuse(path, body, [body, all[path] ?? body].map(mark))) return;
+    work = { ...work, active: null, layer: path };
     refocus();
-    onnotice(`This photo now uses ${path}. Undo brings the last look back.`);
+    onnotice(`Applied ${path} to this photo.`);
   }
+  function takeOff() {
+    if (!onPhoto || !real || locked) return;
+    const path = current;
+    onmove(path, null);
+    work = { ...work, active: null, layer: null };
+    refocus();
+    onnotice(`${path} is off this photo. Undo puts it back.`);
+  }
+  const shift = (by) => { onmove(current, by); work = { ...work, active: null, layer: current }; };
   async function load(e) {
     const f = e.currentTarget.files[0];
     e.currentTarget.value = '';
-    if (f) { front(null); await onimport(f); }
+    if (f) { work = { ...work, active: null, layer: null }; await onimport(f); }
   }
   const saveCopy = () => download(new Blob([now], { type: 'application/yaml' }), current.split('/').at(-1));
 
   const mac = /Mac|iP/.test(navigator.platform), mod = mac ? 'Cmd' : 'Ctrl';
   const entries = $derived([
-    ...[...new Set([file, ...shelf])].map((p) => ({ label: p, note: p === file ? 'on this photo' : Object.hasOwn(files, p) ? 'your file' : 'example', run: () => go(p) })),
-    ...(onPhoto ? [] : [{ label: '> Use on this photo', note: `${mod}+Enter`, run: use }]),
+    ...[...new Set([...own.keys(), ...shelf])].map((p) => ({ label: p, note: own.has(p) ? 'on this photo' : Object.hasOwn(files, p) ? 'your file' : 'example', run: () => go(p) })),
+    ...(onPhoto ? real ? [{ label: '> Take this file off the photo', note: '', run: takeOff }] : [] : [{ label: '> Apply to this photo', note: `${mod}+Enter`, run: use }]),
     ...(Object.hasOwn(files, current) ? [{ label: '> Delete this file', note: '', run: remove }] : []),
     ...commands,
   ]);
@@ -218,7 +234,7 @@
 
 {#snippet row(p, name, depth = 0)}
   <button class={['file', { on: p === current }]} style:padding-left={`${0.9 + depth * 0.8}rem`} aria-current={p === current ? 'true' : undefined} data-path={p} title={p} onclick={() => go(p)}>
-    <i aria-hidden="true">!</i><span class="name">{name}</span>{#if p !== file && ran.uses.includes(p)}<small>used</small>{/if}{#if dirty(p)}<b class="dot" title="Not saved"></b>{/if}
+    <i aria-hidden="true">!</i><span class="name">{name}</span>{#if !own.has(p) && ran.uses.includes(p)}<small>used</small>{/if}{#if dirty(p)}<b class="dot" title="Not saved"></b>{/if}
   </button>
 {/snippet}
 {#snippet branch(paths)}
@@ -245,8 +261,8 @@
             <span class="links"><button class="link" onclick={named}>{naming.what === 'new' ? 'Create' : 'Save file'}</button><button class="link" onclick={() => { naming = null; refocus(); }}>Cancel</button></span></label>
         {/if}
         <div class="list">
-          <p class="group">On this photo</p>
-          {@render row(file, file)}
+          <p class="group">On this photo{#if applied.length > 1}<small>the last one wins</small>{/if}</p>
+          {#each applied as f (f.file)}{@render row(f.file, f.file)}{/each}
           <p class="group">Your files</p>
           {@render branch(shelf.filter((p) => Object.hasOwn(files, p) || !Object.hasOwn(EXAMPLES, p)))}
           {#if !Object.keys(files).length}<p class="fine none">None yet. Save this one, or start a new file.</p>{/if}
@@ -273,24 +289,31 @@
       <div class="scroll" role="group" aria-label="Open files">
         {#each tabs as p (p)}
           <div class={['tab', { on: p === current }]} {@attach (el) => { if (tabs.length && p === current) el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}>
-            <button class="open" aria-pressed={p === current} title={p === file ? `${p}, on this photo` : p} onclick={() => go(p)} onauxclick={(e) => { if (e.button === 1) close(p); }}><i aria-hidden="true">!</i><span>{short(p)}</span>{#if p === file}<small>photo</small>{/if}</button>
+            <button class="open" aria-pressed={p === current} title={own.has(p) ? `${p}, on this photo` : p} onclick={() => go(p)} onauxclick={(e) => { if (e.button === 1) close(p); }}><i aria-hidden="true">!</i><span>{short(p)}</span>{#if own.has(p)}<small>photo</small>{/if}</button>
             {#if dirty(p)}<b class="dot" title="Not saved"></b>{/if}
-            {#if p !== file}<button class="close" aria-label={`Close ${p}`} title="Close" onclick={() => close(p)}>&times;</button>{/if}
+            {#if !own.has(p)}<button class="close" aria-label={`Close ${p}`} title="Close" onclick={() => close(p)}>&times;</button>{/if}
           </div>
         {/each}
       </div>
       <button class="act" onclick={save} disabled={!dirty(current) && current !== UNTITLED} title={`Save in this browser (${mod}+S)`}>Save</button>
     </div>
-    <div class={['where', { other: !onPhoto }]}>
+    <div class={['where', { other: !onPhoto || real }]}>
       <p class="crumbs" aria-hidden="true">{#each [...current.split('/'), ...crumbs] as c, i (i)}<span>{c}</span>{/each}</p>
-      {#if !onPhoto}<button class="act" onclick={use} title={`Give this photo the look of this file (${mod}+Enter)`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg>Use on this photo</button>{/if}
+      {#if !onPhoto}<button class="act" onclick={use} title={`Put this file on top of what the photo has (${mod}+Enter)`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg>Apply to this photo</button>
+      {:else if real}
+        {#if applied.length > 1}
+          <button class="act" disabled={place === 0 || locked} onclick={() => shift(-1)} title="Apply this file earlier: later files win over it">Earlier</button>
+          <button class="act" disabled={place === applied.length - 1 || locked} onclick={() => shift(1)} title="Apply this file later: it wins over the ones before">Later</button>
+        {/if}
+        <button class="act" disabled={locked} onclick={takeOff}>Take off</button>
+      {/if}
     </div>
 
-    {#if narrow && ran.defs.length && onPhoto}<Values defs={ran.defs} {values} {onvalue} {oncommit} />{/if}
+    {#if narrow && onPhoto && ran.files.some((f) => f.defs.length)}<Values files={ran.files} {onvalue} {oncommit} />{/if}
 
     <div class="code">
       {#key current}
-        <Editor bind:this={editor} value={now} locked={locked && onPhoto} errors={said.errors.filter((e) => e.file === current)} values={said.defs} files={shelf.filter((p) => p !== current)} place={places.get(current)}
+        <Editor bind:this={editor} value={now} locked={locked && onPhoto} errors={said.errors.filter((e) => e.file === current)} values={defs} files={shelf.filter((p) => p !== current)} place={places.get(current)}
           onplace={(p) => places.set(current, p)} oncaret={(c) => (caret = c)} onchange={edit} {oncommit} onundo={undo} onredo={redo} />
       {/key}
     </div>
@@ -298,6 +321,7 @@
     <div class="low">
       <div class="picks" role="group" aria-label="Panel">
         <button class={{ on: low === 'problems' }} aria-pressed={low === 'problems'} onclick={() => (low = 'problems')}>Problems{#if said.errors.length}<b class="count">{said.errors.length}</b>{/if}</button>
+        <button class={{ on: low === 'look' }} aria-pressed={low === 'look'} onclick={() => (low = 'look')} title="What the photo gets, and from which file">Settings</button>
         <button class={{ on: low === 'photo' }} aria-pressed={low === 'photo'} onclick={() => (low = 'photo')} title="What formulas can ask about this photo">Photo facts</button>
       </div>
       <div id="code-problems" class="problems" role="log" aria-label="Problems" hidden={low !== 'problems'}>
@@ -307,6 +331,11 @@
         {#each said.errors.slice(0, 20) as e, i (i)}
           <button onclick={() => { if (e.line) go(e.file ?? current, e.line, e.column); }}><span class="mono">{e.file && e.file !== current ? `${e.file} ` : ''}{e.line ? `${e.line}:${e.column}` : ''}</span> {e.message}</button>
         {:else}<p class="fine">No problems.{now.length > MAX_TEXT * 0.9 ? ' This file is close to the size limit.' : ''}</p>{/each}
+      </div>
+      <div class="sets" hidden={low !== 'look'}>
+        {#each sets as [id, name] (id)}
+          <button onclick={() => go(applied[ran.from[id]].file)}><b>{name}</b><span>{id.startsWith('curves.') ? '' : ran.look?.[id] ?? ''}</span><small>{applied[ran.from[id]].file}</small></button>
+        {:else}<p class="fine">{ran.look ? 'Nothing is set yet.' : 'There is a mistake, see Problems.'}</p>{/each}
       </div>
       <p class="facts" hidden={low !== 'photo'}>{#each known as [k, v] (k)}<span><b>photo.{k}</b> {show(k, v)}</span>{/each}</p>
     </div>
@@ -370,6 +399,7 @@
   .files { border: 0; border-right: 1px solid var(--rule); }
   .files[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
   .where { flex: none; display: flex; height: 1.8rem; background: #fbfaf7; }
+  .where .act + .act { margin-left: 0; }
   .where .act { margin: 0.2rem 0.5rem 0.1rem; padding: 0 0.6rem; border: 1px solid var(--ink); font-size: 0.78rem; }
   .crumbs { flex: 1; min-width: 0; display: flex; align-items: center; padding: 0 0.9rem; color: var(--muted); font-size: 0.76rem; white-space: nowrap; overflow: hidden; }
   .crumbs span + span::before { content: '›'; margin: 0 0.45rem; }
@@ -384,7 +414,13 @@
   .problems .fine { margin: 0; }
   .problems > button { display: block; width: 100%; padding: 0.1rem 0; border: 0; background: none; text-align: left; color: #8a1c12; cursor: pointer; }
   .facts { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0.1rem 1.1rem; font-family: var(--mono); font-size: 0.75rem; user-select: text; -webkit-user-select: text; }
-  .facts b { font-weight: 400; color: #1c5088; }
+  .facts b, .sets b { font-weight: 400; color: #1c5088; }
+  .sets { flex: 1; min-height: 0; overflow-y: auto; padding: 0.4rem 0.9rem; font-family: var(--mono); font-size: 0.75rem; }
+  .sets button { display: grid; grid-template-columns: minmax(0, 13rem) 3rem minmax(0, 1fr); align-items: baseline; gap: 0.8rem; width: 100%; padding: 0.05rem 0; border: 0; background: none; text-align: left; font: inherit; cursor: pointer; }
+  .sets button:hover { background: rgba(17, 17, 16, 0.05); }
+  .sets span { text-align: right; }
+  .sets small { font-size: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+  .group small { margin-left: 0.5rem; font-weight: 400; color: var(--muted); }
   [hidden] { display: none; }
 
   @media (max-width: 820px) {
