@@ -250,10 +250,12 @@
           </div>
         {/each}
       </div>
-      {#if !onPhoto}<button class="act" onclick={use} title={`Give this photo the look of this file (${mod}+Enter)`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg>Use on this photo</button>{/if}
       <button class="act" onclick={save} disabled={!dirty(current) && current !== UNTITLED} title={`Save in this browser (${mod}+S)`}>Save</button>
     </div>
-    <p class="crumbs" aria-hidden="true">{#each [...current.split('/'), ...crumbs] as c, i (i)}<span>{c}</span>{/each}</p>
+    <div class={['where', { other: !onPhoto }]}>
+      <p class="crumbs" aria-hidden="true">{#each [...current.split('/'), ...crumbs] as c, i (i)}<span>{c}</span>{/each}</p>
+      {#if !onPhoto}<button class="act" onclick={use} title={`Give this photo the look of this file (${mod}+Enter)`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg>Use on this photo</button>{/if}
+    </div>
 
     {#if narrow && ran.defs.length && onPhoto}<Values defs={ran.defs} {values} {onvalue} {oncommit} />{/if}
 
@@ -337,7 +339,9 @@
   .act svg { width: 13px; height: 13px; fill: currentColor; }
   .files { border: 0; border-right: 1px solid var(--rule); }
   .files[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
-  .crumbs { flex: none; display: flex; height: 1.6rem; align-items: center; padding: 0 0.9rem; background: #fbfaf7; color: var(--muted); font-size: 0.76rem; white-space: nowrap; overflow: hidden; }
+  .where { flex: none; display: flex; height: 1.8rem; background: #fbfaf7; }
+  .where .act { margin: 0.2rem 0.5rem 0.1rem; padding: 0 0.6rem; border: 1px solid var(--ink); font-size: 0.78rem; }
+  .crumbs { flex: 1; min-width: 0; display: flex; align-items: center; padding: 0 0.9rem; color: var(--muted); font-size: 0.76rem; white-space: nowrap; overflow: hidden; }
   .crumbs span + span::before { content: '›'; margin: 0 0.45rem; }
 
   .code { flex: 1; min-height: 0; }
@@ -355,7 +359,8 @@
 
   @media (max-width: 820px) {
     .ide, .ide.shut { display: flex; flex-direction: column; height: auto; min-height: 100%; }
-    .activity, .crumbs { display: none; }
+    .activity, .where:not(.other) { display: none; }
+    .where { height: 2.4rem; }
     .side { order: 1; max-height: 18rem; border-right: 0; border-bottom: 1px solid var(--ink); }
     .naming input { font-size: 16px; }
     .file { padding-block: 0.4rem; }
