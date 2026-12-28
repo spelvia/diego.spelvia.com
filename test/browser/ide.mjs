@@ -6,9 +6,9 @@ import { join } from 'node:path';
 import { sleep } from './harness.mjs';
 import { buildExif, embedExif, readMetadata } from '../../src/lib/metadata.js';
 import { file as whole } from '../pandora.js';
-import { run } from './kit.mjs';
+import { SOME_FILES, run } from './kit.mjs';
 
-await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has, value, mean, photo, noErrors }) => {
+await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has, seed, value, mean, photo, noErrors }) => {
   const text = () => page.eval("document.querySelector('.editor textarea').value");
   const focus = () => page.eval("(() => { const t = document.querySelector('.editor textarea'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); })()");
   const insert = (t) => page.send('Input.insertText', { text: t });
@@ -134,6 +134,7 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
 
   await step('files open in tabs and leave the photo alone until used', async () => {
     await page.eval('window.confirm = () => true');
+    await seed(SOME_FILES);
     await type(whole(`look:\n  brightness: 5\n`));
     const was = await mean();
     await go('night-street.yaml');
@@ -190,9 +191,8 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
     await key('s', MOD);
     assert.match(await status(), /Saved base\/film\.yaml.*it follows/);
     await soon(async () => assert.ok((await mean())[0] < before[0] - 10));
-    await page.click('Delete');
+    await type(film); await key('s', MOD);
     await soon(async () => assert.ok(near(await mean(), before)));
-    assert.equal(await text(), film, 'the example is back');
   });
 
   await step('save as, a missing parent, a new file, close with unsaved text', async () => {
@@ -268,7 +268,7 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
   });
 
   await step('delete your files', async () => {
-    for (const p of ['evening.yaml', 'looks/mine.yaml']) { await go(p); await page.click('Delete'); await page.settle(); }
+    for (const p of ['evening.yaml', 'looks/mine.yaml', ...Object.keys(SOME_FILES)]) { await go(p); await page.click('Delete'); await page.settle(); }
     assert.equal(await page.eval("Object.keys(JSON.parse(localStorage.getItem('pandora.files'))).length"), 0);
     await page.eval("document.querySelector('.tab .open').click()"); await page.settle();
     while (await page.eval("[...document.querySelectorAll('.tab .open')].filter((b) => /on this photo/.test(b.title)).length") > 1) { await page.eval("[...document.querySelectorAll('.tab .open')].findLast((b) => /on this photo/.test(b.title)).click()"); await page.settle(); await page.click('Take off'); await page.settle(); }

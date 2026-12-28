@@ -9,7 +9,7 @@ In IDE mode a look is a text file. Choose **IDE** at the top, or press `I`.
 
 | Part | What it is |
 | --- | --- |
-| Explorer | The files on this photo, your files, and the examples. |
+| Explorer | The files on this photo, and your files. |
 | Tabs | The files you have open. |
 | Editor | Suggestions while you type. `Ctrl + Space` asks for them. |
 | Problems | Mistakes, each with its line. Click one to go there. |
@@ -27,16 +27,26 @@ Other files open in tabs beside them. Looking at one changes nothing. To put it 
 - **The last file wins.** When two files set the same slider, the photo gets the one of the later file. The other settings of both stay. With two files or more, the explorer numbers them in that order.
 - **Masks go on top.** They have a list of their own, and their effects add up, so their order does not matter.
 - **Earlier** and **Later** change the order. **Take off** removes a file and what it did.
-- **Applying the same name again** replaces the file that had it, so nothing is there twice.
+- **A photo has each name once.** The name is the one under `metadata`. Applying a second file with the same name replaces the first, and the app says so. A new file gets its name from its whole path: `looks/evening.yaml` becomes `looks-evening`. Files that extend each other may share a name.
 - **Settings**, below the code, lists every setting and the file it comes from.
 
 A photo you edited with sliders has a file of its own, `photo.yaml`.
 
+## Starter files
+
+With no files of your own yet, choose **Add starter files** in the explorer. It is also in the **File** menu. You get three files that build on each other:
+
+| File | What is in it |
+| --- | --- |
+| `values/defaults.yaml` | The basic sliders: where each starts, its range and its label. |
+| `looks/everyday.yaml` | What each slider does. Curves, the mixer and grading are there as notes to switch on. |
+| `main.yaml` | The one to apply. Change a default here for a look of your own. |
+
+Apply `main.yaml` and the sliders appear under the photo. The photo stays as it is until you move one. Your own files are never replaced: when a name is taken, the set goes in a folder called `starter`.
+
 ## Saving
 
 A dot marks a file that is not saved yet. `Cmd/Ctrl + S` saves it. If a file on the photo [extends](/ide/reference#extends) that file, the photo changes when you save.
-
-You can change the examples too. Saving one makes your own copy, and deleting that copy brings the example back.
 
 **Save as** makes a copy under another name.
 

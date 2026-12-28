@@ -172,5 +172,5 @@ test('applying: on top, in place of the same path or name, and only so many', ()
 test('what several files say together', () => {
   const broken = { 'base.yaml': 'pandora: 1\n' }, r = runCode([one('a.yaml', 'extends: base.yaml\n'), one('b.yaml', 'extends: base.yaml\n'), one('c.yaml', 'values:\n  m: 1\n')], {}, broken);
   assert.deepEqual([r.look, r.errors.length, r.uses, r.files.map((f) => f.defs.length)], [null, 1, ['base.yaml'], [0, 0, 1]], 'one mistake is said once');
-  assert.deepEqual(compile(blank('looks/Été 2.yaml')).preset.name, 'ete-2');
+  assert.deepEqual(compile(blank('looks/Été 2.yaml')).preset.name, 'looks-ete-2');
 });

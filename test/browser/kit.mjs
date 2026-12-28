@@ -11,6 +11,9 @@ import { basename, join } from 'node:path';
 import { buildExif, embedExif } from '../../src/lib/metadata.js';
 import { launch, sleep } from './harness.mjs';
 
+/** Files to work with, as the person's own: { path: text }. */
+export const SOME_FILES = Object.fromEntries(['base/film.yaml', 'night-street.yaml', 'two-tone.yaml', 'clean-raw.yaml'].map((p) => [p, readFileSync(new URL(`../../node_modules/pandorabox/examples/${p}`, import.meta.url), 'utf8')]));
+
 export async function run(suite) {
   const PORT = +(process.env.PORT ?? 8831), URL_ = `http://localhost:${PORT}/`;
   const tmp = mkdtempSync(join(tmpdir(), 'pandora-app-')), shots = process.env.SHOTS;
@@ -87,6 +90,9 @@ export async function run(suite) {
     const has = async (sel) => { await page.settle(); return page.eval(`!!document.querySelector(${JSON.stringify(sel)})`); };
     const value = (id) => page.eval(`+document.getElementById(${JSON.stringify(id)}).value`);
 
+    /** Puts files in Your files, as another browser tab would. */
+    const seed = (files) => page.eval(`(() => { const f = JSON.parse(localStorage.getItem('pandora.files') ?? '{}'); localStorage.setItem('pandora.files', JSON.stringify({ ...f, ...${JSON.stringify(files)} })); dispatchEvent(new StorageEvent('storage', { key: 'pandora.files' })); })()`);
+
     /** Reload once the app no longer asks before closing: then it says everything is stored. */
     const reopen = async () => {
       for (let i = 0; await page.eval("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()"); i++) { assert.ok(i < 300, 'the edits were never saved'); await sleep(100); }
@@ -111,7 +117,7 @@ export async function run(suite) {
     // Requests the tests expect to be blocked, and one-browser permission names,
     // and speed hints about the tests' own canvases and software rendering.
     const noErrors = () => assert.deepEqual(page.log.filter((l) => !/Content Security Policy|Unrecognized feature|willReadFrequently|GL Driver Message \(OpenGL, Performance/i.test(l)), [], 'console errors');
-    await suite({ page, soon, reopen, tmp, URL_, PORT, step, shot, status, open, save, setText, slide, mean, box, colours, read, mouse, click, drag, press, has, value, photo, stopServer, noErrors });
+    await suite({ page, soon, reopen, tmp, URL_, PORT, step, shot, status, open, save, setText, slide, mean, box, colours, read, mouse, click, drag, press, has, seed, value, photo, stopServer, noErrors });
     console.log('PASS');
   } catch (e) {
     console.error('FAIL', e, page?.log.filter((l) => !/Unrecognized feature/.test(l)).slice(-15));

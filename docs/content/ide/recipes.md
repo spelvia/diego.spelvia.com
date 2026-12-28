@@ -84,18 +84,22 @@ spec:
 
 ## Build on another file
 
-Save a base once, then change only what differs. This uses one of the examples:
+Save a base once, then change only what differs. This uses the [starter files](/ide/tour#starter-files):
 
 ```yaml
 apiVersion: pandora/v1
 kind: Preset
 metadata:
-  name: film-without-grain
+  name: soft-film
 spec:
-  extends: base/film.yaml
+  extends: looks/everyday.yaml
+
+  values:
+    contrast: -10
+    grain: 25
 
   look:
-    grain: 0
+    clarity: 0        # no slider for this one any more
 ```
 
 ## Several small files
@@ -115,7 +119,7 @@ spec:
         brightness: -15
 ```
 
-Apply `base/film.yaml` first and `calm-sky.yaml` after it: the photo gets both.
+Apply `main.yaml` first and `calm-sky.yaml` after it: the photo gets both.
 
 ## A softer sky on any photo
 

@@ -97,6 +97,12 @@ export function runCode(files, photo, shelf, room = MAX_MASKS) {
   });
   const r = apply(list, { photo });
   if (r.masks?.length > room) { r.errors.push({ message: `A photo can have ${MAX_MASKS} masks, those drawn by hand included.`, file: null, line: null, column: null }); r.look = null; }
+  // Two files with one name: say what to do about it.
+  for (const e of r.errors) {
+    const [, name, other] = /^"([^"]+)" is already the name in (.+)\. Give one of them another name\.$/.exec(e.message) ?? [];
+    const free = name && nameFor(e.file) !== name ? `, such as ${nameFor(e.file)}` : '';
+    if (name) e.message = `"${name}" is also the name of ${other}, and a photo can have each name once. Type another name in ${e.file}${free}, or take one of the two files off.`;
+  }
   // Two files can extend the same broken one: say it once.
   const errors = [...new Map(r.errors.map((e) => [JSON.stringify(e), e])).values()];
   return {
@@ -188,8 +194,16 @@ export function mixCode(to, from, what) {
 export const blank = (path, kind = 'Preset') => (kind === 'Mask'
   ? `apiVersion: pandora/v1\nkind: Mask\nmetadata:\n  name: ${nameFor(path)}\nspec:\n  linear:\n    from: [50%, 0%]\n    to: [50%, 40%]\n  look:\n    exposure: -20\n`
   : `apiVersion: pandora/v1\nkind: Preset\nmetadata:\n  name: ${nameFor(path)}\nspec:\n  look:\n    contrast: 0\n`);
-/** looks/Evening 2.yaml -> evening-2 */
-export const nameFor = (path) => toName(path.split('/').at(-1).replace(/\.ya?ml$/i, ''));
+/** looks/Evening 2.yaml -> looks-evening-2. The folder too, as a photo can have each name once. */
+export function nameFor(path) {
+  const name = path.replace(/\.ya?ml$/i, '').split('/').map((p) => toName(p, '')).filter(Boolean).join('-');
+  return toName(name.slice(-40));
+}
+/** A name for `path` that no other file on the photo has. text says which kind it is. */
+export function freeName(path, text, others, shelf) {
+  const taken = new Set(others.map((f) => nameOf(f, shelf))), name = nameFor(path);
+  for (let i = 1; ; i++) { const n = i > 1 ? `${name.slice(0, 36)}-${i}` : name; if (!taken.has(`${kindOf(text)} ${n}`)) return n; }
+}
 
 /** Code for a look that was made with sliders or a preset. */
 export const codeFor = (look, name = '') => (sameLook(look, NEUTRAL_LOOK) ? blank('') : write({ name, look: cleanLook(look) }));
