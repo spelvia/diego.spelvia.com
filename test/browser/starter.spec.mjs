@@ -1,11 +1,11 @@
 // The first files of IDE mode, names that clash, and people who used the examples
 // the app once had. See kit.mjs.
 import assert from 'node:assert/strict';
-import { sleep } from './harness.mjs';
 import { file as whole } from '../pandora.js';
-import { SOME_FILES, run } from './kit.mjs';
+import { SOME_FILES, sleep, test } from './kit.mjs';
 
-await run(async ({ page, soon, reopen, step, shot, status, open, seed, has, value, slide, mean, photo, noErrors }) => {
+test('starter', async ({ app }) => {
+  const { page, soon, reopen, step, shot, status, open, seed, has, value, slide, mean, photo, noErrors } = app;
   const text = () => page.eval("document.querySelector('.editor textarea').value");
   const type = async (t) => { await page.eval("(() => { const f = document.querySelector('.editor textarea'); f.focus(); f.select(); })()"); await page.send('Input.insertText', { text: t }); await page.settle(); };
   const go = async (p) => { await page.eval(`document.querySelector('[data-path=${JSON.stringify(p)}]').click()`); await page.settle(); };

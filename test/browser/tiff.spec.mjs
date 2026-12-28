@@ -6,10 +6,10 @@ import { join } from 'node:path';
 import { makeBmp, makeDng } from '../fixtures.mjs';
 import { readMetadata } from '../../src/lib/metadata.js';
 import { readTiff } from '../tiff.mjs';
-import { sleep } from './harness.mjs';
-import { run } from './kit.mjs';
+import { sleep, test } from './kit.mjs';
 
-await run(async ({ page, soon, tmp, URL_, step, shot, status, open, save, setText, slide, box, click, drag, press, has, photo, noErrors }) => {
+test('tiff', async ({ app }) => {
+  const { page, soon, tmp, URL_, step, shot, status, open, save, setText, slide, box, click, drag, press, has, photo, noErrors } = app;
   const file = (name, bytes) => { const p = join(tmp, name); writeFileSync(p, bytes); return p; };
   let count = 0;
   const as = async (format, ext) => { const name = `out${++count}`; await page.click('Export'); await page.click(format); await setText('.suffixed input', name); return save(`${name}.${ext}`); };

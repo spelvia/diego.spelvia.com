@@ -4,10 +4,10 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { sleep } from './harness.mjs';
-import { run } from './kit.mjs';
+import { sleep, test } from './kit.mjs';
 
-await run(async ({ page, soon, tmp, step, status, open, save, colours, setText, slide, mean, box, read, drag, press, has, value, photo, noErrors }) => {
+test('controls', async ({ app }) => {
+  const { page, soon, tmp, step, status, open, save, colours, setText, slide, mean, box, read, drag, press, has, value, photo, noErrors } = app;
   const HUES = [0, 30, 60, 120, 180, 240, 280, 320];
   // Top: eight colours. Bottom: greys from nearly black to nearly white.
   const chart = join(tmp, 'chart.png');

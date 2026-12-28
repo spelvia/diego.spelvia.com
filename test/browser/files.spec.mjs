@@ -6,12 +6,12 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, readMetadata } from '../../src/lib/metadata.js';
 import { GIF, makeBmp, makeDng, makeUnknownDng } from '../fixtures.mjs';
-import { sleep } from './harness.mjs';
-import { run } from './kit.mjs';
+import { sleep, test } from './kit.mjs';
 
 const near = (a, b, by = 6) => a.every((v, i) => Math.abs(v - b[i]) <= by);
 
-await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, open, save, setText, slide, mean, read, press, has, value, photo, noErrors }) => {
+test('files', async ({ app }) => {
+  const { page, soon, reopen, tmp, URL_, step, shot, status, open, save, setText, slide, mean, read, press, has, value, photo, noErrors } = app;
   const foot = () => page.eval("document.querySelector('footer .mono').textContent.trim()");
   const file = (name, bytes) => { const p = join(tmp, name); writeFileSync(p, bytes); return p; };
   const pick = (path) => page.files('input[accept*=".dng"]', [path]);

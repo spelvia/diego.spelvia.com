@@ -3,11 +3,11 @@
 import assert from 'node:assert/strict';
 import { copyFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { sleep } from './harness.mjs';
 import { file as whole } from '../pandora.js';
-import { SOME_FILES, run } from './kit.mjs';
+import { SOME_FILES, sleep, test } from './kit.mjs';
 
-await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, open, press, has, seed, mean, photo, drag, noErrors }) => {
+test('workbench', async ({ app }) => {
+  const { page, soon, reopen, tmp, URL_, step, shot, status, open, press, has, seed, mean, photo, drag, noErrors } = app;
   const text = () => page.eval("document.querySelector('.editor textarea').value");
   const type = async (t) => { await page.eval("(() => { const f = document.querySelector('.editor textarea'); f.focus(); f.select(); })()"); await page.send('Input.insertText', { text: t }); await page.settle(); };
   const CODES = { Enter: 13, Escape: 27, F1: 112 };

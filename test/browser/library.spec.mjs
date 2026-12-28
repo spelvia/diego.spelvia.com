@@ -5,10 +5,10 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeDng, makeUnknownDng } from '../fixtures.mjs';
-import { sleep } from './harness.mjs';
-import { run } from './kit.mjs';
+import { sleep, test } from './kit.mjs';
 
-await run(async ({ page, soon, reopen, tmp, URL_, step, shot, status, slide, read, press, has, value, save, setText, photo, noErrors }) => {
+test('library', async ({ app }) => {
+  const { page, soon, reopen, tmp, URL_, step, shot, status, slide, read, press, has, value, save, setText, photo, noErrors } = app;
   const canvas = async (w, h, colour, type = 'image/png') => Buffer.from(await page.eval(`(() => { const c = document.createElement('canvas'); c.width = ${w}; c.height = ${h}; const x = c.getContext('2d'); x.fillStyle = '${colour}'; x.fillRect(0, 0, ${w}, ${h}); return c.toDataURL('${type}').split(',')[1]; })()`), 'base64');
   const file = (name, bytes) => { const p = join(tmp, name); writeFileSync(p, bytes); return p; };
   const pick = (...paths) => page.files('input[accept*=".dng"]', paths);

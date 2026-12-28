@@ -1,14 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
-test('every browser suite runs in CI, once', () => {
-  const all = [...read('test/browser/all.mjs').matchAll(/^ {2}'?([\w-]+)'?: \['/gm)].map((m) => m[1]);
-  const ci = /suites: \[(.*)\]/.exec(read('.github/workflows/test.yml'))[1].split(/[ ,]+/);
-  assert.ok(all.length >= 13);
-  assert.deepEqual(ci.sort(), all.sort());
+test('CI runs every part of the browser tests, and no test is skipped', () => {
+  const ci = read('.github/workflows/test.yml'), parts = /part: \[(.*)\]/.exec(ci)[1].split(', ').map(Number);
+  assert.deepEqual(parts, parts.map((_, i) => i + 1));
+  assert.ok(ci.includes(`--shard=\${{ matrix.part }}/${parts.length}`));
+  const files = readdirSync(new URL('browser/', import.meta.url)).filter((f) => f.endsWith('.mjs') && f !== 'kit.mjs');
+  assert.ok(files.length >= 16);
+  for (const f of files) { assert.match(f, /\.spec\.mjs$/); assert.doesNotMatch(read(`test/browser/${f}`), /\btest\.(only|skip|fixme|fail)\b/, f); }
 });
 
 test('one version, as semver; only the release job may write to the repo', () => {

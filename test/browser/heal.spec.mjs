@@ -3,10 +3,10 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { sleep } from './harness.mjs';
-import { run } from './kit.mjs';
+import { sleep, test } from './kit.mjs';
 
-await run(async ({ page, reopen, tmp, URL_, step, shot, status, open, save, slide, box, read, click, drag, press, has, value, noErrors }) => {
+test('heal', async ({ app }) => {
+  const { page, reopen, tmp, URL_, step, shot, status, open, save, slide, box, read, click, drag, press, has, value, noErrors } = app;
   // A soft sky with specks of dust, and the same sky without.
   const make = async (name, dust) => { const file = join(tmp, name);
     writeFileSync(file, Buffer.from(await page.eval(`(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 400; const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 800, 400); g.addColorStop(0, '#5080b0'); g.addColorStop(1, '#d0c0a0'); x.fillStyle = g; x.fillRect(0, 0, 800, 400);
