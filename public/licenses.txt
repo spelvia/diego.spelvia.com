@@ -7,7 +7,7 @@ libraw-wasm 1.6.0 (WebAssembly build of LibRaw), ISC License
   Source: https://github.com/ybouane/LibRaw-Wasm
   Served unmodified as libraw.wasm. In libraw.js, two uses of "new Function"
   are replaced with equivalent plain functions.
-Pandorabox, MIT License. https://github.com/jovanfrandika/pandorabox
+Pandorabox, MIT License. https://github.com/spelvia/pandorabox
 yaml, ISC License, Copyright Eemeli Aro. https://github.com/eemeli/yaml
 Svelte, MIT License. https://github.com/sveltejs/svelte
 Instrument Serif and Fira Mono, SIL Open Font License 1.1. https://fontsource.org/

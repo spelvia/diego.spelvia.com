@@ -32,7 +32,7 @@ export default {
     navbar: { title: 'Pandora docs', items: [
       { to: '/ide/tour', label: 'IDE mode', position: 'right' },
       { to: '/shortcuts', label: 'Shortcuts', position: 'right' },
-      { href: 'https://github.com/jovanfrandika/pandorabox', label: 'Pandorabox', position: 'right' },
+      { href: 'https://github.com/spelvia/pandorabox', label: 'Pandorabox', position: 'right' },
       { href: 'https://pandora.frandika.com', label: 'Open Pandora', position: 'right' },
     ] },
     footer: { style: 'light', copyright: 'Made by <a href="https://jovan.frandika.com">Jovan Frandika</a>. Sample photos: raw.pixls.us, CC0.' },
