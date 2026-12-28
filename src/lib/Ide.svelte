@@ -63,11 +63,12 @@
 
   $effect(() => { side = narrow ? '' : 'files'; }); // on a phone the files cover the code
 
-  /** Nothing has the focus, so letters would be shortcuts of the app: back to the code. */
+  /** Nothing has the focus, so letters would be shortcuts of the app: back to the code. Also when the
+      code has it: after a dialog the browser may have its caret still in there, and drop what is typed. */
   export async function refocus() {
     await tick();
     const at = document.activeElement;
-    if (!narrow && (!at || at === document.body || at.disabled)) editor?.focus();
+    if (!narrow && (!at || at === document.body || at.disabled || at.matches('.editor textarea'))) editor?.focus();
   }
 
   /** Drafts as stored now: another browser tab may just have added some. */

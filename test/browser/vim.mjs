@@ -135,6 +135,19 @@ await run(async ({ page, soon, reopen, step, shot, status, open, seed, has, mean
     await menu('View', 'Vim keys'); assert.equal(await mode(), 'normal');
   });
 
+  // The browser can keep its caret in a closed dialog, and then drops what is typed. Not every time, so look at the caret too.
+  await step('after the palette or the list of shortcuts closes, typing goes on in the code', async () => {
+    await menu('View', 'Vim keys'); await page.eval(`${T}.focus()`);
+    for (const [name, open] of [['palette', () => key('p', MOD)], ['shortcuts', () => menu('Help', 'Shortcuts')], ['palette', () => key('p', MOD)], ['palette', () => key('p', MOD)]]) {
+      await open(); assert.ok(await has('dialog[open]'), name);
+      await key('Escape'); await page.settle(); assert.ok(!await has('dialog'), name);
+      assert.ok(await inCode(), name); assert.ok(await page.eval("getSelection().anchorNode.matches?.('.paper') ?? false"), `the caret after the ${name}`);
+      const was = await text(); await key('x'); await page.settle(); assert.equal((await text()).length, was.length + 1, name);
+      await key('z', MOD); await page.settle(); assert.equal(await text(), was, name);
+    }
+    await menu('View', 'Vim keys'); assert.equal(await mode(), 'normal');
+  });
+
   await step('for screen readers: the mode is said, the field for commands has a name', async () => {
     assert.equal(await page.eval("document.querySelector('.marks .vim').getAttribute('aria-live')"), 'polite');
     await keys('/'); assert.equal(await page.eval("document.activeElement.getAttribute('aria-label')"), 'Search'); await keys('<Esc>'); assert.ok(await inCode());

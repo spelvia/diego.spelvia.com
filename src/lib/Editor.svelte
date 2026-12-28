@@ -231,7 +231,7 @@
     leaving = false;
   }
 
-  export function focus() { field.focus(); }
+  export function focus() { field.focus(); field.setSelectionRange(field.selectionStart, field.selectionEnd, field.selectionDirection); }
   export function goTo(line, column) {
     const at = value.split('\n').slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0) + column - 1;
     field.focus();
