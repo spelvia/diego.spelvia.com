@@ -21,7 +21,11 @@ Large RAW files need a lot of it. Close other tabs and try again. On phones and 
 
 ## The photo does not follow my code
 
-Look at **Problems**. While there is a mistake, the photo keeps its last good look. Also check that you are in the first tab: other files change the photo only after **Use on this photo**.
+Look at **Problems**. While there is a mistake, the photo keeps its last good look. A file changes the photo only after **Apply to this photo**. If it is on the photo and a setting still does nothing, a later file has the same setting: look in **Settings**.
+
+## My old Pandora files do not work
+
+The format changed on 28 December 2026. A file now starts with `apiVersion: pandora/v1`, and the old settings go under `spec`. See [Write your first preset](/ide/first-preset).
 
 ## Pandora asks whether to replace a file
 

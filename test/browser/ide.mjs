@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sleep } from './harness.mjs';
 import { buildExif, embedExif, readMetadata } from '../../src/lib/metadata.js';
+import { file as whole } from '../pandora.js';
 import { run } from './kit.mjs';
 
 await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has, value, mean, photo, noErrors }) => {
@@ -17,7 +18,7 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
   const problems = () => page.eval("document.getElementById('code-problems').textContent.trim()");
   const options = () => page.eval("[...document.querySelectorAll('#code-suggestions li span')].map((e) => e.textContent)");
   const near = (a, b, by = 2) => a.every((v, i) => Math.abs(v - b[i]) <= by);
-  const H = 'pandora: 1\n';
+  const H = whole();
   // The same picture as two cameras would have saved it.
   const bytes = new Uint8Array(readFileSync(photo)), meta = readMetadata(bytes, 'jpeg');
   const withIso = (name, iso) => {
@@ -31,8 +32,8 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
   const plain = await mean();
   await step('switch to IDE; typing changes the photo and the sliders', async () => {
     await page.click('IDE');
-    assert.match(await text(), /^pandora: 1\nname: My look/);
-    await type(`${H}look:\n  brightness: 60\n`);
+    assert.match(await text(), /^apiVersion: pandora\/v1\nkind: Preset\nmetadata:\n {2}name: my-look\n/);
+    await type(whole(`look:\n  brightness: 60\n`));
     await soon(async () => assert.ok((await mean())[0] > plain[0] + 15));
     assert.match(await problems(), /No problems/);
     await shot('ide');
@@ -42,7 +43,7 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
 
   await step('a slider changes one line; comments and formulas stay; undo brings the formula back', async () => {
     await page.click('IDE');
-    const mine = `${H}values:\n  mood: { default: 40, min: 0, max: 80, label: Mood }\nlook:\n  contrast: = values.mood / 2   # half\n  brightness: 10\n`;
+    const mine = whole(`values:\n  mood: { default: 40, min: 0, max: 80, label: Mood }\nlook:\n  contrast: = values.mood / 2   # half\n  brightness: 10\n`);
     await type(mine);
     await page.click('Manual');
     assert.equal(await value('contrast'), 20);
@@ -63,13 +64,13 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
   });
 
   await step('mistakes: the place, the photo keeps its look, and sliders win when asked', async () => {
-    await type(`${H}look:\n  brightness: 50\n`);
+    await type(whole(`look:\n  brightness: 50\n`));
     await soon(async () => assert.ok((await mean())[0] > plain[0] + 12));
     const good = await mean();
-    await type(`${H}look:\n  brightnes: 50\n`);
-    assert.match(await problems(), /3:3.*Did you mean "brightness"/);
+    await type(whole(`look:\n  brightnes: 50\n`));
+    assert.match(await problems(), /7:5.*Did you mean "brightness"/);
     assert.ok(near(await mean(), good));
-    assert.equal(await page.eval("document.querySelector('.gutter .bad')?.textContent"), '3');
+    assert.equal(await page.eval("document.querySelector('.gutter .bad')?.textContent"), '7');
     await shot('ide-mistake');
     await page.click('Manual');
     await page.eval("(() => { const s = document.getElementById('fade'); s.value = 20; for (const t of ['input', 'change']) s.dispatchEvent(new Event(t, { bubbles: true })); })()");
@@ -77,20 +78,20 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
     assert.match(await text(), /brightnes: 50/, 'your text is not thrown away');
     assert.match(await problems(), /sliders changed/);
     await page.click('Write new code from the sliders');
-    assert.equal(await text(), `${H}look:\n  brightness: 50\n  fade: 20\n`);
+    assert.equal(await text(), whole('look:\n  brightness: 50\n  fade: 20\n', 'my-look'));
   });
 
   await step('keyboard: suggestions, Enter, Tab, undo, and no app shortcuts while typing', async () => {
     await type(H);
     await focus();
-    await insert('lo');
+    await insert('  lo');
     assert.deepEqual(await options(), ['look']);
     await key('Enter');
-    assert.equal(await text(), `${H}look:\n  `);
+    assert.equal(await text(), `${H}  look:\n    `);
     await key('Escape');
     await insert('grad');
     await key('Tab');
-    assert.equal(await text(), `${H}look:\n  grading:\n    `);
+    assert.equal(await text(), `${H}  look:\n    grading:\n      `);
     await key('Escape');
     await insert('ba');
     await key('Enter'); await insert('= photo.i');
@@ -99,9 +100,9 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
     await insert('so ?? 0');
     assert.match(await problems(), /No problems/);
     await key('Escape'); await key('Enter');
-    assert.ok((await text()).endsWith('\n    '), 'the same indentation');
+    assert.ok((await text()).endsWith('\n      '), 'the same indentation');
     await key('Tab', 8);
-    assert.ok((await text()).endsWith('0\n  '), 'Shift+Tab goes back');
+    assert.ok((await text()).endsWith('0\n    '), 'Shift+Tab goes back');
     await insert('contrast: 5');
     await sleep(700);
     await insert('0');
@@ -133,23 +134,53 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
 
   await step('files open in tabs and leave the photo alone until used', async () => {
     await page.eval('window.confirm = () => true');
-    await type(`${H}look:\n  brightness: 5\n`);
+    await type(whole(`look:\n  brightness: 5\n`));
     const was = await mean();
     await go('night-street.yaml');
     assert.match(await text(), /extends: base\/film\.yaml/);
     assert.match(await problems(), /No problems/);
     assert.deepEqual(await tabs(), ['photo.yaml, on this photo', 'night-street.yaml']);
     assert.ok(near(await mean(), was, 1), 'only looking');
-    await page.click('Use on this photo'); await page.settle();
+    await page.click('Apply to this photo'); await page.settle();
     assert.equal(await front(), 'night-street.yaml, on this photo');
+    assert.deepEqual(await tabs(), ['photo.yaml, on this photo', 'night-street.yaml, on this photo'], 'on top of what was there');
     assert.ok(await has('#value-strength') && await has('#value-mood'), 'sliders of both files');
     await shot('ide-example');
+  });
+
+  await step('several files: the last wins, order, whose setting it is, sliders of each, taking off', async () => {
+    const applied = async () => (await tabs()).filter((t) => /on this photo/.test(t)).map((t) => t.split(',')[0]);
+    const sets = async () => { await page.click('Settings'); return page.eval("[...document.querySelectorAll('.sets button')].map((b) => [...b.children].map((e) => e.textContent).join(' '))"); };
+    const both = await mean();
+    await go('base/film.yaml'); await page.click('Apply to this photo'); await page.settle();
+    assert.deepEqual(await applied(), ['photo.yaml', 'night-street.yaml', 'base/film.yaml']);
+    assert.ok((await sets()).includes('contrast -8 base/film.yaml'));
+    assert.ok((await sets()).includes('highlights -25 night-street.yaml'));
+    assert.ok((await sets()).includes('brightness 5 photo.yaml'));
+    assert.ok(await has('#value-strength') && await has('#value-1-strength'), 'each file has its own');
+    assert.deepEqual(await page.eval("[...document.querySelectorAll('.values .kicker')].map((e) => e.textContent)"), ['night-street', 'film']);
+    await shot('ide-several');
+    await page.click('Earlier'); await page.settle();
+    assert.deepEqual(await applied(), ['photo.yaml', 'base/film.yaml', 'night-street.yaml']);
+    assert.equal(await front(), 'base/film.yaml, on this photo');
+    assert.ok((await sets()).includes('contrast 22 night-street.yaml'));
+    await page.click('Manual');
+    await page.eval("(() => { for (const [id, v] of [['contrast', 9], ['dehaze', 6]]) { const s = document.getElementById(id); s.value = v; for (const t of ['input', 'change']) s.dispatchEvent(new Event(t, { bubbles: true })); } })()");
+    await page.click('IDE'); await page.settle();
+    assert.ok((await sets()).includes('contrast 9 night-street.yaml') && (await sets()).includes('dehaze 6 photo.yaml'));
+    await page.click('Undo'); await page.click('Undo'); await page.settle();
+    await go('base/film.yaml'); await page.click('Take off'); await page.settle();
+    assert.deepEqual(await applied(), ['photo.yaml', 'night-street.yaml']);
+    assert.ok(near(await mean(), both, 1));
+    await page.click('Undo'); await page.settle(); assert.equal((await applied()).length, 3);
+    await page.click('Redo'); await page.settle(); assert.equal((await applied()).length, 2);
+    await page.click('Problems');
   });
 
   await step('a file the photo extends: saving it changes the photo, its undo is its own', async () => {
     await go('base/film.yaml');
     const before = await mean(), film = await text();
-    await type(`${H}name: Film\nvalues:\n  strength: 100\nlook:\n  brightness: -80\n`);
+    await type(whole(`values:\n  strength: 100\nlook:\n  brightness: -80\n`, 'film'));
     assert.ok(await has('.tab.on .dot'), 'marked as not saved');
     await focus(); await key('z', MOD);
     assert.equal(await text(), film, 'undo in the file');
@@ -180,9 +211,9 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
     await setName('evening');
     await page.click('Create'); await page.settle();
     assert.equal(await front(), 'evening.yaml');
-    assert.match(await text(), /name: evening\n\nlook:/);
-    await type(`${H}look:\n  brightnes: 5\n`);
-    assert.match(await problems(), /3:3.*Did you mean/);
+    assert.match(await text(), /name: evening\nspec:\n {2}look:/);
+    await type(whole(`look:\n  brightnes: 5\n`));
+    assert.match(await problems(), /7:5.*Did you mean/);
     await shot('ide-tabs');
     await sleep(700); await reopen();
     await page.wait("document.querySelector('.editor textarea')", 'IDE mode again');
@@ -240,10 +271,11 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
     for (const p of ['evening.yaml', 'looks/mine.yaml']) { await go(p); await page.click('Delete'); await page.settle(); }
     assert.equal(await page.eval("Object.keys(JSON.parse(localStorage.getItem('pandora.files'))).length"), 0);
     await page.eval("document.querySelector('.tab .open').click()"); await page.settle();
+    while (await page.eval("[...document.querySelectorAll('.tab .open')].filter((b) => /on this photo/.test(b.title)).length") > 1) { await page.eval("[...document.querySelectorAll('.tab .open')].findLast((b) => /on this photo/.test(b.title)).click()"); await page.settle(); await page.click('Take off'); await page.settle(); }
   });
 
   await step('after a reload the code, its values and the mode are still there', async () => {
-    const mine = `${H}values:\n  mood: 40\nlook:\n  contrast: = values.mood\n  brightness: = if(photo.iso > 3200, -60, 60) # by ISO\n`;
+    const mine = whole(`values:\n  mood: 40\nlook:\n  contrast: = values.mood\n  brightness: = if(photo.iso > 3200, -60, 60) # by ISO\n`);
     await type(mine);
     await page.eval("(() => { const s = document.getElementById('value-mood'); s.value = 10; for (const t of ['input', 'change']) s.dispatchEvent(new Event(t, { bubbles: true })); })()");
     await sleep(700);
@@ -259,7 +291,7 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
     await page.eval("window.__timer = window.setTimeout; window.setTimeout = (f, ms, ...a) => (ms === 600 ? 1e9 : window.__timer(f, ms, ...a))");
     await focus(); await insert('# last');
     await page.eval("Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState");
-    const stored = () => page.eval(`new Promise((ok, no) => { const o = indexedDB.open('pandora'); o.onerror = no; o.onsuccess = () => { const q = o.result.transaction('photos').objectStore('photos').getAll(); q.onsuccess = () => { o.result.close(); ok(q.result.map((p) => p.edits?.code?.text ?? '').join()); }; }; })`);
+    const stored = () => page.eval(`new Promise((ok, no) => { const o = indexedDB.open('pandora'); o.onerror = no; o.onsuccess = () => { const q = o.result.transaction('photos').objectStore('photos').getAll(); q.onsuccess = () => { o.result.close(); ok(q.result.map((p) => (p.edits?.code?.files ?? []).map((f) => f.text).join()).join()); }; }; })`);
     await soon(async () => assert.ok((await stored()).includes('# last')));
     await page.eval('window.setTimeout = window.__timer');
     await page.click('Undo');
@@ -286,7 +318,7 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
 
   await step('a file from outside; a hostile one is only an error', async () => {
     const path = join(tmp, 'outside.yaml');
-    writeFileSync(path, `${H}name: <img src=x onerror=alert(1)>\nlook:\n  brightness: = constructor.constructor("alert(1)")()\n`);
+    writeFileSync(path, whole('look:\n  brightness: = constructor.constructor("alert(1)")()\n').replace('name: test', 'name: test\n  description: <img src=x onerror=alert(1)>'));
     await page.files('input[accept=".yaml,.yml"]', [path]);
     await soon(async () => assert.match(await problems(), /Unknown name "constructor"/));
     assert.equal(await page.eval("document.querySelectorAll('.editor img').length"), 0);
@@ -296,7 +328,7 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, press, has
     await page.click('Manual');
     await press('l'); await page.settle();
     await page.click('Matte'); await page.click('IDE');
-    assert.match(await text(), /name: Matte\nlook:/);
+    assert.match(await text(), /name: matte\nspec:\n {2}look:/);
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
     await page.settle(); await sleep(300);
     await shot('ide-phone');

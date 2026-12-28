@@ -40,13 +40,13 @@ test('the file reference is the one of the engine in use; every complete example
   assert.equal(page('ide/reference'), read('node_modules/pandorabox/docs/reference.md'), 'run "npm run reference" in docs/');
   let n = 0;
   const load = (p) => { const f = join(root, 'node_modules/pandorabox/examples', p); return existsSync(f) ? readFileSync(f, 'utf8') : null; };
-  for (const p of pages) for (const [, code] of page(p).matchAll(/```yaml\n(pandora: 1\n[\s\S]*?)```/g)) {
+  for (const p of pages) for (const [, code] of page(p).matchAll(/```yaml\n(apiVersion: [\s\S]*?)```/g)) {
     const { preset, errors } = compile(code, { load });
     assert.deepEqual(errors, [], p);
     for (const photo of [{}, { iso: 12800, width: 6000, height: 4000, raw: true }]) assert.deepEqual(preset.render({ photo }).errors, [], p);
     n++;
   }
-  assert.ok(n >= 8);
+  assert.ok(n >= 10);
 });
 
 test('every picture exists and is described, and every page is in the menu', () => {

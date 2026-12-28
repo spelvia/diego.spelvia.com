@@ -1,15 +1,45 @@
 # Pandora file reference
 
-Version 1. A Pandora file is YAML 1.2 and ends in `.yaml`.
+A Pandora file is YAML 1.2, ends in `.yaml`, and holds one preset. Its shape is
+that of Kubernetes:
+
+```yaml
+apiVersion: pandora/v1
+kind: Preset
+metadata:
+  name: night-street
+  description: Cold shadows and warm lights.
+spec:
+  values:
+    mood: 40
+  look:
+    contrast: = 10 + values.mood * 0.3
+```
 
 | Key | What it is |
 | --- | --- |
-| `pandora` | The version of the format: `1`. Required. |
-| `name` | Up to 40 characters. |
-| `description` | Up to 500 characters. |
-| `extends` | The path of another preset to build on. |
-| `values` | What people can change. |
-| `look` | The settings. |
+| `apiVersion` | The version of the format: `pandora/v1`. Required. |
+| `kind` | `Preset`. Required. |
+| `metadata.name` | Required. Small letters, numbers and dashes, at most 40. |
+| `metadata.description` | Up to 500 characters. |
+| `spec.extends` | The path of another preset to build on. |
+| `spec.values` | What people can change. |
+| `spec.look` | The settings. |
+
+The examples below show only what goes in `spec`.
+
+## Several files on one photo
+
+A photo can have up to 20 files, in order:
+
+- A later file replaces the settings it has itself, one by one, and each curve as
+  a whole. The other settings stay. A setting of 0 also counts.
+- Each file has its own values. `values.mood` is never the one of another file.
+- The name says which preset is meant. Two files on one photo cannot have the
+  same name; applying a name again replaces the file that had it.
+- With a mistake in one of them there is no result.
+
+This is different from `extends`, which makes one preset out of two.
 
 ## look
 
