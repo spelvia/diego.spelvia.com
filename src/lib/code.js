@@ -1,4 +1,4 @@
-// IDE mode: the Pandora file behind a photo's look. The language and its engine
+// IDE mode: the Pandora file behind a photo's look. The format and its engine
 // are the package pandorabox; this is the glue between it and the editor.
 //
 // code: { file, text, values, look, known } or null. values: what the file's own

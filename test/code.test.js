@@ -11,7 +11,7 @@ import { SETTINGS } from 'pandorabox';
 const code = (text, more) => ({ file: 'photo.yaml', text: `pandora: 1\n${text}`, values: {}, look: NEUTRAL_LOOK, ...more });
 const NIGHT = code('values:\n  mood: 40\nlook:\n  contrast: = values.mood   # mine\n  noise: = if(photo.iso > 3200, 50, 10)\n');
 
-test('the language and the sliders have the same settings and ranges', () => {
+test('Pandora files and the sliders have the same settings and ranges', () => {
   assert.deepEqual(Object.fromEntries(SETTINGS.map((s) => [s.key, [s.min, s.max]])), { ...RANGES });
 });
 

@@ -15,7 +15,7 @@ look:
   shadows: 20
 ```
 
-The first line is the version of the language. Everything under `look` is a slider you know from Manual. Leave out what you do not need.
+The first line is the version of the format. Everything under `look` is a slider you know from Manual. Leave out what you do not need.
 
 ## Add your own slider
 
@@ -60,4 +60,4 @@ Photos above ISO 3200 now get more noise reduction. Copy this look to a hundred 
 
 Press `Cmd/Ctrl + S` and give it a name, such as `evening.yaml`. It is now under **Your files**, ready for any photo.
 
-Next: [recipes](/ide/recipes) to copy, or [the whole language](/ide/language).
+Next: [recipes](/ide/recipes) to copy, or [everything a file can have](/ide/reference).

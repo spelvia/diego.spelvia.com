@@ -23,7 +23,7 @@ The **first tab is the code of the open photo**. What you type there changes the
 
 Other files open in tabs beside it. Looking at one changes nothing. To put its look on the photo, choose **Use on this photo**, or press `Cmd/Ctrl + Enter`.
 
-A dot marks a file that is not saved yet. `Cmd/Ctrl + S` saves it. If the photo's file [extends](/ide/language#extends) that file, the photo changes when you save.
+A dot marks a file that is not saved yet. `Cmd/Ctrl + S` saves it. If the photo's file [extends](/ide/reference#extends) that file, the photo changes when you save.
 
 You can change the examples too. Saving one makes your own copy, and deleting that copy brings the example back.
 
