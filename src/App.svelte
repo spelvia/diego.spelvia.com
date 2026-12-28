@@ -530,7 +530,7 @@
     const { failed, stopped } = await run('Copying edits', chosen.filter((p) => p.id !== current), async (p) => {
       const saved = await readAny(p);
       if (!saved) throw new Error('It is no longer in this browser\'s storage.');
-      const copy = withParts(saved.edits, from, parts), after = parts.look || parts.masks ? await refit(copy, saved.file, shelf, maxTex) : copy, { thumb, base } = await thumbWith(p.base, saved.file, after, maxTex);
+      const copy = withParts(saved.edits, from, parts), after = parts.look || parts.masks ? await refit(copy, saved.file, shelf, maxTex, facts) : copy, { thumb, base } = await thumbWith(p.base, saved.file, after, maxTex);
       await putEdits(p, after, thumb, base);
       before.push({ id: p.id, before: saved.edits, after: now(after), thumb: p.thumb });
     });

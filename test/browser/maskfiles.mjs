@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { file as whole } from '../pandora.js';
 import { run } from './kit.mjs';
 
-await run(async ({ page, soon, reopen, tmp, step, shot, status, open, slide, box, read, drag, press, has, photo, save, colours, noErrors }) => {
+await run(async ({ page, soon, reopen, tmp, step, shot, status, open, slide, value, box, read, drag, press, has, photo, save, colours, noErrors }) => {
   const make = async (name, w, h) => {
     const path = join(tmp, name);
     writeFileSync(path, Buffer.from(await page.eval(`(() => { const c = document.createElement('canvas'); c.width = ${w}; c.height = ${h}; const x = c.getContext('2d'); x.fillStyle = '#808080'; x.fillRect(0, 0, ${w}, ${h}); return c.toDataURL('image/png').split(',')[1]; })()`), 'base64'));
@@ -96,9 +96,13 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, slide, box
   });
 
   await step('a preset replaces the look and leaves the mask', async () => {
-    await page.click('Presets'); await page.eval("[...document.querySelectorAll('.panel button')].filter((b) => /Mono|Fade|Film|Warm/i.test(b.textContent)).at(0).click()"); await page.settle();
+    await page.click('Edit'); assert.equal(await value('contrast'), 7);
+    const was = await lum();
+    await page.click('Presets'); await page.eval("document.querySelectorAll('.preset')[2].click()"); await page.settle(); // the first is None
+    await page.click('Edit'); assert.notEqual(await value('contrast'), 7);
     await page.click('Masks'); assert.deepEqual(await masks(), ['sky']);
-    await page.click('Undo'); await page.settle();
+    await page.click('Undo'); await page.settle(); await page.click('Edit'); assert.equal(await value('contrast'), 7);
+    assert.deepEqual(await lum(), was);
   });
 
   await step('the export has the mask', async () => {
@@ -118,16 +122,21 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, slide, box
   /** For a failure: what is stored for each photo. */
   const stored = () => page.eval(`(async () => { const out = []; for (const { name } of await indexedDB.databases()) { const db = await new Promise((ok, no) => { const q = indexedDB.open(name); q.onsuccess = () => ok(q.result); q.onerror = no; });
     for (const s of db.objectStoreNames) { const all = await new Promise((ok, no) => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => ok(q.result); q.onerror = no; });
-      for (const r of all) if (r?.edits) out.push({ photo: r.name, y1: r.edits.masks?.map((m) => m.y1), code: r.edits.code && { y1: r.edits.code.masks?.map((m) => m.y1), files: r.edits.code.files.map((f) => f.file + ' ' + /to: .*/.exec(f.text)?.[0]) } }); } db.close(); } return JSON.stringify(out); })()`);
+      for (const r of all) if (r?.edits) out.push({ photo: r.name, radial: /radial/.test(JSON.stringify(r.edits.code)), y1: r.edits.masks?.map((m) => m.y1), code: r.edits.code && { y1: r.edits.code.masks?.map((m) => m.y1), files: r.edits.code.files.map((f) => f.file + ' ' + /to: .*/.exec(f.text)?.[0]) } }); } db.close(); } return JSON.stringify(out); })()`);
+
+  const wide = async () => {
+    await page.eval("document.querySelector('.pic[aria-label=\"wide.png\"]').click()");
+    await page.wait("document.querySelector('footer .mono').textContent.includes('wide') && !document.querySelector('nav button').disabled", 'the wide photo');
+  };
+  const apply = () => page.eval("[...document.querySelectorAll('.panel button')].find((b) => /^Apply/.test(b.textContent.trim())).click()");
 
   await step('copied to a tall photo, it covers the same share of it', async () => {
     await open(await make('tall.png', 600, 900));
-    await page.eval("document.querySelector('.pic[aria-label=\"wide.png\"]').click()");
-    await page.wait("document.querySelector('footer .mono').textContent.includes('wide') && !document.querySelector('nav button').disabled", 'the wide photo');
+    await wide();
     await press('g'); await press('a', { metaKey: true }); await page.settle();
     // Only the masks, so their place is worked out without the look.
     await page.eval("(() => { for (const l of document.querySelectorAll('.panel .check')) if (/^(Light and colour|Masks)$/.test(l.textContent.trim())) l.querySelector('input').click(); })()"); await page.settle();
-    await page.eval("[...document.querySelectorAll('.panel button')].find((b) => /^(Apply|Copy)/.test(b.textContent.trim())).click()");
+    await apply();
     await soon(async () => assert.match(await status(), /Edits copied to/));
     const copied = `${await status()} ${await stored()}`;
     await page.eval("document.querySelector('.gallery .pic[aria-label=\"tall.png\"]').click()");
@@ -140,6 +149,17 @@ await run(async ({ page, soon, reopen, tmp, step, shot, status, open, slide, box
     } catch (e) { console.log(`copied: ${copied}\nopened: ${await stored()}`); throw e; }
     await press('i'); await page.settle();
     assert.ok((await files()).some((t) => /sky\.yaml/.test(t)));
+  });
+
+  await step('copied with a mistake in the file, the last good mask still lands in the right place', async () => {
+    await wide(); await page.eval("[...document.querySelectorAll('.file')].find((e) => /sky\\.yaml/.test(e.textContent)).click()"); await page.settle();
+    const good = await text(); assert.match(good, /kind: Mask/);
+    await type(good.replace('  look:', '  radial:\n    size: 30%\n  look:')); assert.match(await problems(), /one shape/);
+    await press('g'); await press('a', { metaKey: true }); await page.settle(); await apply();
+    await soon(async () => {
+      const tall = JSON.parse(await stored()).find((p) => p.photo === 'tall.png');
+      assert.match(tall.code.files.join(), /sky\.yaml/); assert.ok(tall.radial && Math.abs(tall.y1[0] - 0.4) < 1e-9 && Math.abs(tall.code.y1[0] - 0.4) < 1e-9, JSON.stringify(tall));
+    });
   });
   noErrors();
 });

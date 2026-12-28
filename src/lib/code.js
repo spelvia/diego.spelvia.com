@@ -225,14 +225,21 @@ export async function factsOf(file, { loaded, text = '', maxTex }) {
   return factsFrom(meta, format, size);
 }
 
-/** Edits copied to another photo: its code is worked out again for that photo. */
-export async function refit(edits, file, shelf, maxTex) {
+/**
+ * Edits copied to another photo: its code is worked out again for that photo.
+ * from: facts of the photo they come from. While a file has mistakes its last good
+ * mask goes along, to the same place in %.
+ */
+export async function refit(edits, file, shelf, maxTex, from) {
   const { code } = edits;
   if (!code) return edits;
   const byHand = (edits.masks ?? []).filter((m) => !m.file).length;
   const { uses } = runCode(code.files, {}, shelf), all = [...code.files.map((f) => f.text), ...uses.map((p) => shelf[p] ?? '')].join('\n');
-  const { look, masks } = runCode(code.files, await factsOf(file, { text: all, maxTex }), shelf, MAX_MASKS - byHand);
-  if (!look) return edits;
+  const photo = await factsOf(file, { text: all, maxTex }), { look, masks } = runCode(code.files, photo, shelf, MAX_MASKS - byHand);
+  if (!look) {
+    const move = (m) => (m.file ? { ...toMask({ name: m.name, shape: toShape(m, from), look: m.adj }, m.file, photo), on: m.on } : m);
+    return { ...edits, masks: (edits.masks ?? []).map(move), code: { ...code, masks: (code.masks ?? []).map(move) } };
+  }
   const next = { ...edits, masks: joinMasks(edits.masks ?? [], masks), code: { ...code, masks } };
   return sameLook(edits.adj, code.look) ? { ...next, adj: look, code: { ...next.code, look } } : next;
 }
