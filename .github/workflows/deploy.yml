@@ -42,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: https://pandora.frandika.com
+      url: https://pandora.spelvia.com
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -56,15 +56,20 @@ jobs:
         with:
           name: app
           path: dist
-      - name: Deploy to Cloudflare (pandora.frandika.com)
+      - name: Deploy to Cloudflare (pandora.spelvia.com)
         run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      - name: Smoke test
+      - name: Smoke test # a new address can take some minutes
         run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' https://pandora.frandika.com/)
-          echo "/ -> $code"; [ "$code" = 200 ] || exit 1
-          curl -sI https://pandora.frandika.com/ | grep -i "content-security-policy: default-src 'none'" || exit 1
+          for host in pandora.spelvia.com pandora.frandika.com; do
+            for i in $(seq 30); do
+              code=$(curl -s -o /dev/null -w '%{http_code}' "https://$host/" || true)
+              [ "$code" = 200 ] && break; sleep 10
+            done
+            echo "$host -> $code"; [ "$code" = 200 ] || exit 1
+            curl -sI "https://$host/" | grep -i "content-security-policy: default-src 'none'" || exit 1
+          done
 
   docs:
     needs: test
@@ -72,7 +77,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: https://docs.pandora.frandika.com
+      url: https://docs.pandora.spelvia.com
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -86,16 +91,19 @@ jobs:
         with: # built and checked by test.yml
           name: docs
           path: docs/build
-      - name: Deploy to Cloudflare (docs.pandora.frandika.com)
+      - name: Deploy to Cloudflare (docs.pandora.spelvia.com)
         run: npx wrangler deploy --config docs/wrangler.jsonc
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       - name: Smoke test # a new address can take some minutes
         run: |
-          for i in $(seq 30); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' https://docs.pandora.frandika.com/ide/reference || true)
-            [ "$code" = 200 ] && exit 0; sleep 10
-          done; echo "$code"; exit 1
+          for host in docs.pandora.spelvia.com docs.pandora.frandika.com; do
+            for i in $(seq 30); do
+              code=$(curl -s -o /dev/null -w '%{http_code}' "https://$host/ide/reference" || true)
+              [ "$code" = 200 ] && break; sleep 10
+            done
+            echo "$host -> $code"; [ "$code" = 200 ] || exit 1
+          done
 
   release: # a new version in package.json becomes a tag and a release, once it is live
     needs: [deploy, docs]

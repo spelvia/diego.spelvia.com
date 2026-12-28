@@ -11,6 +11,7 @@
   import Batch from './lib/Batch.svelte';
   import Library from './lib/Library.svelte';
   import { picture } from './lib/picture.js';
+  import { NEW, atOldAddress } from './lib/moved.js';
   import { closeScale, fitScale, pan, photoBox, subCrop, visible, zoomTo } from './lib/view.js';
   import { createProxy } from './lib/proxy.js';
   import { neutralise } from './lib/white.js';
@@ -50,6 +51,7 @@
 
   let img = $state.raw(null); // see loadImage()
   let proxy = $state.raw(null); // small copy for previews, see proxy.js
+  let moved = $state(atOldAddress());
   let adj = $state({ ...NEUTRAL_LOOK }); // sliders and curves
   let applied = $state.raw(null); // { id, look, amount } of the preset in use
   let hovered = $state.raw(null); // preset look under the mouse
@@ -1360,7 +1362,7 @@
       ]],
       ['Help', [
         { label: 'Shortcuts', note: '?', run: () => (help = true) },
-        { label: 'How to use Pandora', href: 'https://docs.pandora.frandika.com/' }, { label: 'Pandora file reference', href: 'https://docs.pandora.frandika.com/ide/reference' }, { label: 'Open-source licences', href: '/licenses.txt' },
+        { label: 'How to use Pandora', href: 'https://docs.pandora.spelvia.com/' }, { label: 'Pandora file reference', href: 'https://docs.pandora.spelvia.com/ide/reference' }, { label: 'Open-source licences', href: '/licenses.txt' },
       ]],
     ];
   });
@@ -1451,6 +1453,13 @@
 <input bind:this={fileInput} class="visually-hidden" type="file" multiple accept={ACCEPT} onchange={onPick} tabindex="-1" aria-hidden="true" />
 
 <div class={['app', { open: img || grid, all: grid, ide: ide && img && !grid }]}>
+  <div class="top">
+  {#if moved}
+    <aside class="moved" aria-label="New address">
+      <p>Pandora has moved to <a href="https://{NEW}/">{NEW}</a>. Photos and edits you made here stay here, so export what you need.</p>
+      <button class="pill ghost" onclick={() => (moved = false)}>Hide</button>
+    </aside>
+  {/if}
   <header>
     <div class="brand">
       <span class="wordmark">Pandora</span>
@@ -1471,6 +1480,7 @@
       <button class="pill solid wide-only" onclick={() => setTab('export')} disabled={!img || busy} title="Export settings">Export</button>
     </nav>
   </header>
+  </div>
 
   <main style:--preview={`${previewW}%`}>
     <section class={['stage', { zoomed: shown, picking, painting: painting || tab === 'heal' }]} {@attach stageGestures}
@@ -1576,7 +1586,7 @@
             <li>Export. The new file is made here and saved to your downloads.</li>
           </ol>
           {#if offline}<p class="fine">Ready offline: this page now opens without a connection.</p>{/if}
-          <p class="fine"><a href="https://docs.pandora.frandika.com/" target="_blank" rel="noopener noreferrer">How to use Pandora</a></p>
+          <p class="fine"><a href="https://docs.pandora.spelvia.com/" target="_blank" rel="noopener noreferrer">How to use Pandora</a></p>
           <p class="fine"><a href="/licenses.txt">Open-source licences</a> &middot; Pandora {__VERSION__}</p>
         </div>
       {:else if ide}

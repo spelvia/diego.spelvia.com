@@ -3,7 +3,7 @@ sidebar_label: Getting started
 ---
 # Getting started
 
-1. Go to [pandora.frandika.com](https://pandora.frandika.com).
+1. Go to [pandora.spelvia.com](https://pandora.spelvia.com).
 2. Choose photos, drop them on the page, or paste one.
 3. Move some sliders.
 4. Choose **Export**, then **Export image**. The new file goes to your downloads. Your original is not changed.
