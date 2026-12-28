@@ -51,6 +51,8 @@ npm run build && node docs/scripts/screenshots.mjs photo.arw   # from the root: 
 
 ## Develop
 
+Node version: see `.tool-versions`. The checks and the deploy on GitHub read the same file.
+
 ```sh
 npm ci --ignore-scripts
 npm run dev        # http://localhost:5173
