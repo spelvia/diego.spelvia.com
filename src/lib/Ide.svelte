@@ -4,37 +4,38 @@
   //
   // The first tab is the code of the open photo. Other tabs are files: they
   // change the photo when it extends them and they are saved, or when put on it.
-  import { onMount, tick } from 'svelte';
-  import { MAX_TEXT, UNTITLED, cleanPath, loadFiles, runCode, storeFiles } from './code.js';
+  import { tick, untrack } from 'svelte';
+  import { MAX_TEXT, UNTITLED, cleanPath, loadFiles, mark, runCode, storeFiles } from './code.js';
   import { EXAMPLES } from './examples.js';
   import { download } from './exporter.js';
   import { pathAt } from './editor.js';
-  import { loadWork, search, storeWork, tree } from './workspace.js';
+  import { histories, loadWork, places, search, storeWork, tree } from './workspace.js';
   import Editor from './Editor.svelte';
   import Palette from './Palette.svelte';
   import Values from './Values.svelte';
 
   // ran: what runCode() says about the photo's code. stale: the sliders moved while it had mistakes.
-  let { file, text, ran, values, facts, stale, narrow, files = $bindable(), work = $bindable(), bar = $bindable(), palette = $bindable(), commands,
-    onchange, onvalue, oncommit, onimport, onuse, onsaved, onfresh, onundo, onredo, onnotice, onerror } = $props();
+  // known: see code.js. locked: another photo is opening.
+  let { file, text, known: seen, ran, values, facts, stale, narrow, locked, files = $bindable(), work = $bindable(), bar = $bindable(), palette = $bindable(), commands,
+    onchange, onvalue, oncommit, onimport, onuse, onknown, onsaved, onfresh, onundo, onredo, onnotice, onerror } = $props();
 
   let editor = $state(), fileInput;
-  let active = $state(null); // the file in front; null: the photo's own
+  // work: { open, drafts, active, unkept }. active: the file in front, null for the
+  // photo's own. unkept: the browser would not store the drafts.
   let side = $state('files'); // 'files' | 'search' | ''
   let low = $state('problems'); // 'problems' | 'photo'
   let naming = $state.raw(null); // { what: 'new' | 'save', value }
   let words = $state('');
   let caret = $state.raw({ line: 1, column: 1 });
-  const places = new Map(), histories = new Map(); // by path: where the caret was; undo steps
 
   const all = $derived({ ...EXAMPLES, ...files });
   const exists = (p) => Object.hasOwn(all, p) || Object.hasOwn(work.drafts, p);
   const textOf = (p) => (p === file ? text : work.drafts[p] ?? all[p] ?? '');
-  const current = $derived(active && exists(active) ? active : file);
+  const current = $derived(work.active && exists(work.active) ? work.active : file);
   const onPhoto = $derived(current === file);
   const now = $derived(textOf(current));
   const said = $derived(onPhoto ? ran : runCode({ file: current, text: now, values: {} }, facts, all));
-  const tabs = $derived([file, ...work.open.filter((p) => p !== file && exists(p))]);
+  const tabs = $derived([...new Set([file, ...work.open.filter(exists)])]);
   const shelf = $derived([...new Set([...Object.keys(all), ...Object.keys(work.drafts)])].sort());
   const dirty = (p) => (p === file ? file !== UNTITLED && all[p] !== text : Object.hasOwn(work.drafts, p) && work.drafts[p] !== all[p]);
   const short = (p) => { const n = p.split('/').at(-1); return tabs.filter((t) => t.split('/').at(-1) === n).length > 1 ? p : n; };
@@ -42,26 +43,44 @@
   const crumbs = $derived.by(() => { const lines = now.split('\n'), row = Math.min(caret.line, lines.length) - 1, own = /^\s*(\w+)\s*:/.exec(lines[row])?.[1]; return [...pathAt(lines, row), ...(own ? [own] : [])]; });
   const known = $derived(Object.entries(facts).filter(([, v]) => v !== null));
   const show = (k, v) => (typeof v !== 'number' ? String(v) : k === 'shutter' && v < 0.5 ? `1/${Math.round(1 / v)}` : String(+v.toFixed(2)));
-  $effect(() => { bar = { ...caret, problems: said.errors.length }; });
-
-  $effect(() => { if (narrow) side = ''; }); // on a phone the files cover the code
-
-  onMount(() => {
-    // Another tab may have changed them.
-    const sync = (e) => { if (e.key === 'pandora.files') files = loadFiles(localStorage); };
-    addEventListener('storage', sync);
-    return () => removeEventListener('storage', sync);
+  $effect(() => {
+    now; // a file's steps change with its text
+    const h = onPhoto ? null : histories.get(current);
+    bar = { ...caret, problems: said.errors.length, file: !onPhoto, past: !!h?.past.length, future: !!h?.future.length };
   });
+  // The photo took this file, or another photo that has it came up.
+  $effect(() => { if (work.active === file) work = { ...work, active: null }; });
 
-  function setWork(patch) {
-    work = { ...work, ...patch };
-    if (!storeWork(localStorage, work) && patch.drafts) onerror('This browser would not keep unsaved text. Save the file or download it.');
+  $effect(() => { side = narrow ? '' : 'files'; }); // on a phone the files cover the code
+
+  /** Nothing has the focus, so letters would be shortcuts of the app: back to the code. */
+  export async function refocus() {
+    await tick();
+    const at = document.activeElement;
+    if (!narrow && (!at || at === document.body || at.disabled)) editor?.focus();
   }
+  let first = true;
+  $effect(() => { current; if (first) first = false; else untrack(refocus); });
+
+  /** Drafts as stored now: another browser tab may just have added some. */
+  const drafts = () => (work.unkept ? work.drafts : loadWork(localStorage).drafts);
+  function setWork(patch) {
+    work = { ...work, drafts: drafts(), ...patch };
+    const kept = storeWork(localStorage, work);
+    if (!kept && patch.drafts) onerror('This browser would not keep unsaved text. Save the file or download it.');
+    work = { ...work, unkept: !kept && Object.keys(work.drafts).length > 0 };
+  }
+  /** One draft, or undefined for none. */
+  function setDraft(path, v, patch = {}) {
+    const rest = without(drafts(), path);
+    setWork({ ...patch, drafts: v === undefined ? rest : { ...rest, [path]: v } });
+  }
+  const front = (path) => { work = { ...work, active: path === file ? null : path }; };
   function without(o, k) { const { [k]: _, ...rest } = o; return rest; }
 
   async function go(path, line, column) {
     if (path !== file && !work.open.includes(path)) setWork({ open: [...work.open, path] });
-    active = path === file ? null : path;
+    front(path);
     if (narrow) side = '';
     await tick();
     if (line) editor.goTo(line, column ?? 1); else if (!narrow) editor.focus();
@@ -69,9 +88,10 @@
   function close(path) {
     if (path === file || (dirty(path) && !confirm(`Close "${path}" without saving? Your changes to it are lost.`))) return;
     const i = tabs.indexOf(path);
-    if (path === current) active = tabs[i + 1] ?? tabs[i - 1];
+    if (path === current) front(tabs[i + 1] ?? tabs[i - 1]);
     histories.delete(path); places.delete(path);
-    setWork({ open: work.open.filter((p) => p !== path), drafts: without(work.drafts, path) });
+    setDraft(path, undefined, { open: work.open.filter((p) => p !== path) });
+    refocus();
   }
 
   // ---- typing in a file that is not the photo's: it has its own undo -------------
@@ -81,18 +101,20 @@
     const h = history(), t = Date.now();
     if (t - h.at > 600) h.past = [...h.past.slice(-99), now];
     h.at = t; h.future = [];
-    setWork({ drafts: { ...work.drafts, [current]: v } });
+    setDraft(current, v);
   }
   function turn(from, to) {
     const h = history(), v = h[from].pop();
     if (v === undefined) return;
     h[to].push(now); h.at = 0;
-    setWork({ drafts: { ...work.drafts, [current]: v } });
+    setDraft(current, v);
   }
   const undo = () => (onPhoto ? onundo() : turn('past', 'future')), redo = () => (onPhoto ? onredo() : turn('future', 'past'));
 
   // ---- files ---------------------------------------------------------------------
-  function store(next) {
+  /** changes: { path: text, or null to delete }. On top of what is stored now: another browser tab may have saved too. */
+  function store(changes) {
+    const next = Object.fromEntries(Object.entries({ ...loadFiles(localStorage), ...changes }).filter(([, t]) => t !== null));
     const why = storeFiles(localStorage, next);
     if (why) { onerror(why); return false; }
     files = next;
@@ -101,28 +123,36 @@
   function save() {
     if (onPhoto && file === UNTITLED) { ask('save'); return; }
     const path = current;
-    if (!store({ ...files, [path]: now })) return;
-    if (!onPhoto) setWork({ drafts: without(work.drafts, path) });
+    if (onPhoto) {
+      const newer = (t) => t !== undefined && t !== now && !seen.includes(mark(t));
+      if ((newer(all[path]) || newer(work.drafts[path])) && !confirm(`"${path}" was changed since this photo took it. Replace it with the code of this photo?`)) return;
+    }
+    if (!store({ [path]: now })) return;
+    setDraft(path);
+    if (onPhoto) onknown([mark(now)]);
     const used = !onPhoto && ran.uses.includes(path);
     if (used) onsaved();
     onnotice(`Saved ${path} in this browser.${used ? ' This photo uses it, so it follows.' : ''}`);
+    refocus();
   }
   async function ask(what) {
+    if (what === 'save' && naming?.what === 'save' && document.activeElement?.id === 'code-name') { named(); return; }
     side = 'files';
     naming = { what, value: what === 'save' && current !== UNTITLED ? current : '' };
     await tick();
     document.getElementById('code-name')?.select();
   }
   function named() {
-    const path = cleanPath(naming.value), { what } = naming, taken = path && Object.hasOwn(all, path);
+    const path = cleanPath(naming.value), { what } = naming, taken = path && exists(path);
     if (!path || path === UNTITLED) { onnotice('Type another name for the file.'); return; }
     if (what === 'new' && taken) { onnotice(`There is already a file "${path}".`); return; }
-    if (what === 'save' && taken && all[path] !== now && !confirm(`Replace the file "${path}"?`)) return;
+    if (what === 'save' && taken && (all[path] !== now || (path !== current && dirty(path))) && !confirm(`Replace the file "${path}"?`)) return;
     const body = what === 'new' ? `pandora: 1\nname: ${path.split('/').at(-1).replace(/\.ya?ml$/i, '').replace(/[^\p{L}\p{N} -]/gu, ' ').trim().slice(0, 40) || 'My look'}\n\nlook:\n  contrast: 0\n` : now;
-    if (!store({ ...files, [path]: body })) return;
+    if (!store({ [path]: body })) return;
     naming = null;
-    if (what === 'save' && onPhoto) { onchange(body, { file: path }); oncommit(); active = null; } else {
-      setWork({ drafts: without(work.drafts, path) });
+    setDraft(path);
+    if (what === 'save' && onPhoto) { onchange(body, { file: path, known: [mark(body)] }); oncommit(); refocus(); } else {
+      if (ran.uses.includes(path)) onsaved();
       go(path);
     }
     onnotice(`Saved ${path} in this browser.`);
@@ -130,25 +160,27 @@
   function remove() {
     const path = current, back = Object.hasOwn(EXAMPLES, path);
     if (!confirm(back ? `Throw away your copy of "${path}"? The example it came from stays.` : `Delete the file "${path}"?${onPhoto ? ' This photo keeps its look.' : ''}`)) return;
-    if (!store(without(files, path))) return;
-    if (!onPhoto && !back) active = null;
-    setWork({ drafts: without(work.drafts, path), ...(!back && { open: work.open.filter((p) => p !== path) }) });
+    if (!store({ [path]: null })) return;
+    if (!onPhoto && !back) front(file);
+    setDraft(path, undefined, back ? {} : { open: work.open.filter((p) => p !== path) });
     if (ran.uses.includes(path)) onsaved();
     onnotice(`Deleted ${back ? 'your copy of ' : ''}${path}.`);
+    refocus();
   }
   function use() {
-    if (onPhoto) return;
-    const path = current, body = now, was = file;
-    // The file that was on the photo stays open as a tab; Undo puts it back.
-    setWork({ open: work.open.map((p) => (p === path && Object.hasOwn(all, was) ? was : p)), drafts: without(work.drafts, path) });
-    active = null;
-    onuse(path, body);
+    if (onPhoto || locked) return;
+    const path = current, body = now;
+    // Undo puts the last file back, so its tab stays, and so does unsaved text of this one.
+    if (exists(file)) setWork({ open: [...new Set([...work.open, file])] });
+    onuse(path, body, [body, all[path] ?? body].map(mark));
+    front(null);
+    refocus();
     onnotice(`This photo now uses ${path}. Undo brings the last look back.`);
   }
   async function load(e) {
     const f = e.currentTarget.files[0];
     e.currentTarget.value = '';
-    if (f) { active = null; await onimport(f); }
+    if (f) { front(null); await onimport(f); }
   }
   const saveCopy = () => download(new Blob([now], { type: 'application/yaml' }), current.split('/').at(-1));
 
@@ -159,9 +191,9 @@
     ...(Object.hasOwn(files, current) ? [{ label: '> Delete this file', note: '', run: remove }] : []),
     ...commands,
   ]);
-  const ACTS = { new: () => ask('new'), save, saveAs: () => ask('save'), import: () => fileInput.click(), download: saveCopy, find, side: () => (side = side ? '' : 'files') };
+  const ACTS = { new: () => ask('new'), save, saveAs: () => ask('save'), import: () => fileInput.click(), download: saveCopy, find, undo, redo, side: () => (side = side ? '' : 'files') };
   /** For the menu bar. */
-  export function act(name) { ACTS[name]?.(); }
+  export function act(name) { ACTS[name]?.(); refocus(); }
   async function find() { side = 'search'; await tick(); document.getElementById('code-search')?.select(); }
 
   function key(e) {
@@ -171,13 +203,14 @@
       : main && k === 's' ? (e.shiftKey ? () => ask('save') : save)
         : main && k === 'b' ? () => (side = side ? '' : 'files')
           : main && e.shiftKey && k === 'f' ? find
-            : main && k === 'enter' ? use : null;
+            : main && k === 'enter' ? use
+              : main && !onPhoto && (k === 'z' || k === 'y') && !(e.target instanceof HTMLInputElement && e.target.type === 'text') ? (e.shiftKey || k === 'y' ? redo : undo) : null;
     if (!run) return;
     e.preventDefault();
     e.stopPropagation();
     run();
   }
-  const fieldKeys = (done, stop) => (e) => { e.stopPropagation(); if (e.key === 'Enter') done?.(); else if (e.key === 'Escape') stop(); };
+  const fieldKeys = (done, stop) => (e) => { e.stopPropagation(); if (e.key === 'Enter') done?.(); else if (e.key === 'Escape') { stop(); refocus(); } };
 </script>
 
 <svelte:window onkeydowncapture={key} />
@@ -209,7 +242,7 @@
         {#if naming}
           <label class="naming"><span class="fine">{naming.what === 'new' ? 'Name of the new file' : 'Save as'}</span>
             <input id="code-name" type="text" value={naming.value} oninput={(e) => (naming = { ...naming, value: e.currentTarget.value })} maxlength="100" placeholder="looks/evening.yaml" autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown={fieldKeys(named, () => (naming = null))} />
-            <span class="links"><button class="link" onclick={named}>{naming.what === 'new' ? 'Create' : 'Save file'}</button><button class="link" onclick={() => (naming = null)}>Cancel</button></span></label>
+            <span class="links"><button class="link" onclick={named}>{naming.what === 'new' ? 'Create' : 'Save file'}</button><button class="link" onclick={() => { naming = null; refocus(); }}>Cancel</button></span></label>
         {/if}
         <div class="list">
           <p class="group">On this photo</p>
@@ -257,7 +290,7 @@
 
     <div class="code">
       {#key current}
-        <Editor bind:this={editor} value={now} errors={said.errors.filter((e) => e.file === current)} values={said.defs} files={shelf.filter((p) => p !== current)} place={places.get(current)}
+        <Editor bind:this={editor} value={now} locked={locked && onPhoto} errors={said.errors.filter((e) => e.file === current)} values={said.defs} files={shelf.filter((p) => p !== current)} place={places.get(current)}
           onplace={(p) => places.set(current, p)} oncaret={(c) => (caret = c)} onchange={edit} {oncommit} onundo={undo} onredo={redo} />
       {/key}
     </div>
@@ -280,7 +313,7 @@
   </div>
 </div>
 
-{#if palette}<Palette items={entries} onclose={() => (palette = false)} />{/if}
+{#if palette}<Palette items={entries} onclose={() => { palette = false; refocus(); }} />{/if}
 
 <style>
   .ide { display: grid; grid-template: minmax(0, 1fr) / 2.9rem 13.5rem minmax(0, 1fr); height: 100%; min-height: 0; font-size: 0.84rem; line-height: 1.5; }

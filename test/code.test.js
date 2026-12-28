@@ -78,6 +78,7 @@ test('stored code and files are checked', () => {
   assert.match(storeFiles(storage, Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`${i}.yaml`, '']))), /room for/);
   assert.match(storeFiles({ setItem() { throw new Error(); } }, {}), /Download/);
   for (const [a, b] of [['mine', 'mine.yaml'], ['a/b.yml', 'a/b.yml'], ['../x', null], ['', null], ['/x', null], ['a\u202eb', 'ab.yaml']]) assert.equal(cleanPath(a), b);
+  for (let n = 90; n < 130; n++) { const p = cleanPath('é'.repeat(n)); assert.ok(p.length <= 100); assert.equal(cleanPath(p), p); }
 });
 
 test('colours never change the text', () => {

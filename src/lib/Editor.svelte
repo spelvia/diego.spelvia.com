@@ -6,7 +6,7 @@
   import { MAX_TEXT } from './code.js';
   import { changedAt, colour, complete, indentLines, newLine } from './editor.js';
 
-  let { value, errors = [], values = [], files = [], place, onplace, oncaret, onchange, oncommit, onundo, onredo } = $props();
+  let { value, errors = [], values = [], files = [], locked = false, place, onplace, oncaret, onchange, oncommit, onundo, onredo } = $props();
 
   let field, popup = $state.raw(null); // { from, items, row, column }
   let chosen = $state(0);
@@ -67,7 +67,7 @@
   let leaving = false; // after Esc, Tab moves on instead of indenting
   function key(e) {
     e.stopPropagation(); // the app has single-letter shortcuts
-    if (e.isComposing) return;
+    if (e.isComposing || (locked && !(e.metaKey || e.ctrlKey || e.altKey))) return;
     const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase(), { selectionStart: a, selectionEnd: b } = field;
     if (popup) {
       const n = popup.items.length;
@@ -107,13 +107,13 @@
   <div class="gutter" aria-hidden="true">{#each lines as _, i (i)}<div class={{ bad: bad.has(i + 1), here: row === i + 1 }} data-line={i + 1} title={bad.get(i + 1)}>{i + 1}</div>{/each}</div>
   <div class="paper">
     <pre aria-hidden="true">{#each lines as line, i (i)}<div class={{ bad: bad.has(i + 1), here: row === i + 1 }}>{#each colour(line) as [kind, text], k (k)}<span class={k === 0 && !text.trim() ? 'indent' : kind}>{text}</span>{/each}{'\n'}</div>{/each}</pre>
-    <textarea bind:this={field} maxlength={MAX_TEXT} aria-label="Code" aria-invalid={errors.length > 0} aria-describedby="code-problems" aria-autocomplete="list" aria-controls={popup ? 'code-suggestions' : undefined} aria-activedescendant={popup ? `code-suggestion-${chosen}` : undefined}
+    <textarea bind:this={field} maxlength={MAX_TEXT} readonly={locked} aria-label="Code" aria-invalid={errors.length > 0} aria-describedby="code-problems" aria-autocomplete="list" aria-controls={popup ? 'code-suggestions' : undefined} aria-activedescendant={popup ? `code-suggestion-${chosen}` : undefined}
       wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" {@attach (el) => { el.value = value; }}
       oninput={() => { onchange(field.value); showCaret(); suggest(); }} onkeydown={key} onkeyup={(e) => { e.stopPropagation(); moved(); }} onpointerup={moved} onpointerdown={() => (popup = null)} onblur={() => { popup = null; leaving = false; oncommit(); }}></textarea>
     {#if popup}
       <ul id="code-suggestions" role="listbox" aria-label="Suggestions" style:top={`calc(${popup.row} * var(--line) + 0.5rem)`} style:left={`${popup.column}ch`}>
         {#each popup.items as item, i (item.label)}
-          <li id={`code-suggestion-${i}`} role="option" aria-selected={i === chosen} class={{ on: i === chosen }} {@attach keepInView(i === chosen)} onpointerdown={(e) => { e.preventDefault(); accept(item); }}><span>{item.label}</span><small>{item.note}</small></li>
+          <li id={`code-suggestion-${i}`} role="option" aria-selected={i === chosen} class={{ on: i === chosen }} {@attach keepInView(i === chosen)} onmousedown={(e) => e.preventDefault()} onclick={() => accept(item)}><span>{item.label}</span><small>{item.note}</small></li>
         {/each}
       </ul>
     {/if}

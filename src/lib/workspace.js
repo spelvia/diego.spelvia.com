@@ -2,7 +2,11 @@
 // saved yet, and helpers for the file tree and search.
 import { cleanFiles, cleanPath } from './code.js';
 
-const KEY = 'pandora.tabs', MAX_TABS = 30, MAX_FOUND = 200;
+export const TABS_KEY = 'pandora.tabs';
+const KEY = TABS_KEY, MAX_TABS = 30, MAX_FOUND = 200;
+
+// While the page is open, by path: undo steps, and where the caret was.
+export const histories = new Map(), places = new Map();
 
 /** { open: [path], drafts: { path: text } } */
 export function cleanWork(v) {
@@ -14,7 +18,7 @@ export function loadWork(storage) {
 }
 /** false when the browser would not keep it. */
 export function storeWork(storage, work) {
-  try { storage.setItem(KEY, JSON.stringify(work)); return true; } catch { return false; }
+  try { storage.setItem(KEY, JSON.stringify({ open: work.open, drafts: work.drafts })); return true; } catch { return false; }
 }
 
 /** Paths as the rows of a tree: folders first, each once. [{ path, name, depth, folder }] */

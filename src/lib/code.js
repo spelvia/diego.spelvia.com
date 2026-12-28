@@ -1,9 +1,10 @@
 // IDE mode: the Pandora file behind a photo's look. The language and its engine
 // are the package pandorabox; this is the glue between it and the editor.
 //
-// code: { file, text, values, look } or null. values: what the file's own
+// code: { file, text, values, look, known } or null. values: what the file's own
 // sliders are set to. look: the settings when text and sliders last agreed. While
-// the text has mistakes the photo keeps that look.
+// the text has mistakes the photo keeps that look. known: marks of the saved
+// texts of this file that the photo has had, so a newer one is not replaced unasked.
 import { LIMITS, compile, resolvePath, update, write } from 'pandorabox';
 import { NEUTRAL_LOOK, cleanLook, sameLook } from './presets.js';
 import { readMetadata } from './metadata.js';
@@ -13,10 +14,18 @@ export const UNTITLED = 'photo.yaml';
 export const MAX_TEXT = LIMITS.fileSize;
 const MAX_FILES = 100;
 
-/** A file name typed by someone, or null. */
+/** A file name typed by someone, or null. Cleaning a clean one changes nothing. */
 export function cleanPath(v) {
-  const p = resolvePath('x', String(v ?? '').normalize('NFC').replace(/\p{C}/gu, '').trim().slice(0, 100));
-  return p && (/\.ya?ml$/i.test(p) ? p : `${p}.yaml`);
+  const typed = String(v ?? '').normalize('NFC').replace(/\p{C}/gu, '').trim(), ext = /\.ya?ml$/i.exec(typed)?.[0] ?? '.yaml';
+  const p = resolvePath('x', (/\.ya?ml$/i.test(typed) ? typed.slice(0, -ext.length) : typed).slice(0, 100 - ext.length));
+  return p && p + ext;
+}
+
+/** A short number for a text, to tell whether a saved file is still the one a photo knows. */
+export function mark(t) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193);
+  return h >>> 0;
 }
 
 const cleanValues = (v) => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).slice(0, LIMITS.values)
@@ -25,7 +34,8 @@ const cleanValues = (v) => Object.fromEntries(Object.entries(v && typeof v === '
 /** Stored code is checked like any other input. */
 export function cleanCode(c) {
   if (typeof c?.text !== 'string' || c.text.length > MAX_TEXT) return null;
-  return { file: cleanPath(c.file) ?? UNTITLED, text: c.text, values: cleanValues(c.values), look: cleanLook(c.look) };
+  return { file: cleanPath(c.file) ?? UNTITLED, text: c.text, values: cleanValues(c.values), look: cleanLook(c.look),
+    known: (Array.isArray(c.known) ? c.known : []).slice(0, 4).filter((n) => Number.isInteger(n) && n >= 0 && n < 2 ** 32) };
 }
 
 const fits = (d, v) => (d.type === 'number' ? Number.isFinite(v) && v >= d.min && v <= d.max : d.type === 'yes/no' ? typeof v === 'boolean' : typeof v === 'string' && (!d.options || d.options.includes(v)));

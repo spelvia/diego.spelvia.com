@@ -1,13 +1,13 @@
 <script>
   // The menu bar. menus: [[name, [{ label, note, run, href, off, on } or null for a line]]]
   import { tick } from 'svelte';
-  let { menus } = $props();
+  let { menus, onpicked } = $props();
   let open = $state(-1), bar;
 
   const items = () => [...bar.querySelectorAll('[role=menu] > :not(:disabled):not(hr)')];
   async function show(i, focus = false) { open = i; await tick(); (focus ? items()[0] : bar.querySelectorAll('.top')[i])?.focus(); }
   function close(back) { const i = open; open = -1; if (back) bar.querySelectorAll('.top')[i]?.focus(); }
-  function pick(o) { close(); o.run?.(); }
+  function pick(o) { close(); o.run?.(); onpicked?.(); }
   function key(e) {
     if (e.key === 'Tab') { close(); return; }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -32,7 +32,7 @@
 <div class="menus" role="menubar" aria-label="Menu" bind:this={bar} onkeydown={key}>
   {#each menus as [name, list], i (name)}
     <div class="menu">
-      <button class={['top', { on: open === i }]} role="menuitem" aria-haspopup="menu" aria-expanded={open === i} onclick={() => (open === i ? close() : show(i))} onpointerenter={() => { if (open >= 0) show(i); }}>{name}</button>
+      <button class={['top', { on: open === i }]} role="menuitem" aria-haspopup="menu" aria-expanded={open === i} onclick={() => (open === i ? close() : show(i))} onpointerenter={(e) => { if (open >= 0 && e.pointerType === 'mouse') show(i); }}>{name}</button>
       {#if open === i}
         <div class="list" role="menu" aria-label={name}>
           {#each list as o, k (k)}

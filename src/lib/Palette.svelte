@@ -22,7 +22,7 @@
   <input type="text" autofocus bind:value={words} oninput={() => (chosen = 0)} onkeydown={key} placeholder="Go to a file or run a command" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-activedescendant={found.length ? `palette-${chosen}` : undefined} aria-label="File or command" autocomplete="off" autocapitalize="off" spellcheck="false" />
   <ul id="palette-list" role="listbox" aria-label="Results">
     {#each found as o, i (o.label)}
-      <li id={`palette-${i}`} role="option" aria-selected={i === chosen} class={{ on: i === chosen }} {@attach keepInView(i === chosen)} onpointerdown={(e) => { e.preventDefault(); pick(o); }}><span>{o.label}</span><small>{o.note}</small></li>
+      <li id={`palette-${i}`} role="option" aria-selected={i === chosen} class={{ on: i === chosen }} {@attach keepInView(i === chosen)} onmousedown={(e) => e.preventDefault()} onclick={() => pick(o)}><span>{o.label}</span><small>{o.note}</small></li>
     {:else}<li class="none">Nothing with that name.</li>{/each}
   </ul>
 </dialog>

@@ -34,7 +34,7 @@
   import Menus from './lib/Menus.svelte';
   import Palette from './lib/Palette.svelte';
   import Values from './lib/Values.svelte';
-  import { loadWork } from './lib/workspace.js';
+  import { TABS_KEY, loadWork } from './lib/workspace.js';
   import { EXAMPLES } from './lib/examples.js';
   import { MAX_TEXT, UNTITLED, cleanPath, codeFor, factsOf, followSliders, loadFiles, refit, runCode } from './lib/code.js';
 
@@ -65,7 +65,7 @@
   let code = $state.raw(null); // the Pandora file behind the sliders, see code.js; replaced, never changed in place
   let facts = $state.raw({}); // what formulas can ask about this photo
   let files = $state.raw({}); // your Pandora files: { path: text }
-  let work = $state.raw({ open: [], drafts: {} }); // open tabs and unsaved text of IDE mode, see workspace.js
+  let work = $state.raw({ open: [], drafts: {}, active: null, unkept: false }); // open tabs and unsaved text of IDE mode, see workspace.js
   let bar = $state.raw(null); // what IDE mode says in the status bar
   let previewW = $state(38); // width of the photo in IDE mode, in %
   let ide = $state(false); // IDE mode, instead of the sliders ("Manual")
@@ -158,7 +158,7 @@
     } catch { /* storage blocked */ }
     try { ide = localStorage.getItem('pandora.mode') === 'ide'; } catch { /* storage blocked */ }
     files = loadFiles(localStorage);
-    work = loadWork(localStorage);
+    work = { ...work, ...loadWork(localStorage) };
     copied = loadCopied(localStorage);
     // Resolves once the offline copy is saved (see main.js).
     navigator.serviceWorker?.ready.then(() => (offline = true));
@@ -180,8 +180,9 @@
     masks = v.masks;
     spots = v.spots;
     applied = v.applied;
-    code = v.code ?? null;
-    committed = s;
+    // What is saved on the shelf does not go back with undo, so neither does what the photo knows of it.
+    code = v.code && code?.file === v.code.file ? { ...v.code, known: code.known } : v.code ?? null;
+    committed = snapshot();
   }
   function commit() {
     clearTimeout(typing);
@@ -384,7 +385,7 @@
   }
 
   // Edits that nothing holds: ask before the page closes.
-  function beforeUnload(e) { if (task || (img && unsaved) || photos.some((p) => p.unsaved)) e.preventDefault(); }
+  function beforeUnload(e) { if (task || work.unkept || (img && unsaved) || photos.some((p) => p.unsaved)) e.preventDefault(); }
   // A phone may drop a background page without closing it properly.
   function onHide() {
     if (document.visibilityState === 'visible') refresh();
@@ -960,7 +961,7 @@
   let typing = 0;
   /** New text or values. The photo follows at once; undo gets a step after a pause. */
   function setCode(text, patch) {
-    const next = { ...(code ?? { file: UNTITLED, values: {}, look: $state.snapshot(adj) }), text, ...patch };
+    const next = { ...(code ?? { file: UNTITLED, values: {}, look: $state.snapshot(adj), known: [] }), text, ...patch };
     const { look } = runCode(next, facts, shelf);
     if (look) { next.look = look; adj = structuredClone(look); applied = null; }
     code = next;
@@ -973,13 +974,20 @@
     if (from.size > MAX_TEXT * 4) { error = `${from.name} is too large for a Pandora file.`; return; }
     useCode(cleanPath(from.name) ?? UNTITLED, await from.text());
   }
-  function useCode(path, text) {
+  function useCode(path, text, known = []) {
     if (text.length > MAX_TEXT) { error = `${path} is too large for a Pandora file.`; return; }
     if (!img) { notice = 'Open a photo first, then its code.'; return; }
     commit();
     setIde(true);
-    setCode(text.replace(/\r\n?/g, '\n').replace(/^\uFEFF/, ''), { file: path, values: {} });
+    setCode(text.replace(/\r\n?/g, '\n').replace(/^\uFEFF/, ''), { file: path, values: {}, known });
     commit();
+  }
+  /** The photo's code was saved: not an edit, so no undo step. */
+  function setKnown(known) {
+    commit();
+    code = { ...code, known };
+    committed = snapshot();
+    changed();
   }
   /** A file this photo's code extends was saved. */
   function filesChanged() {
@@ -1193,9 +1201,9 @@
     // Text fields keep their own undo and typing keys.
     if (e.target instanceof HTMLInputElement && e.target.type === 'text' && !(mod && ['s', 'o'].includes(e.key.toLowerCase()))) return;
     if (e.target instanceof HTMLSelectElement && !mod) return; // typing picks an option there
-    if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (grid) { if (!e.shiftKey) undoBatch(); } else e.shiftKey ? redo() : undo(); }
+    if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (grid) { if (!e.shiftKey) undoBatch(); } else e.shiftKey ? forward() : back(); }
     else if (mod && grid && e.key.toLowerCase() === 'a') { e.preventDefault(); selectAll(); }
-    else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); if (!grid) redo(); }
+    else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); if (!grid) forward(); }
     else if (mod && e.key.toLowerCase() === 'p') { e.preventDefault(); palette = true; }
     else if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); fileInput?.click(); }
     else if (mod && e.key.toLowerCase() === 's') {
@@ -1251,6 +1259,10 @@
   let workbench = $state(); // IDE mode, while it is on screen
   const editing = $derived(!!img && !grid && !busy);
   const inIde = $derived(ide && !!img && !grid);
+  // With a file in front, undo is about that file.
+  const inFile = $derived(inIde && !!bar?.file);
+  const back = () => (inFile ? workbench.act('undo') : grid ? undoBatch() : undo()), forward = () => (inFile ? workbench.act('redo') : redo());
+  const canBack = $derived(inFile ? bar.past : grid ? !!undone && !busy : past.length > 0 && mode !== 'crop'), canForward = $derived(inFile ? bar.future : !grid && future.length > 0 && mode !== 'crop');
   const menus = $derived.by(() => {
     const no = !editing || mode === 'crop', act = (label, name, note, off = false) => ({ label, note, off, run: () => workbench?.act(name) });
     return [
@@ -1261,8 +1273,8 @@
         null, { label: 'Export the photo…', note: inIde ? '' : `${MOD}+S`, run: () => setTab('export'), off: !editing },
       ]],
       ['Edit', [
-        { label: inIde ? 'Undo on the photo' : 'Undo', note: `${MOD}+Z`, run: () => (grid ? undoBatch() : undo()), off: grid ? !undone || busy : !past.length || no },
-        { label: inIde ? 'Redo on the photo' : 'Redo', note: `Shift+${MOD}+Z`, run: redo, off: !future.length || no },
+        { label: 'Undo', note: `${MOD}+Z`, run: back, off: !canBack },
+        { label: 'Redo', note: `Shift+${MOD}+Z`, run: forward, off: !canForward },
         null, { label: 'Copy settings', run: copyLook, off: no || sameLook(adj, NEUTRAL_LOOK) }, { label: 'Paste settings', run: pasteLook, off: no || !copied }, { label: 'Reset all', run: resetAll, off: no },
       ]],
       ['View', [
@@ -1288,6 +1300,13 @@
 
   const cancelTask = () => { if (task) task = { ...task, stopping: true }; };
 
+  /** Another browser tab stored something. The open tabs are each window's own. */
+  function onStorage(e) {
+    if (e.key === 'pandora.copied') copied = loadCopied(localStorage);
+    else if (e.key === 'pandora.files') files = loadFiles(localStorage);
+    else if (e.key === TABS_KEY && !work.unkept) work = { ...work, drafts: loadWork(localStorage).drafts };
+  }
+
   function onKeyUp(e) { if (e.key === '\\') comparing = false; }
 </script>
 
@@ -1295,7 +1314,7 @@
   onkeydown={onKey}
   onkeyup={onKeyUp}
   onpaste={onPaste}
-  onstorage={(e) => { if (e.key === 'pandora.copied') copied = loadCopied(localStorage); }}
+  onstorage={onStorage}
   onbeforeunload={beforeUnload}
   ondragover={(e) => { e.preventDefault(); dragging = true; }}
   ondragleave={(e) => { if (!e.relatedTarget) dragging = false; }}
@@ -1366,7 +1385,7 @@
   <header>
     <div class="brand">
       <span class="wordmark">Pandora</span>
-      {#if !narrow}<Menus {menus} />{/if}
+      {#if !narrow}<Menus {menus} onpicked={() => workbench?.refocus()} />{/if}
     </div>
     <button class="command wide-only" onclick={() => (palette = true)} title={`Go to a file or command (${MOD}+P)`} aria-label="Go to a file or command">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6" /><path d="m14.5 14.5 6 6" /></svg>
@@ -1374,8 +1393,8 @@
     </button>
     <nav aria-label="File">
       <button class="pill" onclick={() => fileInput.click()} disabled={busy} title={`Open photos (${MOD}+O)`}>Open</button>
-      <button class="pill ghost icon" onclick={() => (grid ? undoBatch() : undo())} disabled={grid ? !undone || busy : !past.length || mode === 'crop'} aria-label="Undo" title="Undo (Cmd/Ctrl+Z)"><svg class="wide-only" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 3.5 9.5 8 14M4 9.5h10a5.5 5.5 0 0 1 0 11H9" /></svg><span class="narrow-only">Undo</span></button>
-      <button class="pill ghost icon" onclick={redo} disabled={grid || !future.length || mode === 'crop'} aria-label="Redo" title="Redo (Shift+Cmd/Ctrl+Z)"><svg class="wide-only" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4.5 4.5L16 14M20 9.5H10a5.5 5.5 0 0 0 0 11h5" /></svg><span class="narrow-only">Redo</span></button>
+      <button class="pill ghost icon" onclick={back} disabled={!canBack} aria-label="Undo" title="Undo (Cmd/Ctrl+Z)"><svg class="wide-only" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 3.5 9.5 8 14M4 9.5h10a5.5 5.5 0 0 1 0 11H9" /></svg><span class="narrow-only">Undo</span></button>
+      <button class="pill ghost icon" onclick={forward} disabled={!canForward} aria-label="Redo" title="Redo (Shift+Cmd/Ctrl+Z)"><svg class="wide-only" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4.5 4.5L16 14M20 9.5H10a5.5 5.5 0 0 0 0 11h5" /></svg><span class="narrow-only">Redo</span></button>
       <div class="modes wide-only" role="group" aria-label="Mode">
         <button class={{ on: !ide }} aria-pressed={!ide} disabled={!img || grid} onclick={() => setIde(false)} title="Edit with sliders (I)">Manual</button>
         <button class={{ on: ide }} aria-pressed={ide} disabled={!img || grid} onclick={() => setIde(true)} title="Edit as code (I)">IDE</button>
@@ -1491,10 +1510,10 @@
           <p class="fine"><a href="/licenses.txt">Open-source licences</a></p>
         </div>
       {:else if ide}
-        <Ide bind:this={workbench} bind:palette file={code?.file ?? UNTITLED} text={codeText} {ran} values={ran.values} {facts} {stale} {narrow} bind:files bind:work bind:bar
+        <Ide bind:this={workbench} bind:palette file={code?.file ?? UNTITLED} text={codeText} known={code?.known ?? []} locked={opening} {ran} values={ran.values} {facts} {stale} {narrow} bind:files bind:work bind:bar
           {commands}
           onchange={setCode} onvalue={setValue} oncommit={commit}
-          onimport={openCode} onuse={useCode} onsaved={filesChanged} onfresh={() => { code = null; commit(); }} onundo={() => { commit(); undo(); }} onredo={redo}
+          onimport={openCode} onuse={useCode} onknown={setKnown} onsaved={filesChanged} onfresh={() => { code = null; commit(); }} onundo={() => { commit(); undo(); }} onredo={redo}
           onnotice={(m) => { notice = m; error = ''; }} onerror={(m) => (error = m)} />
       {:else if tab === 'presets'}
         <div class="block">
