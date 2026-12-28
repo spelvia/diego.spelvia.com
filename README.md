@@ -26,7 +26,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 
 ## Security model
 
-- **The page has no network.** CSP `default-src 'none'; connect-src 'none'`: the page cannot make requests, even if a dependency were compromised. Scripts, styles and fonts are `'self'` only; no inline code, no `eval`, no WebAssembly.
+- **The page has no network.** CSP `default-src 'none'; connect-src 'none'`: the page's code cannot make requests. This is a second line of defence, not proof against hostile code in a dependency: such code could still open an address with something in it. Scripts, styles and fonts are `'self'` only; no inline code, no `eval`, no WebAssembly.
 - **Two workers have their own, narrower-purpose CSP** (`public/_headers`):
   - `/raw/*` decodes RAW. It is the only place WebAssembly may run. It can load files from this site only, and is terminated after each photo.
   - `/sw.js` saves the app's own files for offline use. It never sees photos.

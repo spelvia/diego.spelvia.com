@@ -307,3 +307,23 @@ test('workbench', async ({ app }) => {
   });
   noErrors();
 });
+
+// A file from a stranger can name its values as it likes.
+test('values named like what every object has', async ({ app }) => {
+  const { page, step, open, has, value, slide, photo, reopen, noErrors } = app;
+  const NAMES = ['constructor', 'toString', 'valueOf', 'hasOwnProperty'];
+  await open(photo); await page.click('IDE'); await page.settle();
+  await step('each gets its slider, with the value the file gives', async () => {
+    await page.eval("(() => { const f = document.querySelector('.editor textarea'); f.focus(); f.select(); })()");
+    await page.send('Input.insertText', { text: whole(`values:\n${NAMES.map((n, i) => `  ${n}: ${i + 1}\n`).join('')}look:\n  contrast: = values.constructor\n`) });
+    await page.settle();
+    for (const [i, n] of NAMES.entries()) { assert.ok(await has(`#value-${n}`), n); assert.equal(await value(`value-${n}`), i + 1); }
+    noErrors();
+  });
+  await step('moving one works, also after a reload', async () => {
+    await slide('value-constructor', 30); await page.settle(); assert.equal(await value('value-constructor'), 30);
+    await reopen(); await page.wait("document.querySelector('#value-constructor')", 'the values');
+    assert.equal(await value('value-constructor'), 30); assert.equal(await value('value-toString'), 2);
+    noErrors();
+  });
+});
