@@ -69,6 +69,7 @@
   let work = $state.raw({ open: [], drafts: {}, active: null, unkept: false }); // open tabs and unsaved text of IDE mode, see workspace.js
   let bar = $state.raw(null); // what IDE mode says in the status bar
   let previewW = $state(38); // width of the photo in IDE mode, in %
+  let vim = $state(false); // Vim keys in the editor of IDE mode
   let ide = $state(false); // IDE mode, instead of the sliders ("Manual")
   let pointer = $state.raw(null); // the mouse over the stage, for the brush outline
 
@@ -157,7 +158,7 @@
       const s = localStorage.getItem('pandora.sort');
       if (SORTS.some(([k]) => k === s)) sort = s;
     } catch { /* storage blocked */ }
-    try { ide = localStorage.getItem('pandora.mode') === 'ide'; } catch { /* storage blocked */ }
+    try { ide = localStorage.getItem('pandora.mode') === 'ide'; vim = localStorage.getItem('pandora.vim') === 'on'; } catch { /* storage blocked */ }
     files = loadFiles(localStorage);
     work = { ...work, ...loadWork(localStorage) };
     copied = loadCopied(localStorage);
@@ -198,7 +199,8 @@
     if (applied && !sameLook(adj, scaleLook(applied.look, applied.amount / 100))) applied = null;
     const now = snapshot();
     if (now === committed) return;
-    past = [...past.slice(-99), committed];
+    if (!joins) past = [...past.slice(-99), committed]; // else it is more of the last step
+    joins = false;
     future = [];
     committed = now;
     changed();
@@ -993,9 +995,11 @@
     try { localStorage.setItem('pandora.mode', on ? 'ide' : 'manual'); } catch { /* storage blocked */ }
   }
 
-  let typing = 0;
+  let typing = 0, joins = false;
   /** Other files, text or values. The photo follows at once; undo gets a step after a pause. */
-  function setCode(files) {
+  function setCode(files, how) {
+    if (how === 'step') commit();
+    if (how !== 'join') joins = false; else if (!typing) joins = past.length > 0;
     const r = runCode(files, facts, shelf, spare), next = { files, look: code?.look ?? $state.snapshot(adj), masks: code?.masks ?? [] };
     if (r.look) {
       if (!sameLook(adj, r.look)) applied = null;
@@ -1014,7 +1018,7 @@
     typing = setTimeout(commit, 600);
   }
   /** Changes one of the photo's files. */
-  const editCode = (file, patch) => setCode(codeFiles.map((f) => (f.file === file ? { ...f, ...patch } : f)));
+  const editCode = (file, patch, how) => setCode(codeFiles.map((f) => (f.file === file ? { ...f, ...patch } : f)), how);
   const setValue = (file, k, v) => editCode(file, { values: { ...codeFiles.find((f) => f.file === file)?.values, [k]: v } });
   /** by: places to move a preset, a later one wins. null takes the file off the photo. */
   function moveCode(file, by) {
@@ -1068,6 +1072,10 @@
   function dragKey(e) {
     const by = { ArrowLeft: 2, ArrowRight: -2 }[e.key];
     if (by) { e.preventDefault(); e.stopPropagation(); setPreviewW(previewW + by); }
+  }
+  function setVim(on) {
+    vim = on;
+    try { localStorage.setItem('pandora.vim', on ? 'on' : ''); } catch { /* storage blocked */ }
   }
   const isCode = (f) => /\.ya?ml$/i.test(f.name);
 
@@ -1340,7 +1348,7 @@
       ]],
       ['View', [
         { label: 'Manual', note: 'I', on: !ide, run: () => setIde(false), off: !editing }, { label: 'IDE', note: 'I', on: ide, run: () => setIde(true), off: !editing },
-        ...(inIde ? [null, act('Side bar', 'side', `${MOD}+B`)] : []),
+        ...(inIde ? [null, act('Side bar', 'side', `${MOD}+B`), ...(narrow ? [] : [{ label: 'Vim keys', on: vim, run: () => setVim(!vim) }])] : []),
         null, { label: 'Before and after', note: 'Y', on: split, run: () => (split = !split), off: no }, { label: 'Show clipping', note: 'J', on: clip, run: () => (clip = !clip), off: no },
         null, { label: 'Zoom in', note: '+', run: () => zoomBy(1.5), off: no }, { label: 'Zoom out', note: '-', run: () => zoomBy(1 / 1.5), off: no || !zoom }, { label: zoom ? 'Fit on screen' : 'Zoom to 100%', note: 'Z', run: () => toggleZoom(), off: no },
       ]],
@@ -1357,7 +1365,7 @@
     ];
   });
   // Everything the menus can do now, for the palette.
-  const commands = $derived(menus.flatMap(([, list]) => list).filter((o) => o?.run && !o.off && !/^Go to a file/.test(o.label)).map(({ label, note = '', run }) => ({ label: `> ${label.replace('…', '')}`, note, run })));
+  const commands = $derived(menus.flatMap(([, list]) => list).filter((o) => o?.run && !o.off && !/^Go to a file/.test(o.label)).map(({ label, note = '', run, on }) => ({ label: `> ${label.replace('…', '')}`, note: note || (on === undefined ? '' : on ? 'on' : 'off'), run })));
 
   const cancelTask = () => { if (task) task = { ...task, stopping: true }; };
 
@@ -1573,7 +1581,7 @@
         </div>
       {:else if ide}
         <Ide bind:this={workbench} bind:palette applied={codeFiles} locked={busy} {ran} {facts} stale={stale && !shaping} {narrow} bind:files bind:work bind:bar
-          {commands}
+          {commands} {vim}
           onchange={editCode} onmove={moveCode} onvalue={setValue} oncommit={commit}
           onimport={openCode} onuse={useCode} onknown={setKnown} onsaved={filesChanged} onfresh={() => { code = freshCode($state.snapshot(adj), masks, facts); commit(); }} onundo={() => { commit(); undo(); }} onredo={redo}
           onnotice={(m) => { notice = m; error = ''; }} onerror={(m) => (error = m)} />
@@ -1709,7 +1717,7 @@
       {#if img}{img.name}.{img.ext ?? img.format} &middot; {img.bitmap.width}×{img.bitmap.height}{:else}No image{/if}
     </span>
     <span role="status" aria-live="polite" class={{ err: error }}>{error || notice || (adding ? `Adding ${Math.min(adding.done + 1, adding.total)} of ${adding.total}…` : '')}</span>
-    {#if ide && img && !grid && bar}<span class="wide-only marks"><span>{bar.problems} {bar.problems === 1 ? 'problem' : 'problems'}</span><span>Ln {bar.line}, Col {bar.column}</span><span>pandora/v1</span></span>{/if}
+    {#if ide && img && !grid && bar}<span class="wide-only marks">{#if bar.vim}<span class="vim" aria-live="polite">{bar.vim.mode === 'lines' ? 'visual line' : bar.vim.mode}</span><span class="keys" aria-hidden="true">{bar.vim.keys}</span>{/if}<span>{bar.problems} {bar.problems === 1 ? 'problem' : 'problems'}</span><span>Ln {bar.line}, Col {bar.column}</span><span>pandora/v1</span></span>{/if}
     {#if error}<button class="link" onclick={() => (error = '')}>Dismiss</button>{/if}
     <button class="link wide-only" onclick={() => (help = true)}>Shortcuts</button>
     <span class="fine">{offline ? 'Ready offline. ' : ''}No uploads, no tracking.</span>
