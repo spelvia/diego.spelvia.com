@@ -1725,4 +1725,4 @@
 </div>
 
 {#if palette && !inIde}<Palette items={commands} onclose={() => (palette = false)} />{/if}
-{#if help}<Shortcuts onclose={() => (help = false)} />{/if}
+{#if help}<Shortcuts onclose={() => { help = false; workbench?.refocus(); }} />{/if}

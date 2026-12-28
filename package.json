@@ -1,7 +1,7 @@
 {
   "name": "pandora.frandika.com",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "description": "Client-side photo editor. Images never leave the device.",
   "scripts": {
