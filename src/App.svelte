@@ -35,7 +35,7 @@
   import Tour from './lib/Tour.svelte';
   import { IDE_STEPS, STEPS, tourEnded, tourStarted, wantsIdeTour, wantsTour } from './lib/tour.js';
   import { samplePhoto } from './lib/sample.js';
-  import { MAX_MANIFEST, isManifest, manifestOf, openManifest, sha256 } from './lib/manifest.js';
+  import { MAX_MANIFEST, STORE, isManifest, manifestFor, manifestOf, openManifest, sha256 } from './lib/manifest.js';
   import Ide from './lib/Ide.svelte';
   import Menus from './lib/Menus.svelte';
   import Palette from './lib/Palette.svelte';
@@ -116,6 +116,7 @@
   let scale = $state(1);
   let colours = $state('photo'); // or 'srgb'
   let metaMode = $state('strip'); // 'strip' | 'noloc' | 'all'
+  let storing = $state(false); // also put the manifest in the exported photo
   let outName = $state('');
   let offline = $state(false);
 
@@ -173,6 +174,7 @@
     try {
       const m = localStorage.getItem('pandora.metadata');
       if (META.some(([k]) => k === m)) metaMode = m;
+      storing = localStorage.getItem('pandora.manifest') === 'on';
       const s = localStorage.getItem('pandora.sort');
       if (SORTS.some(([k]) => k === s)) sort = s;
     } catch { /* storage blocked */ }
@@ -601,7 +603,7 @@
     problems(failed, 'changed back');
   }
 
-  const settings = () => ({ format, quality: quality / 100, scale, metaMode, colours });
+  const settings = () => ({ format, quality: quality / 100, scale, metaMode, colours, store: storing });
   async function exportChosen(share = false) {
     if (busy || !chosen.length) return;
     if (share && readyFiles) return shareFiles(readyFiles);
@@ -637,7 +639,7 @@
     }
   }
   // Any change makes prepared files stale.
-  $effect(() => { chosen; format; quality; scale; metaMode; colours; readyFiles = null; });
+  $effect(() => { chosen; format; quality; scale; metaMode; colours; storing; readyFiles = null; });
 
   let anchor = null; // the last one selected, for Shift
   function select(id, range = false) {
@@ -708,6 +710,7 @@
       photos = [...photos, p];
       saveNow();
       notice = loaded.note ?? '';
+      if (loaded.manifest) notice += `${notice && ' '}This photo holds a manifest of how it was made. You can use it under Export.`;
       if (loaded.downscaled) notice += `${notice && ' '}Large image (${loaded.original.w}×${loaded.original.h}) scaled to ${loaded.bitmap.width}×${loaded.bitmap.height} to fit this device.`;
       return '';
     } catch (e) {
@@ -1088,7 +1091,7 @@
     workbench?.add(path === UNTITLED ? 'pipeline.yaml' : path, text);
   }
   /** A manifest goes on the photo it was made for: the open one, or one of the library with its name. */
-  async function useManifest(name, text) {
+  async function useManifest(name, text, inPhoto = false) {
     error = notice = '';
     let m;
     try { m = openManifest(text, name); } catch (e) { error = e.message; return; }
@@ -1122,7 +1125,7 @@
     quality = how.quality ?? quality;
     setMetaMode(img.meta ? how.metaMode : 'strip');
     commit();
-    notice = `${name} is on the photo now. Undo takes it back.`;
+    notice = inPhoto ? `The edits from ${name} are on ${m.photo.file} now. Undo takes them back.` : `${name} is on the photo now. Undo takes it back.`;
   }
   async function saveManifest() {
     if (!img || busy) return;
@@ -1196,6 +1199,11 @@
     adj = mine(scaleLook(applied.look, amount / 100));
   }
 
+  function setStoring(on) {
+    storing = on;
+    try { localStorage.setItem('pandora.manifest', on ? 'on' : ''); } catch { /* storage blocked */ }
+  }
+  const useStored = () => useManifest(session.file.name, img.manifest, true);
   function setMetaMode(m) {
     metaMode = m;
     try { localStorage.setItem('pandora.metadata', m); } catch { /* storage blocked */ }
@@ -1321,7 +1329,7 @@
 
   // Any edit makes a prepared share file stale.
   $effect(() => {
-    $state.snapshot(adj); $state.snapshot(geo); masks; spots; format; quality; scale; img; metaMode; colours; outName;
+    $state.snapshot(adj); $state.snapshot(geo); masks; spots; format; quality; scale; img; metaMode; colours; storing; outName;
     pendingShare = null;
   });
 
@@ -1354,9 +1362,11 @@
     busy = true;
     error = notice = '';
     try {
-      const { blob, ext, kept: held, smaller } = await exportPhoto(img, { adj: $state.snapshot(adj), geo: $state.snapshot(geo), masks, spots, code }, settings());
-      const kept = { none: ' This photo had no metadata to keep.', location: ' It includes the location.' }[held] ?? '';
-      const filename = `${outputName(outName) || `${img.name}-pandora`}.${ext}`;
+      const edits = { adj: $state.snapshot(adj), geo: $state.snapshot(geo), masks, spots, code }, how = settings(), stem = outputName(outName) || `${img.name}-pandora`;
+      const own = how.store ? await manifestFor(session.file, session.file.name, img, facts, edits, how, stem) : null;
+      const { blob, ext, kept: held, smaller } = await exportPhoto(img, edits, { ...how, manifest: own?.text });
+      const kept = ({ none: ' This photo had no metadata to keep.', location: ' It includes the location.' }[held] ?? '') + (own ? ` Its manifest is in it.${own.left.map((l) => ` ${l}`).join('')}` : '');
+      const filename = `${stem}.${ext}`;
       if (share) return new File([blob], filename, { type: blob.type });
       download(blob, filename);
       await saveNow(); // an edit from just before may still wait for it
@@ -1450,6 +1460,7 @@
         ...(inIde ? [null, act('New file', 'new'), act('Import a file…', 'import'), act('Add starter files', 'starter'), act('Save', 'save', `${MOD}+S`), act('Save as…', 'saveAs', `Shift+${MOD}+S`), act('Download this file', 'download')] : []),
         null, { label: 'Export the photo…', note: inIde ? '' : `${MOD}+S`, run: () => setTab('export'), off: !editing },
         { label: 'Save the manifest', run: saveManifest, off: !editing },
+        ...(editing && img?.manifest ? [{ label: 'Use the manifest in this photo', run: useStored, off: busy }] : []),
       ]],
       ['Edit', [
         { label: 'Undo', note: `${MOD}+Z`, run: back, off: !canBack },
@@ -1490,6 +1501,7 @@
     setUi(FIRST);
     setVim(false);
     setMetaMode('strip');
+    setStoring(false);
     setSort('added');
     folded = { ...FOLDED };
     previewW = 38;
@@ -1619,12 +1631,16 @@
     </div>
     <p class="fine">{grid ? META_MANY[metaMode] : metaNote}</p>
   </div>
+  <div class="field">
+    <label class="check"><input type="checkbox" checked={storing} onchange={(e) => setStoring(e.currentTarget.checked)} /><span>{STORE}</span></label>
+    <p class="fine">Everyone who gets the file can then read your edits and the name of the original photo. To make the picture again, you still need that original.</p>
+  </div>
 {/snippet}
 
 {#snippet device(tools = true)}
   <div class="block">
     <p class="kicker">This device</p>
-    <label class="check">
+    <label class="check keeps">
       <input type="checkbox" checked={autosave} onchange={(e) => toggleAutosave(e.currentTarget)} />
       <span>Keep my photos and their edits</span>
     </label>
@@ -1917,6 +1933,10 @@
             <span>Manifest</span>
             <button class="pill wide" onclick={saveManifest} disabled={busy}>Save manifest</button>
             <p class="fine">A small text file with everything you did to this photo. Open it here to get your edits back, or make the picture in a terminal with Pandorabox. It needs the original photo.</p>
+            {#if img.manifest}
+              <button class="pill wide" onclick={useStored} disabled={busy}>Use the manifest in this photo</button>
+              <p class="fine">This photo says how it was made. This opens the original from your library, with those edits on it. The original has to be in the library.</p>
+            {/if}
           </div>
         </div>
 

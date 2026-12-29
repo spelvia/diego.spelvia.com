@@ -59,6 +59,17 @@ export async function manifestOf({ adj, geo, masks, spots, code }, photo, settin
   return { text, left };
 }
 
+/**
+ * The same to store in the picture itself. That needs the photo's own details as little
+ * as the picture does: without its metadata, the exposure stays out too.
+ * loaded: see loadImage(); file: the original.
+ */
+export async function manifestFor(file, name, { bitmap, original, format }, facts, edits, settings, stem) {
+  const photo = { name: name || 'photo', bytes: await file.arrayBuffer(), format, w: original.w, h: original.h, wide: (bitmap.space ?? 'srgb') !== 'srgb', facts: settings.metaMode === 'strip' ? {} : facts };
+  try { return await manifestOf(edits, photo, settings, stem); } catch (e) { throw new Error(`Not exported, because its manifest cannot be stored: ${e.message} Or turn off "${STORE}".`); }
+}
+export const STORE = 'Store the manifest in the photo';
+
 /** About how many pixels the brushes of a photo look at, see paint(). strokes: [{ r, pts }]. */
 function work(strokes) {
   let sum = 0;

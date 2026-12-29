@@ -73,9 +73,9 @@ test('sorting', async ({ app }) => {
 
   await step('new photos clear the filter; marks work without storage too', async () => {
     await choose('Stars', 4); assert.equal(await names(), 'c.jpg'); await page.files('input[accept*=".dng"]', files.slice(1, 3)); await page.wait("document.querySelectorAll('.pic').length === 4", 'all four'); await idle();
-    if (await has('.gallery')) await press('g'); await page.click('Export'); await page.eval("document.querySelector('.check input').click()"); await sleep(400); await page.files('input[accept*=".dng"]', files); await page.wait("document.querySelectorAll('.pic').length === 4", 'four again'); await idle();
+    if (await has('.gallery')) await press('g'); await page.click('Export'); await page.eval("document.querySelector('.keeps input').click()"); await sleep(400); await page.files('input[accept*=".dng"]', files); await page.wait("document.querySelectorAll('.pic').length === 4", 'four again'); await idle();
     const asks = () => page.eval("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()");
-    await go('b.jpg'); assert.equal(await asks(), false); await digit(3); assert.equal(await asks(), true, 'stars would be lost'); await page.click('Export'); await page.eval("document.querySelector('.check input').click()"); await sleep(900); await soon(async () => assert.match(await stored(), /b\.jpg,3,0,0/)); assert.equal(await asks(), false);
+    await go('b.jpg'); assert.equal(await asks(), false); await digit(3); assert.equal(await asks(), true, 'stars would be lost'); await page.click('Export'); await page.eval("document.querySelector('.keeps input').click()"); await sleep(900); await soon(async () => assert.match(await stored(), /b\.jpg,3,0,0/)); assert.equal(await asks(), false);
   });
 
   await step('phone: marks and filters fit', async () => {

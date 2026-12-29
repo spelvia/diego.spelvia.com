@@ -17,8 +17,8 @@ const EXIF = new Set([
 ]);
 const isGps = (t) => t <= 0x1f;
 
-const ascii = (b, at, s) => at >= 0 && at + s.length <= b.length && [...s].every((c, i) => b[at + i] === c.charCodeAt(0));
-const view = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
+export const ascii = (b, at, s) => at >= 0 && at + s.length <= b.length && [...s].every((c, i) => b[at + i] === c.charCodeAt(0));
+export const view = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
 
 // ---- reading ----------------------------------------------------------------
 
@@ -198,7 +198,7 @@ export function describe(meta) {
 // ---- writing ----------------------------------------------------------------
 
 const u16 = (n) => new Uint8Array([n & 255, n >> 8]);
-const u32 = (n) => new Uint8Array([n & 255, (n >>> 8) & 255, (n >>> 16) & 255, n >>> 24]);
+export const u32 = (n) => new Uint8Array([n & 255, (n >>> 8) & 255, (n >>> 16) & 255, n >>> 24]);
 const short = (n) => ({ type: 3, count: 1, data: u16(n) });
 const long = (n) => ({ type: 4, count: 1, data: u32(n) });
 
@@ -218,9 +218,9 @@ export function buildExif(meta, { location, w, h }) {
 
 /**
  * The start of a TIFF file: 16-bit RGB in strips of `rows` lines, stored as they
- * are; the strips follow it directly. meta: as for buildExif, or null.
+ * are; the strips follow it directly. meta: as for buildExif, or null; xmp: bytes, if any.
  */
-export function buildTiff(meta, { location, w, h, rows, icc }) {
+export function buildTiff(meta, { location, w, h, rows, icc, xmp }) {
   const n = Math.ceil(h / rows), list = (values) => ({ type: 4, count: values.length, data: new Uint8Array(new Uint32Array(values).buffer) });
   const shorts = (...v) => ({ type: 3, count: v.length, data: new Uint8Array(new Uint16Array(v).buffer) }), dpi = { type: 5, count: 1, data: new Uint8Array(new Uint32Array([300, 1]).buffer) };
   const ifd0 = new Map([[0x011a, dpi], [0x011b, dpi], [0x0128, short(2)], ...(meta?.ifd0 ?? [])]);
@@ -228,7 +228,7 @@ export function buildTiff(meta, { location, w, h, rows, icc }) {
   for (const [tag, value] of [
     [0x0100, long(w)], [0x0101, long(h)], [0x0102, shorts(16, 16, 16)], [0x0103, short(1)], [0x0106, short(2)], [0x0112, short(1)],
     [0x0115, short(3)], [0x0116, long(rows)], [0x0117, list(sizes)], [0x011c, short(1)], [0x0153, shorts(1, 1, 1)],
-    [0x8773, { type: 7, count: icc.length, data: icc }],
+    [0x8773, { type: 7, count: icc.length, data: icc }], ...(xmp ? [[0x02bc, { type: 1, count: xmp.length, data: xmp }]] : []),
   ]) ifd0.set(tag, value);
   const exif = new Map(meta?.exif);
   if (meta) for (const [tag, value] of [[0x9000, { type: 7, count: 4, data: text('0232') }], [0xa001, short(1)], [0xa002, long(w)], [0xa003, long(h)]]) exif.set(tag, value);
@@ -265,21 +265,21 @@ function block(ifd0, exif, gps) {
   return out;
 }
 
-function crc32(b) {
+export function crc32(b) {
   let c = ~0;
   for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0); }
   return ~c >>> 0;
 }
 
-function concat(...parts) {
+export function concat(...parts) {
   const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
   let at = 0;
   for (const p of parts) { out.set(p, at); at += p.length; }
   return out;
 }
 
-const text = (s) => new TextEncoder().encode(s);
-const be = (n, len) => u32(n).reverse().slice(4 - len);
+export const utf8 = (s) => new TextEncoder().encode(s), text = utf8;
+export const be = (n, len) => u32(n).reverse().slice(4 - len);
 
 /** Insert an EXIF block into encoded JPEG, PNG or WebP bytes. */
 export function embedExif(file, ext, exif, w, h) {

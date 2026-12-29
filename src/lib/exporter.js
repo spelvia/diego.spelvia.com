@@ -1,5 +1,6 @@
 import { createRenderer } from './renderer.js';
 import { isWarped, outputSize, scaleWith, partMap, readyGeo, smallerSize, sourceMap, wholePixels } from './geometry.js';
+import { embedManifest, tiffXmp } from './embed.js';
 import { buildExif, buildTiff, describe, embedExif } from './metadata.js';
 import { colourProfile } from './icc.js';
 import { shrinker } from './shrink.js';
@@ -101,7 +102,7 @@ export async function exportImage({ bitmap, map, size, adj, format, quality, sca
 }
 
 /** The same as 16-bit TIFF, uncompressed: { blob, ext, kept }. Empty and see-through areas become white. */
-async function exportTiff({ bitmap, map, size, adj, scale, meta, location, colours }) {
+async function exportTiff({ bitmap, map, size, adj, scale, meta, location, colours, manifest }) {
   const { w, h } = fileSize(size, scale, adj);
   const glCanvas = document.createElement('canvas');
   const r = createRenderer(glCanvas);
@@ -111,7 +112,7 @@ async function exportTiff({ bitmap, map, size, adj, scale, meta, location, colou
     if (bitmap.deep) bitmap.close(); // on the GPU now
     if (r.full()) throw new Error(NO_ROOM);
     const known = buildExif(meta, { location, w, h }) ? meta : null; // not when it is too large
-    const parts = [buildTiff(known, { location, w, h, rows: STRIP, icc: colourProfile(to) })];
+    const parts = [buildTiff(known, { location, w, h, rows: STRIP, icc: colourProfile(to), xmp: manifest && tiffXmp(manifest) })];
     await strips(r, { map, size, adj, colours: to }, { w, h }, (px, _, n) => {
       const out = new Uint16Array(w * n * 3);
       for (let from = 0, to = 0; from < px.length; from += 4, to += 3) {
@@ -132,6 +133,7 @@ async function exportTiff({ bitmap, map, size, adj, scale, meta, location, colou
  * A decoded photo (see loadImage) with its edits as a finished file:
  * { blob, ext, kept }. metaMode 'strip' | 'noloc' | 'all'; kept: 'none' if there
  * was no metadata to keep, 'location' if the file says where it was taken.
+ * settings.manifest: the text of one to store in the file, if any.
  * smaller: it had to be decoded at a smaller size than the photo given.
  */
 export async function exportPhoto({ bitmap, meta, deepen }, edits, settings) {
@@ -141,7 +143,7 @@ export async function exportPhoto({ bitmap, meta, deepen }, edits, settings) {
   try {
     const { adj, geo, masks, spots } = edits, { metaMode, colours } = settings, size = { w: full.width, h: full.height }, scale = scaleWith(edits, settings.scale, size.w, size.h), g = placed(geo, size.w, size.h, adj);
     const { blob, ext, known } = await exportTiff({
-      bitmap: full, scale, colours, adj: { ...adj, masks, spots }, map: mapOf(g, size), size: outputSize(g, size.w, size.h),
+      bitmap: full, scale, colours, manifest: settings.manifest, adj: { ...adj, masks, spots }, map: mapOf(g, size), size: outputSize(g, size.w, size.h),
       meta: metaMode === 'strip' ? null : meta, location: metaMode === 'all',
     });
     const kept = metaMode === 'strip' ? '' : !known ? 'none' : metaMode === 'all' && describe(meta).location ? 'location' : '';
@@ -149,18 +151,20 @@ export async function exportPhoto({ bitmap, meta, deepen }, edits, settings) {
   } finally { again?.close(); }
 }
 
-async function exportNormal({ bitmap, meta }, { adj, geo, masks, spots, code }, { format, quality, scale: most, metaMode, colours }) {
+async function exportNormal({ bitmap, meta }, { adj, geo, masks, spots, code }, { format, quality, scale: most, metaMode, colours, manifest }) {
   const scale = scaleWith({ geo, code }, most, bitmap.width, bitmap.height);
   const g = placed(geo, bitmap.width, bitmap.height, adj);
   const { blob, ext, w, h } = await exportImage({
     bitmap, format, quality, scale, colours, adj: { ...adj, masks, spots },
     map: mapOf(g, { w: bitmap.width, h: bitmap.height }), size: outputSize(g, bitmap.width, bitmap.height),
   });
-  if (metaMode === 'strip') return { blob, ext, kept: '' };
-  const exif = buildExif(meta, { location: metaMode === 'all', w, h });
-  if (!exif) return { blob, ext, kept: 'none' };
-  const full = new Blob([embedExif(new Uint8Array(await blob.arrayBuffer()), ext, exif, w, h)], { type: blob.type });
-  return { blob: full, ext, kept: metaMode === 'all' && describe(meta).location ? 'location' : '' };
+  const strip = metaMode === 'strip', exif = strip ? null : buildExif(meta, { location: metaMode === 'all', w, h });
+  const kept = strip ? '' : !exif ? 'none' : metaMode === 'all' && describe(meta).location ? 'location' : '';
+  if (!exif && !manifest) return { blob, ext, kept };
+  let full = new Uint8Array(await blob.arrayBuffer());
+  if (exif) full = embedExif(full, ext, exif, w, h);
+  if (manifest) full = embedManifest(full, ext, manifest, w, h);
+  return { blob: new Blob([full], { type: blob.type }), ext, kept };
 }
 
 export function download(blob, filename) {
