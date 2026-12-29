@@ -1560,7 +1560,7 @@
       <button class="pill" onclick={() => fileInput.click()} disabled={busy} title={`Open photos (${MOD}+O)`}>Open</button>
       <button class="pill ghost icon" onclick={back} disabled={!canBack} aria-label="Undo" title="Undo (Cmd/Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 3.5 9.5 8 14M4 9.5h10a5.5 5.5 0 0 1 0 11H9" /></svg></button>
       <button class="pill ghost icon" onclick={forward} disabled={!canForward} aria-label="Redo" title="Redo (Shift+Cmd/Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4.5 4.5L16 14M20 9.5H10a5.5 5.5 0 0 0 0 11h5" /></svg></button>
-      <button class="pill ghost icon" onclick={() => (options = true)} disabled={!!task} aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M19 6h1M4 12h1M11 12h9M4 18h7M17 18h3" /><path d="M13 3.5h4v5h-4zM6 9.5h4v5H6zM12 15.5h4v5h-4z" /></svg></button>
+      <button class="pill ghost icon" onclick={() => (options = true)} disabled={!!task} aria-label="Pandora settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M19 6h1M4 12h1M11 12h9M4 18h7M17 18h3" /><path d="M13 3.5h4v5h-4zM6 9.5h4v5H6zM12 15.5h4v5h-4z" /></svg></button>
       <div class="modes wide-only" role="group" aria-label="Mode">
         <button class={{ on: !ide }} aria-pressed={!ide} disabled={!img || grid} onclick={() => setIde(false)} title="Edit with sliders (I)">Manual</button>
         <button class={{ on: ide }} aria-pressed={ide} disabled={!img || grid} onclick={() => setIde(true)} title="Edit as code (I)">IDE</button>

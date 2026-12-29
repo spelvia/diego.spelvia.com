@@ -134,7 +134,7 @@ test('controls', async ({ app }) => {
   await step('undo and redo, by button and by keyboard', async () => {
     await slide('exposure', 10); await slide('contrast', 20); await page.click('Undo'); assert.deepEqual([await value('exposure'), await value('contrast')], [10, 0]);
     await press('z', { ctrlKey: true }); assert.equal(await value('exposure'), 0); await press('z', { metaKey: true, shiftKey: true }); await page.click('Redo'); assert.deepEqual([await value('exposure'), await value('contrast')], [10, 20]);
-    await press('z', { ctrlKey: true }); await slide('fade', 5); assert.ok(await page.eval("[...document.querySelectorAll('nav button')].find((b) => b.textContent.trim() === 'Redo').disabled"), 'a new edit ends redo');
+    await press('z', { ctrlKey: true }); await slide('fade', 5); assert.ok(await page.eval("[...document.querySelectorAll('nav button')].find((b) => b.getAttribute('aria-label') === 'Redo').disabled"), 'a new edit ends redo');
     await page.click('Reset all');
   });
 

@@ -62,7 +62,7 @@ test.describe('a newcomer', () => {
 test('settings: themes, text, reset, and the tour again', async ({ app, page: view }) => {
   const { page, has, shot, pw, at, key, stored } = kit({ app, page: view }), { open, photo, reopen, slide, mean } = app;
   assert.equal(await has('.tour'), false);
-  const settings = async () => { await page.click('Settings', 'nav'); await page.wait("!!document.querySelector('dialog[open]')"); };
+  const settings = async () => { await page.click('Pandora settings', 'nav'); await page.wait("!!document.querySelector('dialog[open]')"); };
   const theme = (k) => pw.locator(`dialog input[value=${k}]`).check({ force: true });
   const colour = (sel = 'body') => page.eval(`getComputedStyle(document.querySelector(${JSON.stringify(sel)})).backgroundColor`);
   const paper = await colour();

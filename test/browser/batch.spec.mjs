@@ -43,7 +43,7 @@ test('batch', async ({ app }) => {
     const after = [await thumb('b.png'), await thumb('c.png')]; assert.ok(after[0][0] > before[0][0] + 10 && after[1][0] > before[1][0] + 10, `${before} -> ${after}`); assert.ok(after[0][2] > after[0][1], 'still upright');
     // One of them is edited afterwards: undo leaves that one alone.
     await go('c.png'); assert.equal(await value('exposure'), 40); await slide('exposure', 55); await sleep(700); await grid(); await page.click('Undo'); await idle(); await soon(async () => assert.match(await status(), /Undone for 2 photos\. 1 photo edited since kept its edits/));
-    await soon(async () => assert.match(await stored('b.png'), /^-10,/)); await soon(async () => assert.match(await stored('c.png'), /^55,/)); await soon(async () => assert.match(await stored('my photo.jpg'), /^0,/)); assert.ok(Math.abs((await thumb('b.png'))[0] - before[0][0]) <= 3); assert.equal(await page.eval("[...document.querySelectorAll('nav button')].find((b) => b.textContent === 'Undo').disabled"), true);
+    await soon(async () => assert.match(await stored('b.png'), /^-10,/)); await soon(async () => assert.match(await stored('c.png'), /^55,/)); await soon(async () => assert.match(await stored('my photo.jpg'), /^0,/)); assert.ok(Math.abs((await thumb('b.png'))[0] - before[0][0]) <= 3); assert.equal(await page.eval("[...document.querySelectorAll('nav button')].find((b) => b.getAttribute('aria-label') === 'Undo').disabled"), true);
   });
 
   await step('copying crop, masks and spots too, also to a photo of another shape', async () => {
