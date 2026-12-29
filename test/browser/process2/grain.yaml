@@ -1,0 +1,8 @@
+apiVersion: pandora/v1
+kind: Preset
+metadata:
+  name: grain
+spec:
+  process: 2
+  look:
+    grain: 60

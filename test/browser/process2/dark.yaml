@@ -1,0 +1,13 @@
+apiVersion: pandora/v1
+kind: Preset
+metadata:
+  name: dark
+spec:
+  process: 2
+  look:
+    exposure: -40
+    highlights: 40
+    shadows: -40
+    whites: -30
+    blacks: 30
+    contrast: -30

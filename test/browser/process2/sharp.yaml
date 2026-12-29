@@ -1,0 +1,8 @@
+apiVersion: pandora/v1
+kind: Preset
+metadata:
+  name: sharp
+spec:
+  process: 2
+  look:
+    sharpen: 80

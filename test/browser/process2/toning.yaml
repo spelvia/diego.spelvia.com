@@ -1,0 +1,15 @@
+apiVersion: pandora/v1
+kind: Preset
+metadata:
+  name: toning
+spec:
+  process: 2
+  look:
+    grading:
+      shadows: { hue: 215, strength: 50, brightness: -10 }
+      midtones: { hue: 120, strength: 20 }
+      highlights: { hue: 40, strength: 40, brightness: 10 }
+      balance: 20
+    curves:
+      rgb: [[0, 0.05], [0.4, 0.35], [1, 0.95]]
+      red: [[0, 0], [0.5, 0.6], [1, 1]]

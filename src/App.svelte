@@ -2,11 +2,11 @@
   import { onMount, tick, untrack } from 'svelte';
   import { dateOf, inspect, loadImage, outputName, ImageError, RAW_EXTENSIONS, SMALL_PIXELS, staySmall } from './lib/image.js';
   import { createRenderer, graphics, ADJUSTMENTS } from './lib/renderer.js';
-  import { NEUTRAL_LOOK, loadCopied, sameLook, scaleLook, storeCopied } from './lib/presets.js';
+  import { NEUTRAL_LOOK, drawnWith, loadCopied, sameLook, scaleLook, storeCopied } from './lib/presets.js';
   import { describe, takenAt } from './lib/metadata.js';
   import { FULL, LENS, MAX_ANGLE, coverage, fitCrop, freshGeo, limitCrop, readyGeo, sourceMap, orientedSize, outputSize, rotateCW, rotateCCW, flipH, flipV } from './lib/geometry.js';
   import { FORMATS, exportPhoto, download } from './lib/exporter.js';
-  import { SORTS, askToStay, autosaveOn, bytes, cleanEdits, clearLibrary, freeSpace, isEdited, lastOpen, listPhotos, markPhoto, markRestoring, matches, readPhoto, removePhotos, restoreCrashed, savePhoto, setAutosave, setLastOpen, sortPhotos, storedCode } from './lib/library.js';
+  import { SORTS, askToStay, autosaveOn, bytes, cleanEdits, clearLibrary, freeSpace, isEdited, lastOpen, listPhotos, markPhoto, markRestoring, matches, newEdits, readPhoto, removePhotos, restoreCrashed, savePhoto, setAutosave, setLastOpen, sortPhotos, storedCode } from './lib/library.js';
   import { exportEach, exportZips, thumbWith, withParts } from './lib/batch.js';
   import Batch from './lib/Batch.svelte';
   import Library from './lib/Library.svelte';
@@ -14,12 +14,11 @@
   import { NEW, atOldAddress } from './lib/moved.js';
   import { closeScale, fitScale, pan, photoBox, subCrop, visible, zoomTo } from './lib/view.js';
   import { createProxy } from './lib/proxy.js';
-  import { neutralise } from './lib/white.js';
   import { gestures } from './lib/gestures.js';
   import { MAX_SPOTS, radiusOf, sizeOf } from './lib/heal.js';
   import Heal from './lib/Heal.svelte';
   import Spots from './lib/Spots.svelte';
-  import { MAX_MASKS, isFlat, isFull, newMask, photoSpace, strokeFull } from './lib/masks.js';
+  import { MAX_MASKS, mostMasks, isFlat, isFull, newMask, photoSpace, strokeFull } from './lib/masks.js';
   import Masks from './lib/Masks.svelte';
   import MaskShape from './lib/MaskShape.svelte';
   import Slider from './lib/Slider.svelte';
@@ -57,7 +56,8 @@
   let img = $state.raw(null); // see loadImage()
   let proxy = $state.raw(null); // small copy for previews, see proxy.js
   let moved = $state(atOldAddress());
-  let adj = $state({ ...NEUTRAL_LOOK }); // sliders and curves
+  let adj = $state({ ...NEUTRAL_LOOK }); // sliders and curves, and process: how the photo is drawn, see process2.js
+  const mine = (look) => drawnWith(adj.process, look); // a look for this photo
   let applied = $state.raw(null); // { id, look, amount } of the preset in use
   let hovered = $state.raw(null); // preset look under the mouse
   let geo = $state(freshGeo());
@@ -114,6 +114,7 @@
   let format = $state('jpeg');
   let quality = $state(90);
   let scale = $state(1);
+  let colours = $state('photo'); // or 'srgb'
   let metaMode = $state('strip'); // 'strip' | 'noloc' | 'all'
   let outName = $state('');
   let offline = $state(false);
@@ -265,7 +266,7 @@
     if (picture) {
       try {
         thumb = await proxy?.thumb(finished, { ...adj, masks, spots });
-        if (!mine.based) { base = await proxy?.thumb(freshGeo(), NEUTRAL_LOOK); mine.based = true; }
+        if (!mine.based) { base = await proxy?.thumb(freshGeo(), drawnWith(adj.process, NEUTRAL_LOOK)); mine.based = true; }
       } catch { /* keeps the ones it had */ }
     }
     if (!findPhoto(mine.id)) return; // removed meanwhile
@@ -472,7 +473,7 @@
     zoom = null;
     picking = false;
     split = false;
-    adj = edits?.adj ?? { ...NEUTRAL_LOOK };
+    adj = !edits || (loaded.format !== 'raw' && !isEdited(edits)) ? drawnWith(2, NEUTRAL_LOOK) : edits.adj; // an old photo that nothing was done to looks the same, or has more colours
     geo = edits?.geo ?? freshGeo();
     masks = edits?.masks ?? [];
     spots = edits?.spots ?? [];
@@ -505,7 +506,7 @@
         markRestoring(p.id);
         const saved = p.kept ? await readPhoto(p.id) : { file: p.file, edits: cleanEdits(p.edits) };
         if (!saved) throw new ImageError(`${p.name} is no longer in this browser's storage.`);
-        const loaded = await loadImage(saved.file, maxTex);
+        const loaded = await loadImage(saved.file, maxTex, { process: saved.edits.adj.process });
         if (wanted !== p.id) { loaded.bitmap.close(); continue; }
         await settle(loaded, p.id, saved.file, saved.edits);
         if (!p.thumb) queueSave();
@@ -598,7 +599,7 @@
     problems(failed, 'changed back');
   }
 
-  const settings = () => ({ format, quality: quality / 100, scale, metaMode });
+  const settings = () => ({ format, quality: quality / 100, scale, metaMode, colours });
   async function exportChosen(share = false) {
     if (busy || !chosen.length) return;
     if (share && readyFiles) return shareFiles(readyFiles);
@@ -634,7 +635,7 @@
     }
   }
   // Any change makes prepared files stale.
-  $effect(() => { chosen; format; quality; scale; metaMode; readyFiles = null; });
+  $effect(() => { chosen; format; quality; scale; metaMode; colours; readyFiles = null; });
 
   let anchor = null; // the last one selected, for Shift
   function select(id, range = false) {
@@ -699,7 +700,7 @@
     notice = `Opening ${file.name}…`;
     busy = true;
     try {
-      const loaded = await loadImage(file, maxTex), p = { ...entry(file), taken: takenAt(loaded.meta), file, edits: null };
+      const loaded = await loadImage(file, maxTex, { process: 2 }), p = { ...entry(file), taken: takenAt(loaded.meta), file, edits: null };
       await settle(loaded, p.id, file, null);
       wanted = p.id;
       photos = [...photos, p];
@@ -751,7 +752,7 @@
     while (queue.length) {
       const file = queue.shift(), before = emptied;
       try {
-        const seen = await inspect(file), p = { ...entry(file), ...seen, base: seen.thumb, file, edits: cleanEdits(null) };
+        const seen = await inspect(file), p = { ...entry(file), ...seen, base: seen.thumb, file, edits: newEdits() };
         if (before === emptied && !already(file)) { photos = [...photos, p]; added++; await store(p.id, p.edits, file); }
       } catch (e) { refused.push([file.name, e instanceof ImageError ? e.message : 'The image could not be opened.']); }
       adding = { ...adding, done: adding.done + 1 };
@@ -916,7 +917,7 @@
     if (!picking || !box || !proxy) return false;
     const u = (x - box.x) / box.w, v = (y - box.y) / box.h;
     if (u < 0 || v < 0 || u > 1 || v > 1) return true;
-    const wb = neutralise(proxy.sample(shape, u, v));
+    const wb = proxy.white(shape, u, v, adj.process);
     if (!wb) { notice = 'That spot is pure white or black. Pick something grey.'; return true; }
     picking = false;
     adj.temperature = wb.temperature;
@@ -948,29 +949,52 @@
     });
   };
 
+  /** Decode the open photo again. False if it did not work or another one is open by then. */
+  async function reopen(of, from) {
+    const loaded = await loadImage(from.file, maxTex, { process: adj.process }).catch(() => null);
+    const next = loaded && await createProxy(loaded.bitmap).catch(() => null);
+    if (!loaded || img !== of) { loaded?.bitmap.close(); next?.destroy(); return false; }
+    img = loaded;
+    of.bitmap.close();
+    proxy?.destroy();
+    proxy = next;
+    return true;
+  }
+  // RAW is decoded to other colours for each process.
+  $effect(() => {
+    const of = img, wide = adj.process === 2;
+    if (!of?.bitmap.data || (of.bitmap.space === 'wide') === wide || busy) return;
+    untrack(async () => {
+      busy = true;
+      notice = 'Opening the RAW file again…';
+      const done = await reopen(of, session);
+      busy = false;
+      notice = '';
+      if (!done && img === of) error = 'The RAW file could not be opened again.';
+    });
+  });
+  function useNewProcess() {
+    adj = drawnWith(2, $state.snapshot(adj));
+    commit();
+    notice = 'This photo now uses the new processing. Undo takes it back.';
+  }
+
   /** Graphics memory ran out: open the same photo at the size phones use, and stay there. */
   async function openSmaller() {
     const of = img, from = session;
     if (!of || of.bitmap.width * of.bitmap.height <= SMALL_PIXELS) return;
     staySmall();
-    const loaded = await loadImage(from.file, maxTex).catch(() => null);
-    const next = loaded && await createProxy(loaded.bitmap).catch(() => null);
-    if (!loaded || img !== of) { loaded?.bitmap.close(); next?.destroy(); return; }
-    img = loaded;
-    of.bitmap.close();
-    proxy?.destroy();
-    proxy = next;
-    notice = 'This device is short of graphics memory, so photos are kept at 16.7 megapixels until you reload the page.';
+    if (await reopen(of, from)) notice = 'This device is short of graphics memory, so photos are kept at 16.7 megapixels until you reload the page.';
   }
 
   let frame = 0;
   $effect(() => {
     revived;
     if (!img || !canvas || !vis || !size) return;
-    const a = comparing ? NEUTRAL_LOOK : { ...(hovered ?? $state.snapshot(adj)), masks, spots };
+    const a = comparing ? mine(NEUTRAL_LOOK) : { ...(hovered ? mine(hovered) : $state.snapshot(adj)), masks, spots };
     const { px: w, py: h, part } = vis;
     const map = sourceMap(shape, subCrop(shape.crop, part), { w: img.bitmap.width, h: img.bitmap.height });
-    const opts = { part, size, before: split && !comparing && mode !== 'crop' ? splitAt : 0, clip: clip && !comparing && mode !== 'crop', plain: comparing, show: comparing ? null : showing, live: spotLive };
+    const opts = { part, size, before: split && !comparing && mode !== 'crop' ? splitAt : 0, clip: clip && !comparing && mode !== 'crop', plain: comparing, show: comparing ? null : showing, live: spotLive, colours: matchMedia('(color-gamut: p3)').matches ? null : 'srgb' };
     const bitmap = img.bitmap;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
@@ -994,14 +1018,14 @@
 
   // Reads the photo and its crop, so previews follow both.
   function drawPreview(el, look) {
-    try { proxy?.square(el, shape, { ...look, masks, spots }, Math.round(92 * Math.min(dpr, 2))); } catch { /* the name still works */ }
+    try { proxy?.square(el, shape, { ...mine(look), masks, spots }, Math.round(92 * Math.min(dpr, 2))); } catch { /* the name still works */ }
   }
 
   // ---- code --------------------------------------------------------------------
 
   const shelf = $derived(files); // where `extends` looks
   const codeFiles = $derived(code?.files ?? (ide && img ? [{ file: UNTITLED, text: codeFor($state.snapshot(adj), applied?.id.split('/').at(-1)), values: {}, known: [] }] : []));
-  const spare = $derived(MAX_MASKS - (masks.length - ofFiles(masks).length)); // for masks of files
+  const spare = $derived(MAX_MASKS - (masks.length - ofFiles(masks).length)); // for masks of files, with process 1
   const ran = $derived(ide && img ? runCode(codeFiles, facts, shelf, spare) : null);
   const stale = $derived(!!code && (!sameLook(adj, code.look) || !sameMasks(masks, code.masks, facts)));
 
@@ -1023,7 +1047,7 @@
     if (r.look) {
       if (!sameLook(adj, r.look)) applied = null;
       Object.assign(next, { look: r.look, masks: r.masks });
-      adj = structuredClone(r.look);
+      adj = files.length ? structuredClone(r.look) : mine(structuredClone(r.look)); // the files say how it is drawn
       masks = joinMasks(masks, r.masks);
     } else {
       // A file that is gone takes its mask along, also while another one has mistakes.
@@ -1061,7 +1085,7 @@
     const before = code || !sameLook(adj, NEUTRAL_LOOK) ? codeFiles : [];
     const files = applyFile(before, { file: path, text: text.replace(/\r\n?/g, '\n').replace(/^\uFEFF/, ''), values: {}, known }, shelf);
     if (!files) { error = 'This photo has as many files as it can take. Take one off first.'; return false; }
-    if (files.filter(isMask).length > spare) { error = `A photo can have ${MAX_MASKS} masks. Take one off first.`; return false; }
+    if (files.filter(isMask).length > spare + mostMasks(adj.process) - MAX_MASKS) { error = `A photo can have ${mostMasks(adj.process)} masks. Take one off first.`; return false; }
     setCode(files);
     commit();
     return true;
@@ -1099,15 +1123,15 @@
   const isCode = (f) => /\.ya?ml$/i.test(f.name);
 
   function applyPreset(p) {
-    code = replaceLook(code, p ? p.look : NEUTRAL_LOOK, p?.id.split('/').at(-1)); // a preset replaces the whole look
+    code = replaceLook(code, mine(p ? p.look : NEUTRAL_LOOK), p?.id.split('/').at(-1)); // a preset replaces the whole look
     applied = p && { id: p.id, look: p.look, amount: 100 };
-    adj = p ? scaleLook(p.look, 1) : { ...NEUTRAL_LOOK };
+    adj = mine(p ? scaleLook(p.look, 1) : NEUTRAL_LOOK);
     commit();
   }
   function setAmount(amount) {
     if (!applied) return;
     applied = { ...applied, amount };
-    adj = scaleLook(applied.look, amount / 100);
+    adj = mine(scaleLook(applied.look, amount / 100));
   }
 
   function setMetaMode(m) {
@@ -1131,14 +1155,14 @@
   }
   function pasteLook() {
     applied = null;
-    code = replaceLook(code, copied);
-    adj = { ...copied };
+    code = replaceLook(code, mine(copied));
+    adj = mine(copied);
     commit();
   }
 
   function resetAll() {
     applied = code = null;
-    adj = { ...NEUTRAL_LOOK };
+    adj = mine(NEUTRAL_LOOK);
     geo = freshGeo();
     masks = [];
     spots = [];
@@ -1234,7 +1258,7 @@
 
   // Any edit makes a prepared share file stale.
   $effect(() => {
-    $state.snapshot(adj); $state.snapshot(geo); masks; spots; format; quality; scale; img; metaMode; outName;
+    $state.snapshot(adj); $state.snapshot(geo); masks; spots; format; quality; scale; img; metaMode; colours; outName;
     pendingShare = null;
   });
 
@@ -1272,6 +1296,7 @@
       const filename = `${outputName(outName) || `${img.name}-pandora`}.${ext}`;
       if (share) return new File([blob], filename, { type: blob.type });
       download(blob, filename);
+      await saveNow(); // an edit from just before may still wait for it
       unsaved = false;
       notice = `Saved ${filename}.${kept}${smaller ? ' It is smaller than the original, to fit this device.' : ''}`;
     } catch (e) {
@@ -1504,6 +1529,16 @@
     <p class="fine mono">{Math.round(exportSize.w * scale)} × {Math.round(exportSize.h * scale)} px</p>
     {#if img.downscaled}<p class="fine">The original is larger ({img.original.w} × {img.original.h}). It was scaled down to fit this device.</p>{/if}
   {/if}
+  {#if grid || (adj.process === 2 && (img?.bitmap.space ?? 'srgb') !== 'srgb')}
+    <div class="field">
+      <span>Colours</span>
+      <div class="chips">
+        <button class={['chip', { on: colours === 'photo' }]} aria-pressed={colours === 'photo'} onclick={() => (colours = 'photo')}>{grid ? 'As in the photo' : 'P3'}</button>
+        <button class={['chip', { on: colours === 'srgb' }]} aria-pressed={colours === 'srgb'} onclick={() => (colours = 'srgb')}>sRGB</button>
+      </div>
+      <p class="fine">{colours === 'srgb' ? 'For old programs and some print shops. Colours that sRGB does not have are brought in gently.' : 'Keeps the richer colours that phones and RAW photos have.'}</p>
+    </div>
+  {/if}
   <div class="field">
     <span>Metadata</span>
     <div class="chips">
@@ -1731,7 +1766,7 @@
             onclear={() => { spots = []; spotId = null; commit(); }} />
         </div>
       {:else if tab === 'masks'}
-        <Masks {masks} selected={maskId} bind:brush bind:show={showArea}
+        <Masks {masks} process={adj.process} selected={maskId} bind:brush bind:show={showArea}
           onadd={addMask} onselect={(id) => (maskId = id)} onpatch={patchMask} onremove={removeMask} oncommit={commit} />
       {:else if tab === 'edit'}
         {#if !narrow}<div class="block top"><Histogram data={histogram} {clip} {dark} onclip={() => (clip = !clip)} /></div>{/if}
@@ -1781,6 +1816,13 @@
             </div>
           {/if}
         {/each}
+        {#if adj.process !== 2}
+          <div class="block">
+            <p class="fine">This photo is drawn the way it was before the newer processing, so it keeps its look. The new one has softer highlights, truer colours and P3. Your settings stay, but the photo will look a little different.</p>
+            {#if code}<p class="fine">To use it, write <span class="mono">process: 2</span> under <span class="mono">spec:</span> in one of its files.</p>
+            {:else}<button class="pill ghost" onclick={useNewProcess} disabled={busy}>Use the new processing</button>{/if}
+          </div>
+        {/if}
         <div class="block">
           <div class="row">
             <button class="pill ghost" onclick={copyLook} disabled={sameLook(adj, NEUTRAL_LOOK)} aria-label="Copy settings" title="Copy these settings (not the crop or the lens fixes)">Copy</button>

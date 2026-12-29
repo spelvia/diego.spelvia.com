@@ -1,0 +1,9 @@
+apiVersion: pandora/v1
+kind: Preset
+metadata:
+  name: noise
+spec:
+  process: 2
+  look:
+    noise: 60
+    noiseColour: 60

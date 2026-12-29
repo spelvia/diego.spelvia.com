@@ -1,0 +1,14 @@
+apiVersion: pandora/v1
+kind: Preset
+metadata:
+  name: colour
+spec:
+  process: 2
+  look:
+    saturation: 40
+    vibrance: 60
+    hue: 10
+    mixer:
+      red: { hue: 40, saturation: -30, brightness: 20 }
+      green: { hue: -40, saturation: 50, brightness: -20 }
+      blue: { saturation: 60, brightness: 30 }

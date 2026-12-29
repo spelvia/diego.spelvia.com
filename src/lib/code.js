@@ -8,14 +8,15 @@
 // look, masks: the settings and the masks of files when both sides last agreed. While a file has mistakes
 // the photo keeps that look.
 import { CURVES, LIMITS, SETTINGS, SHAPES, apply, compile, resolvePath, shapeValue, toName, update, write, writeMask } from '../engine/index.js';
-import { MASK_SLIDERS, MAX_MASKS, cleanMasks } from './masks.js';
+import { MAX_MASKS, cleanMasks, maskAdj, mostMasks } from './masks.js';
+import { wholeMaskLook } from './process2.js';
 import { NEUTRAL_LOOK, cleanLook, sameLook } from './presets.js';
 import { readMetadata } from './metadata.js';
 import { identify, loadImage } from './image.js';
 
 export const UNTITLED = 'photo.yaml';
 export const MAX_TEXT = LIMITS.fileSize;
-const MAX_FILES = 100;
+const MAX_FILES = 100, MOST = LIMITS.moreFiles; // on one photo; with process 1 the engine allows fewer
 const LINE = [[0, 0], [1, 1]];
 
 /** A file name typed by someone, or null. Cleaning a clean one changes nothing. */
@@ -43,7 +44,7 @@ const cleanValues = (v) => Object.fromEntries(Object.entries(v && typeof v === '
 /** Stored code is checked like any other input. */
 export function cleanCode(c) {
   const files = [];
-  for (const f of (Array.isArray(c?.files) ? c.files : []).slice(0, LIMITS.files)) {
+  for (const f of (Array.isArray(c?.files) ? c.files : []).slice(0, MOST)) {
     const file = cleanPath(f?.file) ?? UNTITLED;
     if (typeof f?.text !== 'string' || f.text.length > MAX_TEXT || files.some((o) => o.file === file)) continue;
     files.push({ file, text: f.text, values: cleanValues(f.values), known: (Array.isArray(f.known) ? f.known : []).slice(0, 4).filter((n) => Number.isInteger(n) && n >= 0 && n < 2 ** 32) });
@@ -66,7 +67,7 @@ export const ofFiles = (masks) => masks.filter((m) => m.file);
 
 function toMask({ name, shape, look }, file, photo) {
   const [w, h] = sides(photo), at = ([x, y]) => [x / 100 * w, y / 100 * h];
-  const m = { id: `file-${mark(file)}`, type: shape.type, on: true, invert: shape.invert, adj: Object.fromEntries(MASK_SLIDERS.map(([k]) => [k, look[k]])) };
+  const m = { id: `file-${mark(file)}`, type: shape.type, on: true, invert: shape.invert, adj: maskAdj(look) };
   if (shape.type === 'linear') { [m.x0, m.y0] = at(shape.from); [m.x1, m.y1] = at(shape.to); } else {
     [m.cx, m.cy] = at(shape.at);
     Object.assign(m, { rx: shape.size[0] / 200, ry: shape.size[1] / 200, turn: shape.turn * Math.PI / 180, feather: shape.feather });
@@ -78,7 +79,7 @@ function toShape(m, photo) {
   return { type: m.type, invert: m.invert, ...(m.type === 'linear' ? { from: at(m.x0, m.y0), to: at(m.x1, m.y1) } : { at: at(m.cx, m.cy), size: [m.rx * 200, m.ry * 200], turn: m.turn * 180 / Math.PI, feather: m.feather }) };
 }
 /** As it would be written, so that a rounded number is no difference. */
-const written = (m, photo) => { const s = toShape(m, photo); return JSON.stringify([m.file, m.type, m.invert, m.adj, Object.keys(SHAPES[m.type]).map((k) => shapeValue(m.type, k, s[k]))]); };
+const written = (m, photo) => { const s = toShape(m, photo); return JSON.stringify([m.file, m.type, m.invert, maskAdj(m.adj), Object.keys(SHAPES[m.type]).map((k) => shapeValue(m.type, k, s[k]))]); };
 export const sameMasks = (a, b, photo) => { const say = (l) => ofFiles(l ?? []).map((m) => written(m, photo)).sort().join(); return say(a) === say(b); };
 /** The masks drawn by hand, and those of files; one that was turned off stays off. */
 export const joinMasks = (before, fresh) => { const off = new Set(before.filter((m) => !m.on).map((m) => m.id)); return [...before.filter((m) => !m.file), ...fresh.map((m) => (off.has(m.id) ? { ...m, on: false } : m))]; };
@@ -86,7 +87,8 @@ export const joinMasks = (before, fresh) => { const off = new Set(before.filter(
 /**
  * { look, masks, errors, from, uses, files: [{ file, kind, name, defs, values, look, uses }] }. look is null
  * when there are mistakes. from: which file a setting comes from. uses: the files
- * they extend. shelf: { path: text } for `extends`. room: how many masks still fit.
+ * they extend. shelf: { path: text } for `extends`. room: how many masks still fit
+ * with process 1; with 2 there is place for more.
  */
 export function runCode(files, photo, shelf, room = MAX_MASKS) {
   const uses = files.map(() => []);
@@ -96,7 +98,8 @@ export function runCode(files, photo, shelf, room = MAX_MASKS) {
     return { ...at, text: f.text, values: Object.fromEntries(defs.filter((d) => Object.hasOwn(f.values ?? {}, d.key) && fits(d, f.values[d.key])).map((d) => [d.key, f.values[d.key]])) };
   });
   const r = apply(list, { photo });
-  if (r.masks?.length > room) { r.errors.push({ message: `A photo can have ${MAX_MASKS} masks, those drawn by hand included.`, file: null, line: null, column: null }); r.look = null; }
+  const most = mostMasks(r.look?.process);
+  if (r.masks?.length > room + most - MAX_MASKS) { r.errors.push({ message: `A photo can have ${most} masks, those drawn by hand included.`, file: null, line: null, column: null }); r.look = null; }
   // Two files with one name: say what to do about it.
   for (const e of r.errors) {
     const [, name, other] = /^"([^"]+)" is already the name in (.+)\. Give one of them another name\.$/.exec(e.message) ?? [];
@@ -116,7 +119,7 @@ export function applyFile(files, f, shelf) {
   const name = nameOf(f, shelf), same = (o) => o.file === f.file, twin = (o) => !!name && nameOf(o, shelf) === name;
   const at = files.findIndex(same) >= 0 ? files.findIndex(same) : files.findIndex(twin);
   const out = (at < 0 ? [...files, f] : files.map((o, i) => (i === at ? f : o))).filter((o) => o === f || !twin(o));
-  return out.length > LIMITS.files ? null : out;
+  return out.length > MOST ? null : out;
 }
 
 const points = (p) => JSON.stringify((p ?? LINE).map((q) => q.map((v) => Number(v.toFixed(4)))));
@@ -128,7 +131,7 @@ const points = (p) => JSON.stringify((p ?? LINE).map((q) => q.map((v) => Number(
 export function followSliders(code, adj, photo, shelf) {
   const want = cleanLook(adj);
   let { files } = code;
-  if (!files.some((f) => !isMask(f))) files = [presetFile(NEUTRAL_LOOK, '', files), ...files];
+  if (!files.some((f) => !isMask(f))) files = [presetFile({ ...NEUTRAL_LOOK, process: want.process }, '', files), ...files];
   for (let round = 0; round < 3; round++) { // a colour that gets a strength can bring its old hue back
     const r = runCode(files, photo, shelf);
     if (!r.look) return null;
@@ -155,7 +158,7 @@ export function followMasks(code, masks, photo, shelf) {
   const files = code.files.map((f, i) => {
     const m = masks.find((o) => o.file === f.file), now = r.masks.find((o) => o.file === f.file);
     if (!m || !now || written(m, photo) === written(now, photo)) return f;
-    return { ...f, text: update(f.text, { ...m.adj, shape: toShape(m, photo) }, { ...where(f.file, shelf), values: r.files[i].values, photo }) };
+    return { ...f, text: update(f.text, { ...(m.adj.process === 2 ? wholeMaskLook(m.adj) : m.adj), shape: toShape(m, photo) }, { ...where(f.file, shelf), values: r.files[i].values, photo }) };
   });
   if (files.some((f) => f.text === null || f.text.length > MAX_TEXT)) return null;
   const end = runCode(files, photo, shelf);
@@ -172,7 +175,8 @@ function presetFile(look, name, files) {
 /** The code when the whole look is replaced by hand: masks of files stay. */
 export function replaceLook(code, look, name = '') {
   const masks = code?.files.filter(isMask) ?? [];
-  return masks.length ? { files: [...(sameLook(look, NEUTRAL_LOOK) ? [] : [presetFile(look, name, masks)]), ...masks], look: cleanLook(look), masks: code.masks } : null;
+  const none = sameLook(look, NEUTRAL_LOOK) && (look.process !== 2 || masks.some((f) => compile(f.text, { file: f.file }).preset?.process === 2));
+  return masks.length ? { files: [...(none ? [] : [presetFile(look, name, masks)]), ...masks], look: cleanLook(look), masks: code.masks } : null;
 }
 
 /** All code written again from what the photo looks like now. */
@@ -186,14 +190,15 @@ export function mixCode(to, from, what) {
   const a = what.look ? from : to, b = what.masks ? from : to, masks = b.code?.files.filter(isMask) ?? [];
   if (a === b) return a.code ?? null;
   const taken = new Set(masks.map((f) => f.file)), free = (p) => { for (let i = 2, q = p; ; i++) { if (!taken.has(q)) { taken.add(q); return q; } q = p.replace(/(\.ya?ml)$/i, `-${i}$1`); } };
-  const presets = a.code ? a.code.files.filter((f) => !isMask(f)).map((f) => ({ ...f, file: free(f.file) })) : masks.length && !sameLook(a.adj, NEUTRAL_LOOK) ? [presetFile(a.adj, '', masks)] : [];
+  const presets = a.code ? a.code.files.filter((f) => !isMask(f)).map((f) => ({ ...f, file: free(f.file) })) : masks.length && (a.adj.process === 2 || !sameLook(a.adj, NEUTRAL_LOOK)) ? [presetFile(a.adj, '', masks)] : [];
   return presets.length || masks.length ? { files: [...presets, ...masks], look: a.code?.look ?? cleanLook(a.adj), masks: b.code?.masks ?? [] } : null;
 }
 
+const says = (process) => (process === 2 ? '  process: 2\n' : '');
 /** A new file, with the name of its path. */
-export const blank = (path, kind = 'Preset') => (kind === 'Mask'
-  ? `apiVersion: pandora/v1\nkind: Mask\nmetadata:\n  name: ${nameFor(path)}\nspec:\n  linear:\n    from: [50%, 0%]\n    to: [50%, 40%]\n  look:\n    exposure: -20\n`
-  : `apiVersion: pandora/v1\nkind: Preset\nmetadata:\n  name: ${nameFor(path)}\nspec:\n  look:\n    contrast: 0\n`);
+export const blank = (path, kind = 'Preset', process = 1) => (kind === 'Mask'
+  ? `apiVersion: pandora/v1\nkind: Mask\nmetadata:\n  name: ${nameFor(path)}\nspec:\n${says(process)}  linear:\n    from: [50%, 0%]\n    to: [50%, 40%]\n  look:\n    exposure: -20\n`
+  : `apiVersion: pandora/v1\nkind: Preset\nmetadata:\n  name: ${nameFor(path)}\nspec:\n${says(process)}  look:\n    contrast: 0\n`);
 /** looks/Evening 2.yaml -> looks-evening-2. The folder too, as a photo can have each name once. */
 export function nameFor(path) {
   const name = path.replace(/\.ya?ml$/i, '').split('/').filter((p) => /[a-z0-9]/i.test(p.normalize('NFKD'))).map((p) => toName(p)).join('-'); // 晴 leaves nothing for a name
@@ -206,7 +211,7 @@ export function freeName(path, text, others, shelf) {
 }
 
 /** Code for a look that was made with sliders or a preset. */
-export const codeFor = (look, name = '') => (sameLook(look, NEUTRAL_LOOK) ? blank('') : write({ name, look: cleanLook(look) }));
+export const codeFor = (look, name = '') => (sameLook(look, NEUTRAL_LOOK) ? blank('', 'Preset', look.process) : write({ name, look: cleanLook(look) }));
 
 // ---- what formulas can know about the photo ------------------------------------
 

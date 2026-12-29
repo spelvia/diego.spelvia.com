@@ -104,10 +104,10 @@ test('masks', async ({ app }) => {
     const again = await read(centres); assert.ok(far(again, seen) <= 3, `same picture after a reload: ${JSON.stringify([seen, again])}`); await page.click('Masks'); assert.equal(await masks(), 3);
   });
 
-  await step('at most eight masks, and a preset leaves them alone', async () => {
-    while (await masks() < 8) await page.click('Add radial mask');
+  await step('at most 32 masks, and a preset leaves them alone', async () => {
+    while (await masks() < 32) await page.click('Add radial mask');
     assert.ok(await page.eval("document.querySelector('[aria-label=\"Add brush mask\"]').disabled"));
-    await page.click('Presets'); await page.click('Vivid'); await page.click('Masks'); assert.equal(await masks(), 8);
+    await page.click('Presets'); await page.click('Vivid'); await page.click('Masks'); assert.equal(await masks(), 32);
     await page.click('Undo'); while (await masks() > 3) await page.click('Undo');
   });
 

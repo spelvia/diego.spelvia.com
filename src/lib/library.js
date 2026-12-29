@@ -156,6 +156,9 @@ export function bytes(n) {
 export const isEdited = ({ adj, geo, masks, spots, code }) =>
   !!code || !sameLook(adj, NEUTRAL_LOOK) || JSON.stringify(cleanGeo(geo)) !== JSON.stringify(cleanGeo(freshGeo())) || !!masks.length || !!spots.length;
 
+/** The edits of a photo that is new here. */
+export const newEdits = () => cleanEdits({ adj: { process: 2 } });
+
 /** Stored data is checked like any other input. */
 export function cleanEdits(e) {
   const a = e?.applied, code = cleanCode(e?.code), files = new Set(code?.files.map((f) => f.file));

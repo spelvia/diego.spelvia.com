@@ -19,7 +19,7 @@ test('tiff', async ({ app }) => {
    */
   const both = async (what, by = 1.6) => {
     const t = readTiff(await as('TIFF', 'tif')), b64 = Buffer.from(await as('PNG', 'png')).toString('base64');
-    const [w, h, data] = await page.eval(`(async () => { const b = await createImageBitmap(new Blob([Uint8Array.from(atob('${b64}'), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(b.width, b.height).getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, b.width, b.height); c.drawImage(b, 0, 0);
+    const [w, h, data] = await page.eval(`(async () => { const b = await createImageBitmap(new Blob([Uint8Array.from(atob('${b64}'), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(b.width, b.height).getContext('2d', { colorSpace: '${Buffer.from(t.icc).includes('Display P3') ? 'display-p3' : 'srgb'}' }); c.fillStyle = '#fff'; c.fillRect(0, 0, b.width, b.height); c.drawImage(b, 0, 0);
       const d = c.getImageData(0, 0, b.width, b.height).data; let s = ''; for (let i = 0; i < d.length; i += 32768) s += String.fromCharCode(...d.subarray(i, i + 32768)); return [b.width, b.height, btoa(s)]; })()`);
     assert.deepEqual([t.w, t.h], [w, h], what);
     const px = Buffer.from(data, 'base64'); let worst = 0, at = '', sum = 0;

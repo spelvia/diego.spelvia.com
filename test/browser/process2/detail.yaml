@@ -1,0 +1,10 @@
+apiVersion: pandora/v1
+kind: Preset
+metadata:
+  name: detail
+spec:
+  process: 2
+  look:
+    texture: 60
+    clarity: 60
+    dehaze: 40

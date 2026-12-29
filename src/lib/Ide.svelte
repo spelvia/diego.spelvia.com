@@ -161,7 +161,7 @@
     if (what === 'save' && path !== current && own.has(path)) { onnotice(`"${path}" is already on this photo. Type another name.`); return; }
     if (what === 'save' && taken && (files[path] !== now || (path !== current && dirty(path))) && !confirm(`Replace the file "${path}"?`)) return;
     // A copy is another preset, so it gets a name of its own, from its path.
-    const body = what === 'new' ? blank(path, naming.kind) : path === current ? now : rename(now, freeName(path, now, onPhoto ? applied.filter((f) => f.file !== current) : [], files)) ?? now;
+    const body = what === 'new' ? blank(path, naming.kind, ran?.look?.process) : path === current ? now : rename(now, freeName(path, now, onPhoto ? applied.filter((f) => f.file !== current) : [], files)) ?? now;
     if (!store({ [path]: body })) return;
     naming = null;
     setDraft(path);

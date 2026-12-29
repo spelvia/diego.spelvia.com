@@ -40,7 +40,7 @@ export default function Play({ photo = 'hills', title, ideas = [], iso = false, 
     const frame = requestAnimationFrame(() => {
       if (!renderer.current) return;
       const g = tools.readyGeo(tools.freshGeo(), src.w, src.h), w = Math.min(src.w, Math.round(width * Math.min(2, devicePixelRatio)));
-      const look = before ? { ...tools.NEUTRAL, curves: null } : { ...shown.look, masks: shown.masks };
+      const look = before ? { ...tools.NEUTRAL, curves: null, process: shown.look.process } : { ...shown.look, masks: shown.masks };
       renderer.current.draw(w, Math.round(w / ratio), tools.sourceMap(g, g.crop, { w: src.w, h: src.h }), look, {});
     });
     return () => cancelAnimationFrame(frame);

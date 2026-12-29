@@ -1,7 +1,7 @@
 // Reading a photo's pixels at a small size, for ImageBitmaps and decoded RAW alike.
 
 /** Average 10-bit RAW pixels down to w×h, in the same packed format. */
-export function shrinkRaw({ width, height, data, base }, w, h) {
+export function shrinkRaw({ width, height, data, base, space }, w, h) {
   const out = new Uint32Array(w * h);
   // At most 8×8 samples per output pixel: plenty for a thumbnail.
   const sx = Math.max(1, Math.floor(width / w / 8)), sy = Math.max(1, Math.floor(height / h / 8));
@@ -17,11 +17,11 @@ export function shrinkRaw({ width, height, data, base }, w, h) {
       out[y * w + x] = (Math.round(r / n) | (Math.round(g / n) << 10) | (Math.round(b / n) << 20) | (3 << 30)) >>> 0;
     }
   }
-  return { width: w, height: h, data: out, base, close() {} };
+  return { width: w, height: h, data: out, base, space, close() {} };
 }
 
-/** Pixels at w×h as Float32 RGB, 0..1 as stored (gamma-coded). */
-export function readPixels(bitmap, w, h) {
+/** Pixels at w×h as Float32 RGB, 0..1 as stored (gamma-coded). space: 'srgb' or 'p3', the colours to give them in; RAW stays as it is. */
+export function readPixels(bitmap, w, h, space = 'srgb') {
   const out = new Float32Array(w * h * 3);
   if (bitmap.data) {
     const { data } = bitmap.width === w && bitmap.height === h ? bitmap : shrinkRaw(bitmap, w, h);
@@ -32,7 +32,7 @@ export function readPixels(bitmap, w, h) {
   }
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
-  const ctx = c.getContext('2d', { willReadFrequently: true });
+  const ctx = c.getContext('2d', { willReadFrequently: true, colorSpace: space === 'p3' ? 'display-p3' : 'srgb' });
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(bitmap, 0, 0, w, h);
   const px = ctx.getImageData(0, 0, w, h).data;

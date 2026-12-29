@@ -43,7 +43,7 @@ export default function Try({ photo = 'hills', title = 'Try it', sliders, ideas 
     const frame = requestAnimationFrame(() => {
       if (!renderer.current) return;
       const curved = points.some(([x, y]) => x !== y), m = shape && { id: 'try', type: mask, on: true, invert, ...shape, adj: { ...tools.noAdj(), ...look } };
-      const adj = before ? { ...tools.NEUTRAL, curves: null } : { ...tools.NEUTRAL, curves: null, ...(m ? { masks: [m] } : look), ...(curved && { curves: { rgb: points } }) };
+      const adj = before ? { ...tools.NEUTRAL, curves: null, process: 2 } : { ...tools.NEUTRAL, curves: null, process: 2, ...(m ? { masks: [m] } : look), ...(curved && { curves: { rgb: points } }) };
       const size = { w: src.w, h: src.h }, g = tools.readyGeo({ ...tools.freshGeo(), ...(!before && { angle: turn.angle ?? 0, tilt: { v: turn.v ?? 0, h: turn.h ?? 0 } }) }, src.w, src.h);
       const w = Math.min(src.w, Math.round(width * Math.min(2, devicePixelRatio)));
       renderer.current.draw(w, Math.round(w / ratio), tools.sourceMap(g, g.crop, size), adj, { show: area && !before ? 'try' : null });

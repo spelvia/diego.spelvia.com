@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MASK_SLIDERS, MAX_MASKS, cleanMasks, newMask, noAdj, paint, photoSpace, strength } from '../src/lib/masks.js';
+import { MASK_SLIDERS, MORE_MASKS, cleanMasks, newMask, noAdj, paint, photoSpace, strength } from '../src/lib/masks.js';
 import { flipH, freshGeo, rotateCW, sourceMap } from '../src/lib/geometry.js';
 import { cleanEdits } from '../src/lib/library.js';
 
@@ -57,7 +57,7 @@ test('saved masks are checked', () => {
   assert.deepEqual(cleanMasks([good]), [good]);
   assert.deepEqual(cleanMasks('x'), []);
   assert.deepEqual(cleanMasks([null, 5, { type: '__proto__' }, { type: 'constructor' }, { ...good, x0: NaN }, { ...good, type: 'radial' }]), []);
-  assert.equal(cleanMasks(Array(50).fill(good)).length, MAX_MASKS);
+  assert.equal(cleanMasks(Array(50).fill(good)).length, MORE_MASKS);
   assert.equal(new Set(cleanMasks([good, good]).map((m) => m.id)).size, 2, 'ids are unique');
   const [m] = cleanMasks([{ ...good, adj: { exposure: 1e9, evil: 1, contrast: '5' } }]);
   assert.deepEqual(Object.keys(m.adj), MASK_SLIDERS.map(([k]) => k)); assert.equal(m.adj.exposure, 100); assert.equal(m.adj.contrast, 0);

@@ -1,0 +1,9 @@
+apiVersion: pandora/v1
+kind: Preset
+metadata:
+  name: white
+spec:
+  process: 2
+  look:
+    temperature: 60
+    tint: -30
