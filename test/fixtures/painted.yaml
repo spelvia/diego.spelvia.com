@@ -1,0 +1,110 @@
+apiVersion: pandora/v1
+kind: Edit
+metadata:
+  name: phone
+spec:
+  engine: "0.12.0"
+  process: 2
+  photo:
+    file: "phone.jpg"
+    sha256: "a364de0ba31f776d01bd4e801a2b530691aa93db806b24e0299d1aa457645f13"
+    width: 160
+    height: 240
+  files: # where the look came from
+    - file: "busy.yaml"
+      sha256: "c89c1893cf94c56359ca436d517b0dd93ec172d65ab38ff88f3df28ff2ed0270"
+    - file: "geometry.yaml"
+      sha256: "a1fc21a7300ee72b183dd986d8182dd7c4a77313c890b69d4087172e51822a7f"
+  geometry:
+    turn: 90
+    flip:
+      horizontal: true
+    straighten: 3.5
+    perspective:
+      vertical: 20
+      horizontal: -10
+    crop:
+      from: [5%, 10%]
+      to: [90%, 85%]
+    longSide: 200
+  look:
+    exposure: 35
+    brightness: 5
+    contrast: 25
+    highlights: -60
+    shadows: 45
+    whites: 10
+    blacks: -15
+    temperature: 20
+    tint: -8
+    saturation: 5
+    vibrance: 30
+    texture: 20
+    clarity: 25
+    dehaze: 15
+    vignette: 20
+    grain: 15
+    sharpen: 30
+    noise: 25
+    noiseColour: 25
+    mixer:
+      red:
+        hue: 20
+        saturation: -30
+        brightness: 10
+      blue:
+        hue: -20
+        saturation: 30
+    grading:
+      shadows:
+        hue: 215
+        strength: 25
+      highlights:
+        hue: 40
+        strength: 20
+        brightness: 5
+    curves:
+      rgb:
+        - [0, 0.03]
+        - [0.5, 0.52]
+        - [1, 0.98]
+      blue:
+        - [0, 0.05]
+        - [1, 1]
+  masks:
+    - name: "Brush"
+      brush:
+        - size: 12%
+          soft: 60
+          path: "20,30 45.5,35.25 60,55"
+        - size: 5%
+          soft: 0
+          erase: true
+          path: "45,35 46,60"
+        - size: 3.3%
+          soft: 100
+          path: "80,80"
+      look:
+        exposure: 40
+        hue: 30
+        curves:
+          rgb:
+            - [0, 0.1]
+            - [1, 1]
+    - name: "Brush 2"
+      brush:
+        - size: 20%
+          soft: 80
+          path: "-5,90 105,95"
+      invert: true
+      look:
+        saturation: -60
+  output:
+    file: "a.jpg"
+    format: jpeg
+    colours: p3
+    bits: 8
+    keep: nothing
+    quality: 90
+    sha256: "8220d4e20e6913a65b84be22711635732b9d5bff1d257a9cff9f9f371b0eb43c"
+    pixels: "16d5c784fdd53baa65b3461836ae620a64f618a75349d09b5a0bad8625d043bf"

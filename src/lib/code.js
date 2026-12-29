@@ -65,7 +65,7 @@ export const isMask = (f) => kindOf(f.text) === 'Mask';
 const sides = (photo) => { const w = photo?.width || 1, h = photo?.height || 1, S = Math.max(w, h); return [w / S, h / S]; };
 export const ofFiles = (masks) => masks.filter((m) => m.file);
 
-function toMask({ name, shape, look }, file, photo) {
+export function toMask({ name, shape, look }, file, photo) {
   const [w, h] = sides(photo), at = ([x, y]) => [x / 100 * w, y / 100 * h];
   const m = { id: `file-${mark(file)}`, type: shape.type, on: true, invert: shape.invert, adj: maskAdj(look) };
   if (shape.type === 'linear') { [m.x0, m.y0] = at(shape.from); [m.x1, m.y1] = at(shape.to); } else {
@@ -74,7 +74,7 @@ function toMask({ name, shape, look }, file, photo) {
   }
   return { ...m, file, name };
 }
-function toShape(m, photo) {
+export function toShape(m, photo) {
   const [w, h] = sides(photo), at = (x, y) => [x / w * 100, y / h * 100];
   return { type: m.type, invert: m.invert, ...(m.type === 'linear' ? { from: at(m.x0, m.y0), to: at(m.x1, m.y1) } : { at: at(m.cx, m.cy), size: [m.rx * 200, m.ry * 200], turn: m.turn * 180 / Math.PI, feather: m.feather }) };
 }

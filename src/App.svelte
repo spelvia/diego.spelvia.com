@@ -35,6 +35,7 @@
   import Tour from './lib/Tour.svelte';
   import { IDE_STEPS, STEPS, tourEnded, tourStarted, wantsIdeTour, wantsTour } from './lib/tour.js';
   import { samplePhoto } from './lib/sample.js';
+  import { MAX_MANIFEST, isManifest, manifestOf, openManifest, sha256 } from './lib/manifest.js';
   import Ide from './lib/Ide.svelte';
   import Menus from './lib/Menus.svelte';
   import Palette from './lib/Palette.svelte';
@@ -45,7 +46,7 @@
   import { MAX_TEXT, UNTITLED, applyFile, cleanPath, codeFor, factsOf, followMasks, followSliders, freshCode, isMask, joinMasks, loadFiles, ofFiles, refit, replaceLook, runCode, sameMasks, storeFiles } from './lib/code.js';
 
   const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp,image/heic,image/heif,' +
-    RAW_EXTENSIONS.map((e) => '.' + e).join(',');
+    RAW_EXTENSIONS.map((e) => '.' + e).join(',') + ',.yaml,.yml';
   const ASPECTS = [['Free', null], ['Original', 'orig'], ['1:1', 1], ['4:5', 4 / 5], ['3:2', 3 / 2], ['16:9', 16 / 9], ['9:16', 9 / 16]];
   const META = [['strip', 'Remove'], ['noloc', 'Keep, no location'], ['all', 'Keep all']];
   const META_MANY = { strip: 'The files carry no camera, date or location details.', noloc: 'Keeps camera details and dates. Locations are removed.', all: 'Keeps camera details, dates and, where a photo has one, the location.' };
@@ -721,6 +722,7 @@
   async function add(list) {
     const script = [...list].find(isCode), files = [...list].filter((f) => !isCode(f));
     if (script && !files.length && !busy) return openCode(script);
+    if (script && !busy && script.size <= MAX_MANIFEST && isManifest(await script.text())) { await add(files); return error ? undefined : openCode(script); } // a photo and its manifest together
     if (!files.length || glError || busy) return;
     error = '';
     if (files.length === 1) {
@@ -1073,8 +1075,61 @@
   }
   /** A Pandora file from outside goes on the open photo. */
   async function openCode(from) {
-    if (from.size > MAX_TEXT * 4) { error = `${from.name} is too large for a Pandora file.`; return; }
+    const long = from.size > MAX_TEXT * 4;
+    if (from.size <= MAX_MANIFEST) { const text = await from.text(); if (isManifest(text)) return useManifest(from.name, text); }
+    if (long) { error = `${from.name} is too large for a Pandora file.`; return; }
     useCode(cleanPath(from.name) ?? UNTITLED, await from.text());
+  }
+  /** A manifest goes on the photo it was made for: the open one, or one of the library with its name. */
+  async function useManifest(name, text) {
+    error = notice = '';
+    let m;
+    try { m = openManifest(text, name); } catch (e) { error = e.message; return; }
+    if (busy) return;
+    const same = async (file) => !!file && await sha256(await file.arrayBuffer()) === m.photo.sha256;
+    let id = null;
+    busy = true;
+    notice = `Looking for ${m.photo.file}…`;
+    const named = photos.filter((p) => p.name === m.photo.file && p.id !== current);
+    try {
+      if (session && await same(session.file)) id = current;
+      else for (const p of named) if (await same(p.file ?? (await readPhoto(p.id).catch(() => null))?.file)) { id = p.id; break; }
+    } finally { busy = false; notice = ''; }
+    if (!id) {
+      const other = named.length || findPhoto(current)?.name === m.photo.file;
+      error = other ? `This manifest is for another version of ${m.photo.file}. It needs the same file, not one that was saved again.` : `This manifest is for ${m.photo.file}. Open that photo first.`;
+      return;
+    }
+    if (id !== current) { await show(id); if (current !== id) return; }
+    commit();
+    setIde(false);
+    setTab('edit');
+    grid = false;
+    const { w, h } = img.original, how = m.settings(w, h);
+    let next;
+    try { next = m.edits(w, h); } catch (e) { error = e.message; return; }
+    applied = code = maskId = spotId = zoom = null;
+    ({ adj, geo, masks, spots } = next);
+    ({ scale, colours } = how);
+    format = how.format === 'tiff' && !deep ? 'png' : how.format;
+    quality = how.quality ?? quality;
+    setMetaMode(img.meta ? how.metaMode : 'strip');
+    commit();
+    notice = `${name} is on the photo now. Undo takes it back.`;
+  }
+  async function saveManifest() {
+    if (!img || busy) return;
+    if (mode === 'crop') keepCrop();
+    commit();
+    busy = true;
+    error = notice = '';
+    try {
+      const { file } = session, { w, h } = img.original, stem = outputName(outName) || `${img.name}-pandora`;
+      const photo = { name: file.name || 'photo', bytes: await file.arrayBuffer(), format: img.format, w, h, wide: (img.bitmap.space ?? 'srgb') !== 'srgb', facts };
+      const { text, left } = await manifestOf({ adj: $state.snapshot(adj), geo: $state.snapshot(geo), masks, spots, code }, photo, settings(), stem);
+      download(new Blob([text], { type: 'application/yaml' }), `${stem}.yaml`);
+      notice = `Saved ${stem}.yaml.${left.map((l) => ` ${l}`).join('')}`;
+    } catch (e) { error = e?.message || 'The manifest could not be written.'; } finally { busy = false; }
   }
   function useCode(path, text, known = []) {
     if (text.length > MAX_TEXT) { error = `${path} is too large for a Pandora file.`; return false; }
@@ -1384,6 +1439,7 @@
         { label: 'All photos', note: 'G', run: () => { if (mode === 'crop') setTab('edit'); grid = true; }, off: !photos.length || grid || busy },
         ...(inIde ? [null, act('New file', 'new'), act('Import a file…', 'import'), act('Add starter files', 'starter'), act('Save', 'save', `${MOD}+S`), act('Save as…', 'saveAs', `Shift+${MOD}+S`), act('Download this file', 'download')] : []),
         null, { label: 'Export the photo…', note: inIde ? '' : `${MOD}+S`, run: () => setTab('export'), off: !editing },
+        { label: 'Save the manifest', run: saveManifest, off: !editing },
       ]],
       ['Edit', [
         { label: 'Undo', note: `${MOD}+Z`, run: back, off: !canBack },
@@ -1849,6 +1905,11 @@
           {#if canShareFiles}
             <button class="pill wide" onclick={share} disabled={busy}>{pendingShare ? 'Share (ready)' : 'Share or save to Photos'}</button>
           {/if}
+          <div class="field">
+            <span>Manifest</span>
+            <button class="pill wide" onclick={saveManifest} disabled={busy}>Save manifest</button>
+            <p class="fine">A small text file with everything you did to this photo. Open it here to get your edits back, or make the picture in a terminal with Pandorabox. It needs the original photo.</p>
+          </div>
         </div>
 
         {@render device()}
