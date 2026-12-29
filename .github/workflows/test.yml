@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+concurrency: # a new push to a pull request stops the tests of the one before it
+  group: test-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   docs: # a broken link stops the build
     runs-on: ubuntu-24.04
@@ -36,11 +40,6 @@ jobs:
           ANGLE: swiftshader
           SLOW: 2
           WRANGLER_SEND_METRICS: 'false'
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: # deploy.yml publishes these files, so the build never sees its key
-          name: docs
-          path: docs/build
-          retention-days: 3
 
   test:
     runs-on: ubuntu-24.04
@@ -53,17 +52,31 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 2
+      # Only the text of the manual or a README changed: the app is the same. Anything else,
+      # new packages and docs/static (the app has a photo from it) too, gets the browser tests.
+      - name: Does this change the app?
+        id: app
+        run: |
+          changed=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- . ':(exclude,glob)*.md' ':(exclude,glob)docs/*' ':(exclude)docs/content' ':(exclude)docs/src' ':(exclude)docs/test'; then changed=false; fi
+          echo "changed=$changed" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: matrix.part == 1 || steps.app.outputs.changed == 'true'
         with:
           node-version-file: .tool-versions
           cache: npm
       - run: npm ci --ignore-scripts
+        if: matrix.part == 1 || steps.app.outputs.changed == 'true'
       - run: npm audit --omit=optional
+        if: matrix.part == 1
       - name: Unit tests
+        if: matrix.part == 1
         run: npm test
       # Chrome comes with the runner. There is no GPU, so WebGL runs in software
       # and the tests get more time. No secrets reach this job.
       - name: Browser tests
+        if: steps.app.outputs.changed == 'true'
         run: npm run test:app -- --shard=${{ matrix.part }}/3
         env:
           BROWSER: /usr/bin/google-chrome
