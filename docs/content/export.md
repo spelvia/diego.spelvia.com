@@ -32,6 +32,27 @@ For such photos you can choose:
 
 Other photos are sRGB to begin with, so there is nothing to choose. A photo that is still drawn [the earlier way](/edit/light-and-colour#how-the-photo-is-drawn) is always sRGB.
 
+## Save what you did as a manifest
+
+**Save manifest** writes a small text file with everything you did to the photo: sliders, curves, masks, healed spots, crop, lens fixes, and how it is exported. The photo itself is not in it.
+
+- **Get your edits back:** choose **Open** and pick the manifest, or drop it on the page. It goes on the photo it was made for. If that photo is not in your library yet, open it first, or drop both together. **Undo** takes it back.
+- **Make the picture in a terminal:** [Pandorabox](https://github.com/spelvia/pandorabox) makes it from the manifest and the original photo, on any computer:
+
+```sh
+pandorabox reproduce photo-pandora.yaml photo.jpg -o photo-pandora.jpg
+```
+
+Good to know:
+
+- It needs the original file. A copy that was saved again by another program is a different file.
+- Pandorabox opens JPEG and PNG photos, not RAW yet, and saves JPEG and PNG. Pandora tells you when something is different.
+- The browser draws with your graphics card, so a few pixels can differ by a step or two.
+- Photos drawn [the earlier way](/edit/light-and-colour#how-the-photo-is-drawn) can have only sliders and linear or radial masks in a manifest.
+- The name of your photo, and its ISO, aperture, shutter speed and focal length are in the file. The camera, date and place are not.
+
+What the file looks like is in the [reference](/ide/reference#manifests).
+
 ## Camera details and location
 
 By default the new file has no details about the camera, date or place. You can keep them:

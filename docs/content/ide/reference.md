@@ -1,7 +1,7 @@
 # Pandora file reference
 
-A Pandora file is YAML 1.2, ends in `.yaml`, and holds one preset or one
-mask. Its shape is that of Kubernetes:
+A Pandora file is YAML 1.2, ends in `.yaml`, and holds one preset, one mask or
+one geometry. Its shape is that of Kubernetes:
 
 ```yaml
 apiVersion: pandora/v1
@@ -19,7 +19,7 @@ spec:
 | Key | What it is |
 | --- | --- |
 | `apiVersion` | The version of the format: `pandora/v1`. Required. |
-| `kind` | `Preset`, or `Mask` for a [part of the photo](#masks). Required. |
+| `kind` | `Preset`, `Mask` for a [part of the photo](#masks), or `Geometry` for [how it is turned and cropped](#geometry). Required. |
 | `metadata.name` | Required. Small letters, numbers and dashes, at most 40. |
 | `metadata.description` | Up to 500 characters. |
 | `spec.process` | How the photo is drawn: `1` or `2`, see [process](#process). |
@@ -38,6 +38,7 @@ A photo can have up to 20 files, in order:
 - Each file has its own values. `values.mood` is never the one of another file.
 - The name says which preset is meant. Two files on one photo cannot have the
   same name; applying a name again replaces the file that had it.
+- Geometry goes together part by part too: one file can crop and a later one turn.
 - Masks go on top of all presets and add up, so their order does not matter. Up to
   8 fit on one photo.
 - With a mistake in one of them there is no result.
@@ -160,6 +161,62 @@ spec:
   grading too, but not the `vignette`: that is about the whole photo.
 - `values` and `extends` work as in a preset. A mask can only extend a mask.
 
+## Geometry
+
+The faults of the lens, and how the photo is turned, cropped and made smaller, for
+any look:
+
+```yaml
+apiVersion: pandora/v1
+kind: Geometry
+metadata:
+  name: small-and-level
+spec:
+  lens:
+    distortion: 20      # straight lines that bulge get straight; -100 to 100
+    darkCorners: 30     # light for the corners, -100 to 100
+    purpleFringes: 40   # and greenFringes: colour beside hard edges, 0 to 100
+  turn: 90              # clockwise: 0, 90, 180 or 270
+  flip:
+    horizontal: true    # and vertical
+  straighten: 1.5       # degrees clockwise, -45 to 45
+  perspective:
+    vertical: 20        # and horizontal, -100 to 100
+  crop:
+    from: [10%, 0%]     # the top left corner
+    to: [90%, 100%]     # the bottom right corner
+  longSide: 2048        # pixels; a smaller photo is not made larger
+```
+
+- Everything can be left out. It happens in this order.
+- Turning, flipping and cropping only move pixels: nothing gets less sharp. The same
+  goes for `darkCorners` and fringes.
+- A crop is in % of the photo once it is turned. After `straighten`,
+  `perspective` and `distortion` it shrinks until there are no empty corners in it. With
+  `emptyEdges: true` they stay, see-through in a PNG and white in a JPEG.
+- Every part can be a formula, also what is true or false:
+
+```yaml
+apiVersion: pandora/v1
+kind: Geometry
+metadata:
+  name: upright
+spec:
+  turn: = if(photo.width > photo.height, 90, 0)
+  flip:
+    horizontal: = contains(photo.camera, "webcam")
+  lens:
+    distortion: = if(contains(photo.lens, "16mm"), 25, 0)
+  longSide: '= if(photo.width == 300 && photo.height == 300, 0, 1200)'
+```
+
+- `photo.width` and `photo.height` are those of the photo itself, upright, before
+  any of this. A `longSide` of 0 leaves the size alone.
+- It works only with [process](#process) 2, so all files on the photo are drawn
+  with it.
+- A mask stays on its place in the photo. The vignette and the grain belong to the
+  picture that is left.
+
 ## Formulas
 
 A setting that starts with `=` is a formula, like in a spreadsheet:
@@ -247,8 +304,8 @@ not inherited. Up to 8 presets can build on each other.
 ## Manifests
 
 A preset is a recipe for any photo. A manifest, `kind: Edit`, is about one finished
-picture: which photo, every setting as a plain number, every mask, how it was
-saved, and what came out. The command writes it, you do not:
+picture: which photo, how it was turned and cropped, every setting as a plain
+number, every mask, how it was saved, and what came out. The command writes it, you do not:
 
 ```sh
 pandorabox apply photo.jpg film.yaml sky.yaml -o new.jpg --manifest new.yaml
@@ -260,7 +317,68 @@ byte. It needs only the manifest and the photo, not the Pandora files.
 
 - It works on any computer with the same version of Pandorabox. A newer version
   may give the same picture; `reproduce` tells you.
-- It is about pictures made by the command. A browser or a phone draws with its
-  graphics card, and those round a little differently.
+- "The same" is about pictures made by the command. A browser or a phone draws with
+  its graphics card, and those round a little differently.
 - The names of your files, and the ISO, aperture, shutter and focal length are in
   it. Folders, the camera, the date and the place are not.
+
+### Healed spots
+
+Dust or a pimple is on one photo only, so spots are in its manifest and not in a
+preset. The most is 100:
+
+```
+spec:
+  heal:
+    - at: [42.1%, 18.3%]    # the middle of the spot
+      size: 1.2%            # its radius, 0.1% to 15% of the longer side
+      from: [45%, 18.9%]    # where its new pixels come from
+    - at: [60%, 40%]
+      size: 0.8%
+      from: [62%, 41%]
+      method: clone         # only copied; `heal` also fits it to what is around it
+```
+
+- Places are on the whole photo, before it is cropped or turned, in % of its width and
+  height.
+- Healing comes before everything else, one spot after the other: a spot can copy
+  from one that is healed already.
+
+### Painted masks
+
+A mask painted with a brush follows what is on one photo, so it is only in a
+manifest too, beside the `linear` and `radial` ones:
+
+```
+spec:
+  masks:
+    - name: "Face"
+      brush:
+        - size: 8%          # the radius, 0.01% to 100% of the longer side
+          soft: 50          # 0 is a hard edge, 100 is all soft
+          path: "20,30 40.5,35 42,36"
+        - size: 2.5%
+          soft: 0
+          erase: true       # takes away what the strokes before it painted
+          path: "35,33"
+      invert: true
+      look:
+        exposure: 30
+```
+
+- A path is a list of points: across and down, in % of the width and height of the
+  whole photo, before it is cropped or turned. One point alone is a dot.
+- A mask has up to 500 strokes, and a stroke up to 2000 points. A manifest can be 8 MB.
+  More very big strokes than anyone paints by hand are refused.
+
+### A manifest without a result
+
+Another program, such as Pandora in the browser, can write a manifest before the
+picture is made: leave out both
+`sha256` and `pixels` under `output`. `reproduce` then needs to know where the picture
+goes, has nothing to compare it with, and says so. With `--manifest` it writes the
+manifest again, with what came out:
+
+```sh
+pandorabox reproduce plan.yaml photo.jpg -o new.jpg --manifest new.yaml
+```
