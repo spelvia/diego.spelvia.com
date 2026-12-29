@@ -18,6 +18,8 @@ Open the **Export** tab, choose a format, then **Export image**.
 
 TIFF holds more detail only when the photo is a RAW file. Other photos have 8 bits per colour to begin with, so TIFF makes them larger and not better.
 
+The Brave browser seems to change the pixels of JPEG, PNG and WebP files very slightly, a little differently each session, as part of its protection against tracking. You cannot see it.
+
 On a phone, **Share or save to Photos** sends the finished photo to another app.
 
 ## Colours
@@ -54,6 +56,16 @@ Good to know:
 
 What the file looks like is in the [reference](/ide/reference#manifests).
 
+### In the photo itself
+
+Turn on **Store the manifest in the photo** and every export carries its own manifest, also when you export many photos. The picture looks the same, and the file is a little larger. It is off at first.
+
+- **Get the edits back:** open the exported photo, go to **Export** and choose **Use the manifest in this photo**. Pandora finds the original in your library and puts the edits on it. Nothing happens until you choose that.
+- **You still need the original.** The manifest says what was done, not what the photo looked like before.
+- **Others can read it.** It has your sliders, masks, crop and healed spots, the names of your masks and preset files, the size and the name of the original photo, and a code that tells whether somebody has that exact file. With **Remove** below, the ISO, aperture, shutter speed and focal length stay out of it too. The camera, date and place are never in it.
+- Many apps and websites remove it when they save the photo again. If another program changed the picture, the manifest does not know about that.
+- **Make the picture again in a terminal:** [Pandorabox](https://github.com/spelvia/pandorabox) 0.15.0 or newer reads the manifest from the photo: `pandorabox reproduce finished.jpg original.jpg -o again.jpg`.
+
 ## Camera details and location
 
 By default the new file has no details about the camera, date or place. You can keep them:
@@ -64,4 +76,4 @@ By default the new file has no details about the camera, date or place. You can 
 | Keep, no location | Camera, lens, settings and date. |
 | Keep all | All of that and the location. |
 
-A **Remove** export is the safe one to post in public.
+A **Remove** export is the safe one to post in public, with **Store the manifest in the photo** turned off.

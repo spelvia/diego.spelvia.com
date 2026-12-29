@@ -69,7 +69,7 @@ npm run build && npx wrangler dev   # serves dist/ with the production headers
 
 CI runs the unit and browser tests on every pull request (in Chrome), and again before a deploy. A failing test stops the deploy. Safari is not covered by CI.
 
-Push to `main` deploys (needs the `CLOUDFLARE_API_TOKEN` secret in the `production` environment).
+Push to `main` deploys (needs the `CLOUDFLARE_API_TOKEN` secret).
 
 ## Versions
 

@@ -3,6 +3,7 @@
 // size-limited, and decoded by the browser's own image decoder into an
 // ImageBitmap. Nothing is sent anywhere; the page's CSP forbids network access.
 
+import { manifestIn } from './embed.js';
 import { orientation, readMetadata, takenAt } from './metadata.js';
 import { findPreview } from './preview.js';
 import { coloursOf } from './profile.js';
@@ -126,12 +127,13 @@ export const toJpeg = (canvas) => new Promise((resolve) => canvas.toBlob(resolve
  * all 16 bits when `deep`: twice the memory, so only for the length of an export.
  * process: the one it will be drawn with. For 2, RAW keeps every colour the camera
  * saw; bitmap.space says which colours a photo has: 'srgb', 'p3' or 'wide'.
+ * manifest: the text of the one stored in it, or null; nothing is done with it here.
  * deepen(): the same RAW photo again, that way.
  */
 export async function loadImage(file, maxTexture, { deep = false, process = 1 } = {}) {
   const format = await identify(file);
   const all = new Uint8Array(await file.arrayBuffer()), meta = readMetadata(all, format);
-  if (format === 'raw') return loadRaw(file, maxTexture, meta, { deep, process });
+  if (format === 'raw') return { ...await loadRaw(file, maxTexture, meta, { deep, process }), manifest: manifestIn(all) };
 
   let bitmap;
   try {
@@ -153,7 +155,7 @@ export async function loadImage(file, maxTexture, { deep = false, process = 1 } 
   }
   bitmap.space = await coloursOf(all, format);
 
-  return { bitmap, name: safeBaseName(file.name), format, meta, downscaled: scale < 1, original };
+  return { bitmap, name: safeBaseName(file.name), format, meta, manifest: manifestIn(all), downscaled: scale < 1, original };
 }
 
 /** A filename stem that is safe to offer as a download name. */

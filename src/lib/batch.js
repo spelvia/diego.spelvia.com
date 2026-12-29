@@ -1,6 +1,7 @@
 // Work on many photos: the same edits, and exporting them together.
 import { FORMATS, exportPhoto } from './exporter.js';
-import { mixCode } from './code.js';
+import { factsOf, mixCode } from './code.js';
+import { manifestFor } from './manifest.js';
 import { NEUTRAL_LOOK } from './presets.js';
 import { freshGeo, readyGeo } from './geometry.js';
 import { inspect, loadImage, outputName, safeBaseName } from './image.js';
@@ -32,6 +33,7 @@ export async function thumbWith(base, file, edits, maxTex) {
 /**
  * Export photos one after the other, so only one is in memory at full size.
  *   get(p): { file, edits }    keep(stem, ext, blob): called for each result
+ * settings.store: also put each photo's manifest in its file.
  * onsmaller(): called when a photo did not fit this device at full size.
  * Returns the names that failed, each with the reason. Stops when stopped() is true.
  */
@@ -46,8 +48,10 @@ export async function exportEach(photos, { get, keep, settings, maxTex, onprogre
       if (!saved) throw new Error('It is no longer in this browser\'s storage.');
       loaded = await loadImage(saved.file, maxTex, { deep: FORMATS[settings.format]?.deep, process: saved.edits.adj.process });
       if (stopped()) break;
-      const { blob, ext } = await exportPhoto(loaded, saved.edits, settings);
-      await keep(outputName(saved.edits.outName) || `${safeBaseName(p.name)}-pandora`, ext, blob);
+      const stem = outputName(saved.edits.outName) || `${safeBaseName(p.name)}-pandora`;
+      const manifest = settings.store ? (await manifestFor(saved.file, p.name, loaded, await factsOf(saved.file, { loaded }), saved.edits, settings, stem)).text : undefined;
+      const { blob, ext } = await exportPhoto(loaded, saved.edits, { ...settings, manifest });
+      await keep(stem, ext, blob);
       if (loaded.downscaled) onsmaller();
     } catch (e) { failed.push([p.name, e?.message || 'Export failed.']); } finally { loaded?.bitmap.close(); }
   }

@@ -111,7 +111,7 @@ test('settings: themes, text, reset, and the tour again', async ({ app, page: vi
   const kept = await stored('pandora.examples');
   await settings(); await page.click('Reset settings', 'dialog'); await page.click('Cancel', 'dialog'); assert.equal(await stored('pandora.text'), 'large');
   await page.click('Reset settings', 'dialog'); await page.click('Yes, reset settings', 'dialog'); await page.settle();
-  assert.deepEqual(await Promise.all(['pandora.theme', 'pandora.text', 'pandora.dots', 'pandora.metadata'].map(stored)), [null, null, null, 'strip']);
+  assert.deepEqual(await Promise.all(['pandora.theme', 'pandora.text', 'pandora.dots', 'pandora.metadata', 'pandora.manifest'].map(stored)), [null, null, null, 'strip', '']);
   assert.equal(await colour(), paper); assert.equal(await app.value('exposure'), 20); assert.equal(await stored('pandora.examples'), kept);
   await page.click('Show the tour again', 'dialog'); await at('Move a slider'); await key('Escape'); assert.equal(await has('.tour'), false, 'the card has the focus');
   await settings(); await page.click('Tour of IDE mode', 'dialog'); await at('A look is a file'); assert.ok(await has('.app.ide')); await page.click('Skip the tour');

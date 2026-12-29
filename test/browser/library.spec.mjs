@@ -113,13 +113,13 @@ test('library', async ({ app }) => {
   });
 
   await step('not keeping photos: they work until the page closes, and edits ask first', async () => {
-    await page.click('Export'); page.accept = false; page.dialogs.length = 0; await page.eval("document.querySelector('.check input').click()"); await sleep(200);
-    assert.match(page.dialogs.join(), /the other 2 photos leave/); assert.ok(await page.eval("document.querySelector('.check input').checked")); await soon(async () => assert.equal((await stored()).files, 3));
-    page.accept = true; await page.eval("document.querySelector('.check input').click()"); await sleep(400); await soon(async () => assert.equal((await stored()).files, 0)); assert.equal(await has('.strip'), false);
+    await page.click('Export'); page.accept = false; page.dialogs.length = 0; await page.eval("document.querySelector('.keeps input').click()"); await sleep(200);
+    assert.match(page.dialogs.join(), /the other 2 photos leave/); assert.ok(await page.eval("document.querySelector('.keeps input').checked")); await soon(async () => assert.equal((await stored()).files, 3));
+    page.accept = true; await page.eval("document.querySelector('.keeps input').click()"); await sleep(400); await soon(async () => assert.equal((await stored()).files, 0)); assert.equal(await has('.strip'), false);
     await pick(red, green); await page.wait("document.querySelectorAll('.pic').length === 3", 'three'); await idle(); assert.equal(await now(), 'red.png'); await soon(async () => assert.equal((await stored()).files, 0));
     await page.click('Edit'); await slide('exposure', 22); await go('green.png'); assert.equal(await value('exposure'), 0); await go('red.png'); assert.equal(await value('exposure'), 22); await go('green.png');
     assert.equal(await page.eval("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()"), true, 'the edited one is not open, but would be lost');
-    await page.click('Export'); await page.eval("document.querySelector('.check input').click()"); await sleep(800); await soon(async () => assert.deepEqual((await stored()).photos, [['green.png', 0], ['other.jpg', 0], ['red.png', 22]]));
+    await page.click('Export'); await page.eval("document.querySelector('.keeps input').click()"); await sleep(800); await soon(async () => assert.deepEqual((await stored()).photos, [['green.png', 0], ['other.jpg', 0], ['red.png', 22]]));
     assert.equal(await page.eval("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()"), false);
   });
 

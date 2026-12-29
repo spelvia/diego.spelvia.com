@@ -89,9 +89,9 @@ for (const PART of dir ? [0] : [1, 2]) test(`flows ${PART || 'with RAW files'}`,
     assert.equal(await page.eval("localStorage.getItem('pandora.restoring')"), null);
     // Turned off: nothing stored.
     await page.click('Export');
-    await page.eval("document.querySelector('.check input').click()"); await sleep(300);
+    await page.eval("document.querySelector('.keeps input').click()"); await sleep(300);
     await soon(async () => assert.equal(await saved(), 0));
-    await page.eval("document.querySelector('.check input').click()"); await sleep(500);
+    await page.eval("document.querySelector('.keeps input').click()"); await sleep(500);
     await soon(async () => assert.equal(await saved(), 1));
     await page.click('Remove this photo'); await sleep(500);
     await soon(async () => assert.equal(await saved(), 0));

@@ -397,6 +397,29 @@ byte. It needs only the manifest and the photo, not the Pandora files.
 - The names of your files, and the ISO, aperture, shutter and focal length are in
   it. Folders, the camera, the date and the place are not.
 
+### Stored in the photo
+
+With `--store-manifest`, `apply`, `run` and `reproduce` store the manifest in the finished
+photo, so there is no second file to lose. It is left out unless you ask. Pandora in the
+browser can do the same when it exports.
+
+```sh
+pandorabox apply photo.jpg film.yaml -o new.jpg --store-manifest
+pandorabox check new.jpg                    # is there one, and is it fine?
+pandorabox reproduce new.jpg photo.jpg      # the finished photo, then the original
+```
+
+- You still need the original photo. The manifest only says what was done to it.
+- Whoever gets the photo can read the manifest: every setting and mask, and the names of
+  the original and of your files. The ISO, aperture, shutter and focal length are in it
+  only when `--keep` or `keep` leaves the photo its details.
+- `reproduce` reads it from JPEG, PNG, WebP and TIFF files. `sha256` in it is of the
+  file without it. With `-o` the new photo has no manifest, unless you ask with
+  `--store-manifest`; then it is the same file, to the last byte.
+- For other programs: it is the property `Manifest` of
+  `https://pandora.spelvia.com/ns/manifest/1.0/` in the XMP. A JPEG with a long one
+  has it in pieces, as ExtendedXMP. Compressed XMP in a PNG is not read.
+
 ### Jobs
 
 The manifest of a picture from a [pipeline](#pipelines) has `jobs` in place of `geometry`,
