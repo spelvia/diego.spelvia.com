@@ -1,9 +1,11 @@
 ---
 sidebar_label: Light and colour
 ---
+import Try from '@site/src/components/Try';
+
 # Light and colour
 
-These sliders are in the **Edit** tab. 0 means no change.
+These sliders are in the **Edit** tab. 0 means no change. The photos on this page are live: they are drawn by the same code as in the app.
 
 :::tip
 Click a number to type a value. Double-click a slider to reset it. The arrow keys move the slider you last used.
@@ -22,6 +24,15 @@ Click a number to type a value. Double-click a slider to reset it. The arrow key
 | Blacks | The very darkest tones. |
 | Fade | Lifts the blacks to grey, like an old print. |
 
+<Try title="Play with light"
+  sliders={{ Light: ['exposure', 'brightness', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'fade'] }}
+  ideas={[
+    ['Bring back the sky', { look: { highlights: -80, whites: -20 } }],
+    ['See into the hills', { look: { shadows: 70, exposure: 10 } }],
+    ['Both', { look: { highlights: -80, shadows: 60, contrast: 15 } }],
+    ['Old print', { look: { fade: 60, contrast: -10 } }],
+  ]} />
+
 ## Colour
 
 | Slider | What it does |
@@ -31,6 +42,16 @@ Click a number to type a value. Double-click a slider to reset it. The arrow key
 | Saturation | The strength of every colour. |
 | Vibrance | Strengthens weak colours most, so strong ones do not go too far. |
 | Hue | Shifts every colour around the colour wheel. |
+
+<Try title="Play with colour" photo="colours"
+  sliders={{ Colour: ['temperature', 'tint', 'saturation', 'vibrance', 'hue'] }}
+  ideas={[
+    ['Warm evening', { look: { temperature: 45, tint: 5 } }],
+    ['Cold morning', { look: { temperature: -40 } }],
+    ['Saturation', { look: { saturation: 60 } }],
+    ['Vibrance instead', { look: { vibrance: 60 } }],
+    ['Black and white', { look: { saturation: -100 } }],
+  ]} />
 
 **Pick white balance** (`W`) sets temperature and tint for you: click something in the photo that should be grey.
 
@@ -43,6 +64,14 @@ Click a number to type a value. Double-click a slider to reset it. The arrow key
 | Dehaze | Cuts through haze, or adds some. |
 | Vignette | Darkens the corners, or lightens them. |
 | Grain | Adds film grain. |
+
+<Try title="Play with effects"
+  sliders={{ Effects: ['texture', 'clarity', 'dehaze', 'vignette', 'grain'] }}
+  ideas={[
+    ['Clear the air', { look: { dehaze: 60, clarity: 20 } }],
+    ['Misty', { look: { dehaze: -50, clarity: -30 } }],
+    ['Film', { look: { grain: 45, vignette: 35 } }],
+  ]} />
 
 ## Detail
 

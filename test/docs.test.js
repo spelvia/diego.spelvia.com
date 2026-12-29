@@ -13,8 +13,8 @@ import { FORMATS } from '../src/lib/exporter.js';
 import { LENS } from '../src/lib/geometry.js';
 import { RAW_EXTENSIONS } from '../src/lib/image.js';
 
-const root = new URL('../', import.meta.url).pathname, read = (p) => readFileSync(join(root, p), 'utf8'), page = (p) => read(`docs/content/${p}.md`);
-const pages = readdirSync(join(root, 'docs/content'), { recursive: true }).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3));
+const root = new URL('../', import.meta.url).pathname, read = (p) => readFileSync(join(root, p), 'utf8'), page = (p) => read(`docs/content/${p}.${existsSync(join(root, `docs/content/${p}.mdx`)) ? 'mdx' : 'md'}`);
+const pages = readdirSync(join(root, 'docs/content'), { recursive: true }).filter((f) => /\.mdx?$/.test(f)).map((f) => f.replace(/\.mdx?$/, ''));
 const rows = (text) => [...text.matchAll(/^\| ([^|]+?) \|/gm)].map((m) => m[1]);
 
 test('every slider, lens fix and format is in the manual', () => {

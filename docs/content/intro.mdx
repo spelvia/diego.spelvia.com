@@ -2,6 +2,8 @@
 slug: /
 sidebar_label: What is Pandora
 ---
+import Try from '@site/src/components/Try';
+
 # Pandora
 
 Pandora is a photo editor that runs in your browser, at [pandora.spelvia.com](https://pandora.spelvia.com). Your photos are never uploaded. There is no account, and it works offline after the first visit.
@@ -14,6 +16,18 @@ There are two ways to edit, and both change the same photo:
 - **IDE** shows the look of the photo as a small text file. You can use formulas, and rules such as "more noise reduction above ISO 3200".
 
 You can switch at any time. Moving a slider changes the matching line of the code.
+
+## Try it here
+
+<Try title="A real photo, live"
+  sliders={{ Light: ['exposure', 'highlights', 'shadows', 'contrast'], Colour: ['temperature', 'saturation', 'vibrance'], Effects: ['clarity', 'dehaze', 'grain'] }}
+  ideas={[
+    ['Bring back the sky', { look: { highlights: -80, shadows: 40, contrast: 15 } }],
+    ['Golden hour', { look: { temperature: 45, highlights: -30, shadows: 25, vibrance: 25 } }],
+    ['Black and white', { look: { saturation: -100, contrast: 35, clarity: 25, grain: 25 } }],
+  ]} />
+
+The pages about [editing](/edit/light-and-colour) have more of these.
 
 ## Where to begin
 

@@ -1,0 +1,51 @@
+---
+sidebar_label: Curves, mixer and grading
+---
+import Try from '@site/src/components/Try';
+
+# Curves, mixer and grading
+
+## Curves
+
+A curve says how bright each tone becomes. The left is dark, the right is bright. Drag the line up to make those tones lighter, down to make them darker.
+
+There is one curve for everything, and one each for red, green and blue. A curve can have up to 16 points. With a point selected, the arrow keys move it and `Delete` removes it.
+
+A gentle S shape adds contrast. Raising the left end fades the blacks.
+
+<Try title="Bend the curve" curve
+  ideas={[
+    ['S shape', { curve: [0, 0.17, 0.5, 0.83, 1] }],
+    ['Faded blacks', { curve: [0.15, 0.3, 0.52, 0.76, 0.95] }],
+    ['Lighter', { curve: [0, 0.38, 0.66, 0.86, 1] }],
+    ['Negative', { curve: [1, 0.75, 0.5, 0.25, 0] }],
+  ]} />
+
+## Mixer
+
+The mixer changes one colour at a time: red, orange, yellow, green, aqua, blue, purple and magenta. Each has a hue, a saturation and a brightness.
+
+- **Deeper sky:** blue, brightness down.
+- **Calmer grass:** green, saturation down.
+- **Softer skin:** orange, saturation down a little and brightness up.
+
+<Try title="One colour at a time" photo="colours"
+  sliders={{ Red: ['hueRed', 'satRed', 'lumRed'], Orange: ['hueOrange', 'satOrange', 'lumOrange'], Yellow: ['hueYellow', 'satYellow', 'lumYellow'], Green: ['hueGreen', 'satGreen', 'lumGreen'], Aqua: ['hueAqua', 'satAqua', 'lumAqua'], Blue: ['hueBlue', 'satBlue', 'lumBlue'], Purple: ['huePurple', 'satPurple', 'lumPurple'], Magenta: ['hueMagenta', 'satMagenta', 'lumMagenta'] }}
+  ideas={[
+    ['Darker blues', { look: { lumBlue: -70 } }],
+    ['Greens without colour', { look: { satGreen: -100 } }],
+    ['Only red', { look: { satOrange: -100, satYellow: -100, satGreen: -100, satAqua: -100, satBlue: -100, satPurple: -100, satMagenta: -100 } }],
+  ]} />
+
+## Grading
+
+Grading adds a colour to a part of the light: the shadows, the midtones, the highlights, or all of it. **Balance** moves the border between shadows and highlights.
+
+Blue shadows with orange highlights is the classic cinema look.
+
+<Try title="Colour the light"
+  sliders={{ Shadows: ['gradeShadowsHue', 'gradeShadowsSat', 'gradeShadowsLum'], Midtones: ['gradeMidtonesHue', 'gradeMidtonesSat', 'gradeMidtonesLum'], Highlights: ['gradeHighlightsHue', 'gradeHighlightsSat', 'gradeHighlightsLum'], All: ['gradeGlobalHue', 'gradeGlobalSat', 'gradeGlobalLum'], Balance: ['gradeBalance'] }}
+  ideas={[
+    ['Cinema', { look: { gradeShadowsHue: 215, gradeShadowsSat: 55, gradeHighlightsHue: 35, gradeHighlightsSat: 50 } }],
+    ['Sepia', { look: { saturation: -100, gradeGlobalHue: 35, gradeGlobalSat: 45 } }],
+  ]} />

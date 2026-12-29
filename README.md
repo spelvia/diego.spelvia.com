@@ -59,6 +59,7 @@ npm ci --ignore-scripts
 npm run dev        # http://localhost:5173
 npm test               # unit tests
 npm run test:app       # builds, then drives the site in Brave, two browsers at a time (JOBS=n for more), with its production headers (Playwright, test/browser/*.spec.mjs)
+npm run test:docs     # the live photos in the manual; build it first: (cd docs && npm run build)
 npm run test:app -- vim      # only the tests in files with this in their name
 npx playwright show-trace test-results/…/trace.zip   # each step of a failed test, with pictures
 RAW_SAMPLES=dir npx playwright test app   # decodes your own RAW files (raw.pixls.us has CC0 ones)

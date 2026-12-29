@@ -1,6 +1,8 @@
 ---
 sidebar_label: Crop and lens
 ---
+import Try from '@site/src/components/Try';
+
 # Crop and lens
 
 ## Crop
@@ -13,6 +15,8 @@ Open the **Crop** tab and drag the box or its corners. Choose a shape to keep it
 - **Straighten** levels a horizon.
 - **Vertical perspective** stands leaning buildings upright. **Horizontal perspective** does the same sideways.
 - **Crop away empty edges** keeps the box inside the photo after straightening.
+
+<Try title="Straighten and lean" geo={['angle', 'v', 'h']} ideas={[['Tilted camera', { geo: { angle: 8 } }], ['Lean back', { geo: { v: 50 } }]]} />
 
 `Enter` applies the crop, `Esc` cancels it. Nothing is lost: open Crop again to change it.
 
