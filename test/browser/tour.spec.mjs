@@ -3,17 +3,17 @@ import assert from 'node:assert/strict';
 import { sleep, test } from './kit.mjs';
 
 const TITLE = "document.querySelector('.tour h2')?.textContent";
-const kit = ({ app: { page, has, shot }, page: pw }) => {
+const kit = ({ app, page: pw }) => {
+  const { page, has, shot } = app;
   const at = (title) => page.wait(`${TITLE} === ${JSON.stringify(title)}`, `step "${title}"`, 20_000);
-  /** The card is on screen and beside what is lit. */
-  const beside = async (sel) => {
-    await sleep(400);
+  /** The card is on screen and beside what is lit. The light takes a moment to get there. */
+  const beside = (sel) => app.soon(async () => {
     const r = await page.eval(`(() => { const b = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }; return { card: b(document.querySelector('.tour')), lit: b(document.querySelector('.shade')), it: b(document.querySelector(${JSON.stringify(sel)})), w: innerWidth, h: innerHeight, wide: document.documentElement.scrollWidth }; })()`);
     const { card: c, lit: l, it } = r;
     assert.ok(c[0] >= 0 && c[1] >= 0 && c[2] <= r.w && c[3] <= r.h && r.wide <= r.w, `on screen: ${JSON.stringify(r)}`);
     assert.ok(c[2] <= l[0] || c[0] >= l[2] || c[3] <= l[1] || c[1] >= l[3], `beside: ${JSON.stringify(r)}`);
     assert.ok(l[0] <= Math.max(0, it[0]) && l[1] <= Math.max(0, it[1]) && l[2] >= Math.min(r.w, it[2]) && l[3] >= Math.min(r.h, it[3]), `lit: ${JSON.stringify(r)}`);
-  };
+  });
   return { page, has, shot, pw, at, beside, key: (k) => pw.keyboard.press(k), stored: (k) => page.eval(`localStorage.getItem(${JSON.stringify(k)})`) };
 };
 const SLIDER = '.slider:has(#shadows)', COMPARE = '.view [aria-label="Before and after"]';
@@ -30,8 +30,8 @@ test.describe('a newcomer', () => {
     await beside(SLIDER); await shot(`tour-2-${width}`);
     // The real slider, through the shade.
     const s = await app.box('#shadows'); await app.drag(s.x + s.width / 2, s.y + s.height / 2, s.x + s.width * 0.65, s.y + s.height / 2);
-    assert.ok(await app.value('shadows') > 10); await sleep(400);
-    assert.equal(await page.eval("getComputedStyle(document.querySelector('.tour')).opacity + getComputedStyle(document.querySelector('.shade')).opacity"), '00', 'out of the way of the photo'); await shot(`tour-2b-${width}`);
+    assert.ok(await app.value('shadows') > 10);
+    await page.wait("['.tour', '.shade'].every((s) => getComputedStyle(document.querySelector(s)).opacity === '0')", 'card and shade to make way'); await shot(`tour-2b-${width}`);
     await at('See what you changed'); await beside(COMPARE);
     const b = await app.box(COMPARE); await app.click(b.x + b.width / 2, b.y + b.height / 2);
     assert.ok(await has(`${COMPARE}.on`), 'before and after is on'); await sleep(300); await shot(`tour-3-${width}`);
