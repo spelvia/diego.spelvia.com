@@ -572,9 +572,10 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     const { spots, masks, ...own } = adj, key = JSON.stringify([own, shown]);
     if (key !== lookKey) {
       lookKey = key;
-      const { settings, rows, curves } = pack(adj, shown), all = new Float32Array(Math.max(1, curves.length) * LUT_SIZE * 4);
+      const { settings, rows, curves, used } = pack(adj, shown), all = new Float32Array(Math.max(1, curves.length) * LUT_SIZE * 4);
       curves.forEach((c, i) => all.set(c, i * LUT_SIZE * 4));
       numbers(6, looks[0], WIDTH, rows, settings);
+      gl.uniform1i(u('u_used'), used);
       numbers(7, looks[1], LUT_SIZE, Math.max(1, curves.length), all);
     }
     const on = photo && [adj, ...shown.map((m) => m.look)].some(looksAround);

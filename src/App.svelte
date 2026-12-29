@@ -272,7 +272,7 @@
     if (!findPhoto(mine.id)) return; // removed meanwhile
     // Until it is stored, this page holds the photo itself.
     patchPhoto(mine.id, { edited: isEdited(edits), ...(thumb && { thumb }), ...(base && { base }), ...(!findPhoto(mine.id).kept && { file: mine.file, edits }) });
-    if (await store(mine.id, edits, mine.file) && session === mine && committed === at) unsaved = false;
+    if (await store(mine.id, edits, mine.file) && session === mine && committed === at && outName === edits.outName) unsaved = false;
   }
 
   /** Write one photo to the browser's storage. False if it is not kept there. */
@@ -1835,7 +1835,7 @@
           <label class="field">
             <span>File name</span>
             <span class="suffixed">
-              <input type="text" bind:value={outName} oninput={queueSave} maxlength="120" placeholder={`${img.name}-pandora`} autocomplete="off" autocapitalize="off" spellcheck="false" />
+              <input type="text" bind:value={outName} oninput={changed} maxlength="120" placeholder={`${img.name}-pandora`} autocomplete="off" autocapitalize="off" spellcheck="false" />
               <span class="mono">.{FORMATS[format].ext}</span>
             </span>
           </label>

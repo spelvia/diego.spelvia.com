@@ -74,7 +74,11 @@ for (const PART of dir ? [0] : [1, 2]) test(`flows ${PART || 'with RAW files'}`,
     await reopen(); await page.wait("!!document.querySelector('#exposure')", 'photo to come back');
     assert.deepEqual(page.dialogs, [], 'saved edits must not ask on reload');
     assert.equal(await value(), '40');
-    await page.click('Export'); assert.equal(await page.eval("document.querySelector('.suffixed input').value"), 'kept name'); await page.click('Edit');
+    await page.click('Export'); assert.equal(await page.eval("document.querySelector('.suffixed input').value"), 'kept name');
+    // A name alone is an edit too: leaving before it is stored asks.
+    const asks = "(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()";
+    await page.wait(`!${asks}`, 'nothing left to store'); await setText('.suffixed input', 'kept name'); assert.equal(await page.eval(asks), true);
+    await page.click('Edit');
     await sleep(300);
     const after = await mean();
     assert.ok(before.every((v, i) => Math.abs(v - after[i]) < 1), `${before} vs ${after}`);

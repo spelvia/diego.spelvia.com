@@ -109,7 +109,9 @@ export function pack(adj, masks) {
     if (own) curves.push(curveRow(look.curves));
     if (a) { settings.set(a, at + 72); settings.set(b, at + 76); }
   });
-  return { settings, rows: 1 + masks.length, curves };
+  // The mixer and grading are most of the numbers, and seldom used.
+  const mixed = settings.some((v, i) => v && i % (WIDTH * 4) >= 24 && i % (WIDTH * 4) < 72);
+  return { settings, rows: 1 + masks.length, curves, used: mixed ? 18 : 6 };
 }
 /** Whether what is around a pixel matters. */
 export const looksAround = (a) => !!(a.highlights || a.shadows || a.texture || a.clarity || a.dehaze);
@@ -171,7 +173,7 @@ uniform vec2 u_origin, u_ax, u_ay, u_texel, u_size, u_side;
 uniform vec3 u_w, u_bend, u_air, u_luma;
 uniform float u_corners, u_purple, u_green, u_vignette, u_lod;
 uniform vec4 u_part;
-uniform int u_masks, u_show;
+uniform int u_masks, u_show, u_used; // used: 6 without a mixer and grading, else 18
 uniform mat3 u_from, u_out;
 in vec2 v_uv;
 out vec4 o;
@@ -249,7 +251,8 @@ float maskAt(vec4 a, vec4 b, vec2 uv) {
 
 float gather(vec2 uv) {
   float shown = 0.0;
-  for (int k = 0; k < 18; k++) S[k] = texelFetch(u_set, ivec2(k, 0), 0);
+  for (int k = 0; k < u_used; k++) S[k] = texelFetch(u_set, ivec2(k, 0), 0);
+  for (int k = u_used; k < 18; k++) S[k] = vec4(0.0);
   if (S[5].y >= 0.0) { curveOf[0] = int(S[5].y); curveShare[0] = 1.0; curveCount = 1; }
   for (int i = 1; i <= u_masks; i++) {
     float m = maskAt(texelFetch(u_set, ivec2(18, i), 0), texelFetch(u_set, ivec2(19, i), 0), uv);
@@ -257,7 +260,7 @@ float gather(vec2 uv) {
     if (m <= 0.0) continue;
     float row = texelFetch(u_set, ivec2(5, i), 0).y;
     if (row >= 0.0) { curveOf[curveCount] = int(row); curveShare[curveCount] = m; curveCount++; }
-    for (int k = 0; k < 18; k++) S[k] += texelFetch(u_set, ivec2(k, i), 0) * m;
+    for (int k = 0; k < u_used; k++) S[k] += texelFetch(u_set, ivec2(k, i), 0) * m;
   }
   if (u_masks > 0) {
     for (int k = 0; k < 14; k++) S[k] = clamp(S[k], -1.0, 1.0);
@@ -366,6 +369,7 @@ vec3 stretch(vec3 c, float a, float b) {
 vec3 toneColour(vec3 c, float white) {
   c = stretch(c, shoulder(top(c), white), shoulder(low(c), white));
   if (u_raw) { c = TO_RAW * c; c = FROM_RAW * vec3(develop(c.r), develop(c.g), develop(c.b)); }
+  if (blacks == 0.0 && contrast == 0.0 && brightness == 0.0 && fade == 0.0 && curveCount == 0) return c;
   return stretch(c, decode(tone(top(c))), decode(tone(low(c))) + min(low(c), 0.0));
 }
 
@@ -470,7 +474,7 @@ void main() {
     c = FROM_SRGB * c;
   }
   bool recolours = saturation != 0.0 || vibrance != 0.0 || hueTurn != 0.0 || grain > 0.0;
-  for (int k = 6; k < 18; k++) recolours = recolours || S[k].xyz != vec3(0.0);
+  for (int k = 6; k < u_used; k++) recolours = recolours || S[k].xyz != vec3(0.0);
   if (recolours) c = colour(c, at * u_size / max(u_size.x, u_size.y));
   c = fit(c);
 

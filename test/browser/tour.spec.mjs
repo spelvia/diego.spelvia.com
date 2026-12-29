@@ -29,9 +29,12 @@ test.describe('a newcomer', () => {
     await at('Move a slider'); assert.match(await page.eval("document.querySelector('footer .mono').textContent"), /sample\.jpe?g/);
     await beside(SLIDER); await shot(`tour-2-${width}`);
     // The real slider, through the shade.
+    const gone = "['.tour', '.shade'].every((s) => getComputedStyle(document.querySelector(s)).opacity === '0')";
+    // It is away for a moment only: the page itself watches, a slow computer would miss it from here.
+    await page.eval(`(() => { const look = () => { if (document.querySelector('.tour') && ${gone}) window.__gone = true; else setTimeout(look, 10); }; look(); })()`);
     const s = await app.box('#shadows'); await app.drag(s.x + s.width / 2, s.y + s.height / 2, s.x + s.width * 0.65, s.y + s.height / 2);
     assert.ok(await app.value('shadows') > 10);
-    await page.wait("['.tour', '.shade'].every((s) => getComputedStyle(document.querySelector(s)).opacity === '0')", 'card and shade to make way'); await shot(`tour-2b-${width}`);
+    await page.wait('window.__gone', 'card and shade to make way'); await shot(`tour-2b-${width}`);
     await at('See what you changed'); await beside(COMPARE);
     const b = await app.box(COMPARE); await app.click(b.x + b.width / 2, b.y + b.height / 2);
     assert.ok(await has(`${COMPARE}.on`), 'before and after is on'); await sleep(300); await shot(`tour-3-${width}`);
