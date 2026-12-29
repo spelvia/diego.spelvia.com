@@ -1,15 +1,20 @@
 // Decodes one RAW file, then the page terminates this worker. It runs under its
 // own CSP (see /raw/* in public/_headers): wasm is allowed here and only here.
 import createLibRaw from './libraw.js';
+import { keep, lightOf, startOf } from './light.js';
 
 const HALF_ABOVE = 40e6; // sensor pixels; above this, decode at half size where photos are kept small
 
-// 16-bit linear RGB, camera white balance, no auto-brightening, in sRGB's colours
-// or, for process 2, in those of Rec. 2020 (8), which hold all a camera sees:
-// 65535 is where the sensor clips, so highlight headroom survives.
-const SETTINGS = { outputBps: 16, gamm: [1, 1], noAutoBright: true, useCameraWb: true, outputColor: 1, userQual: 3 };
+// 16-bit RGB, camera white balance, no auto-brightening: 65535 is where the sensor
+// clips, so highlight headroom survives.
+const SETTINGS = { outputBps: 16, noAutoBright: true, useCameraWb: true, userQual: 3 };
+// Process 2: plain light, in the colours of Rec. 2020 (8), which hold all a camera sees.
+const LIGHT = { gamm: [1, 1, 0, 0, 0, 0], outputColor: 8 }; // all six, or LibRaw ignores it
+// Process 1: in sRGB's colours and with LibRaw's own curve, that of video (BT.709). It
+// was meant to be light too, but what process 1 does was fitted to this.
+const VIDEO = { outputColor: 1 };
 
-/** Area-averaged downscale in linear light. Returns Uint16 RGB. */
+/** Area-averaged downscale of LibRaw's numbers: for process 2 that is light. Returns Uint16 RGB. */
 function shrink(src, w, h, dw, dh) {
   const out = new Uint16Array(dw * dh * 3);
   const sx = w / dw, sy = h / dh;
@@ -35,37 +40,41 @@ function shrink(src, w, h, dw, dh) {
   return out;
 }
 
-/** The default exposure: brightens until 1% of the pixels reach white. */
-function gain(hist, n) {
+/** The default exposure. In process 1 it brightens until 1% of the pixels reach white. */
+function gain(hist, n, light) {
   let v = 1023;
   for (let left = n * 0.01; v > 1 && left > 0; v--) left -= hist[v];
+  if (light) return startOf(lightOf(v / 1023));
   return Math.min(8, Math.max(1, (1023 / v) ** 2.2));
 }
 
-/** Pack to 10 bits per channel, gamma 2.2. */
-function pack(rgb, n) {
-  const lut = new Uint16Array(65536);
-  for (let i = 0; i < 65536; i++) lut[i] = Math.round((i / 65535) ** (1 / 2.2) * 1023);
+/** What is kept of a 16-bit number, 0..1. */
+const kept = (light) => (light ? (i) => keep(i / 65535) : (i) => (i / 65535) ** (1 / 2.2));
+
+/** Pack to 10 bits per channel. */
+function pack(rgb, n, light) {
+  const lut = new Uint16Array(65536), curve = kept(light);
+  for (let i = 0; i < 65536; i++) lut[i] = Math.round(curve(i) * 1023);
   const out = new Uint32Array(n), hist = new Uint32Array(1024);
   for (let i = 0, p = 0; i < n; i++, p += 3) {
     const r = lut[rgb[p]], g = lut[rgb[p + 1]], b = lut[rgb[p + 2]];
     hist[Math.max(r, g, b)]++;
     out[i] = (3 << 30 | b << 20 | g << 10 | r) >>> 0;
   }
-  return { data: out, base: gain(hist, n) };
+  return { data: out, base: gain(hist, n, light) };
 }
 
-/** All 16 bits per channel, gamma 2.2, changed in place. The gain is the one pack() finds, so both look alike. */
-function deepen(rgb, n) {
-  const lut = new Uint16Array(65536), hist = new Uint32Array(1024);
-  for (let i = 0; i < 65536; i++) lut[i] = Math.round((i / 65535) ** (1 / 2.2) * 65535);
+/** All 16 bits per channel, changed in place. The gain is the one pack() finds, so both look alike. */
+function deepen(rgb, n, light) {
+  const lut = new Uint16Array(65536), step = new Uint16Array(65536), hist = new Uint32Array(1024), curve = kept(light);
+  for (let i = 0; i < 65536; i++) { const v = curve(i); lut[i] = Math.round(v * 65535); step[i] = Math.round(v * 1023); }
   for (let i = 0; i < n * 3; i += 3) {
     const r = rgb[i], g = rgb[i + 1], b = rgb[i + 2];
-    hist[Math.round((Math.max(r, g, b) / 65535) ** (1 / 2.2) * 1023)]++;
+    hist[step[Math.max(r, g, b)]]++;
     rgb[i] = lut[r]; rgb[i + 1] = lut[g]; rgb[i + 2] = lut[b];
   }
   // Only a buffer of its own can be handed over.
-  return { deep: rgb.byteLength === rgb.buffer.byteLength && rgb.length === n * 3 ? rgb : rgb.slice(0, n * 3), base: gain(hist, n) };
+  return { deep: rgb.byteLength === rgb.buffer.byteLength && rgb.length === n * 3 ? rgb : rgb.slice(0, n * 3), base: gain(hist, n, light) };
 }
 
 async function decode({ buffer, maxPixels, maxTexture, deep, wide }, small = maxPixels < HALF_ABOVE) {
@@ -74,7 +83,7 @@ async function decode({ buffer, maxPixels, maxTexture, deep, wide }, small = max
   const bytes = new Uint8Array(buffer);
   let preview = null, large = false;
   try {
-    const settings = { ...SETTINGS, outputColor: wide ? 8 : 1 };
+    const settings = { ...SETTINGS, ...(wide ? LIGHT : VIDEO) };
     raw.open(bytes, settings);
     const meta = raw.metadata(true); // the full set includes the sensor pattern
     const original = { w: meta.width, h: meta.height };
@@ -105,7 +114,7 @@ async function decode({ buffer, maxPixels, maxTexture, deep, wide }, small = max
       const dw = Math.max(1, Math.floor(w * s)), dh = Math.max(1, Math.floor(h * s));
       rgb = shrink(rgb, w, h, dw, dh); w = dw; h = dh;
     }
-    return { width: w, height: h, ...(deep ? deepen : pack)(rgb, w * h), original };
+    return { width: w, height: h, ...(deep ? deepen : pack)(rgb, w * h, wide), original };
   } catch (err) {
     if (large && !small) return decode({ buffer, maxPixels, maxTexture, deep, wide }, true); // out of memory, most likely
     if (preview) return { preview };

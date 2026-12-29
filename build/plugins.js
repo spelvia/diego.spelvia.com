@@ -84,6 +84,7 @@ export function rawDecoder() {
     'libraw.js': patchLibraw(readFileSync(join(dist, 'libraw.js'), 'utf8')),
     'libraw.wasm': readFileSync(join(dist, 'libraw.wasm')),
     'worker.js': readFileSync(join(root, 'src/raw/worker.js'), 'utf8'),
+    'light.js': readFileSync(join(root, 'src/raw/light.js'), 'utf8'),
   };
   const base = `raw/${sha(...Object.values(files))}`;
   return {

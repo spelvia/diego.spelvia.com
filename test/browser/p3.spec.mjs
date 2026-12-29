@@ -75,8 +75,8 @@ test('p3', async ({ app }) => {
     assert.equal(await coloursOf(await as('PNG', 'png'), 'png'), 'p3');
   });
 
-  await step('a photo edited before keeps its look until asked', async () => {
-    await open(photo); await page.click('Edit'); await slide('contrast', 60); await slide('exposure', 40);
+  for (const [what, path] of [['a photo', photo], ['a RAW photo', join(tmp, 'wide.dng')]]) await step(`${what} edited before keeps its look until asked`, async () => {
+    await open(path, 60_000); await page.click('Edit'); await slide('contrast', 60); await slide('exposure', 40);
     const now = await as('PNG', 'png');
     // As it was stored then: without the process.
     await reopen(); await page.wait("!document.querySelector('nav button').disabled && !!document.querySelector('.frame canvas')", 'the photo');
@@ -85,7 +85,8 @@ test('p3', async ({ app }) => {
     await reopen(); await page.wait("!document.querySelector('nav button').disabled && !!document.querySelector('.frame canvas')", 'the photo');
     await page.click('Edit'); assert.equal(await value('contrast'), 60); await shot('old-process');
     const old = await as('PNG', 'png'); assert.ok((await apart(now, old))[1] > 8, 'drawn as before');
-    await page.click('Edit'); await page.click('Use the new processing'); assert.match(await status(), /new processing/);
+    await page.click('Edit'); await page.click('Use the new processing'); assert.match(await status(), /new processing|RAW file again/); // RAW is decoded again for it
+    await page.wait("!/RAW file again/.test(document.body.textContent) && !document.querySelector('nav button').disabled", 'the photo');
     assert.ok((await apart(now, await as('PNG', 'png')))[1] <= 1);
     await press('z', { metaKey: true }); await page.click('Edit'); await soon(async () => assert.ok(await page.eval("[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Use the new processing')")));
   });
