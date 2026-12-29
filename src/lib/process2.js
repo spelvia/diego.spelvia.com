@@ -165,10 +165,11 @@ export const FRAG2 = `#version 300 es
 precision highp float;
 precision highp int; // for the grain, see renderer.js
 uniform highp sampler2D u_img, u_set, u_curves;
+uniform highp sampler2D u_detailed; // the photo after noise, sharpness and fringes, when u_ready
 uniform highp sampler2D u_fine, u_coarse;
 uniform highp sampler2DArray u_brush;
 uniform float u_base;
-uniform bool u_raw, u_clipping, u_edges, u_local, u_warp;
+uniform bool u_raw, u_clipping, u_edges, u_local, u_warp, u_sharp, u_ready, u_bake;
 uniform vec2 u_origin, u_ax, u_ay, u_texel, u_size, u_side;
 uniform vec3 u_w, u_bend, u_air, u_luma;
 uniform float u_corners, u_purple, u_green, u_vignette, u_lod;
@@ -418,24 +419,43 @@ vec3 fit(vec3 c) {
   return vec3(encode(r.r), encode(r.g), encode(r.b));
 }
 
+// Between the pixels, from the 16 around it: sharper than from 4. It stays between
+// the nearest four, so edges get no halos.
+vec4 between(sampler2D img, vec2 uv) {
+  ivec2 size = textureSize(img, 0);
+  vec2 p = uv * vec2(size) - 0.5, i = floor(p), t = p - i, t2 = t * t, t3 = t2 * t;
+  vec2 k[4] = vec2[4](-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1.0, -1.5 * t3 + 2.0 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2);
+  vec4 sum = vec4(0.0), lo = vec4(1e9), hi = vec4(0.0);
+  for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
+    vec4 n = texelFetch(img, clamp(ivec2(i) + ivec2(x, y) - 1, ivec2(0), size - 1), 0);
+    sum += n * k[x].x * k[y].y;
+    if ((x == 1 || x == 2) && (y == 1 || y == 2)) { lo = min(lo, n); hi = max(hi, n); }
+  }
+  return clamp(sum, lo, hi);
+}
+
 void main() {
-  vec2 uv = u_origin + u_ax * v_uv.x + u_ay * v_uv.y;
-  if (u_warp) {
+  vec2 uv = u_bake ? gl_FragCoord.xy * u_texel : u_origin + u_ax * v_uv.x + u_ay * v_uv.y;
+  if (u_warp && !u_bake) {
     uv /= u_w.x + u_w.y * v_uv.x + u_w.z * v_uv.y;
     vec2 d = (uv - 0.5) * u_bend.yz;
     uv = 0.5 + (uv - 0.5) * (1.0 + u_bend.x * min(1.0, dot(d, d)));
   }
-  vec4 s = texture(u_img, uv);
+  vec4 s = u_sharp ? between(u_img, uv) : texture(u_img, uv);
+  if (u_ready) s.rgb = between(u_detailed, uv).rgb;
   if (u_edges && any(greaterThan(abs(uv - 0.5), vec2(0.5)))) { o = vec4(0.0); return; }
   vec2 at = u_part.xy + v_uv * u_part.zw; // position in the whole photo
   float shown = gather(uv);
 
   // Detail, in the file's own numbers: there noise is about as strong everywhere.
   vec3 c = s.rgb;
-  if (noise > 0.0 || noiseColour > 0.0) c = denoise(uv, c);
-  if (sharpness > 0.0) c = sharpen(uv, c);
-  if (u_purple > 0.0 || u_green > 0.0) c = defringe(uv, c);
+  if (!u_ready) {
+    if (noise > 0.0 || noiseColour > 0.0) c = denoise(uv, c);
+    if (sharpness > 0.0) c = sharpen(uv, c);
+    if (u_purple > 0.0 || u_green > 0.0) c = defringe(uv, c);
+  }
   c = max(c, 0.0);
+  if (u_bake) { o = vec4(min(c, 1.0), 1.0); return; }
   c = u_from * (u_raw ? pow(c, vec3(2.2)) * u_base : decode3(c));
 
   // Light. A colour can be a little below 0 here, see toneColour().

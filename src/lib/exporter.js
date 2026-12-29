@@ -1,7 +1,8 @@
 import { createRenderer } from './renderer.js';
-import { outputSize, partMap, readyGeo, sourceMap } from './geometry.js';
+import { isWarped, outputSize, scaleWith, partMap, readyGeo, smallerSize, sourceMap, wholePixels } from './geometry.js';
 import { buildExif, buildTiff, describe, embedExif } from './metadata.js';
 import { colourProfile } from './icc.js';
+import { shrinker } from './shrink.js';
 
 export const FORMATS = {
   jpeg: { mime: 'image/jpeg', ext: 'jpg', label: 'JPEG', lossy: true },
@@ -14,11 +15,40 @@ export const FORMATS = {
 const TILE = 4096;
 const NO_ROOM = 'This device ran out of graphics memory. Close other tabs and programs, then try again.';
 
+export const fileSize = (size, scale, adj) => (adj.process === 2 ? smallerSize(size, scale) : { w: Math.max(1, Math.round(size.w * scale)), h: Math.max(1, Math.round(size.h * scale)) });
+const placed = (geo, w, h, adj) => { const g = readyGeo(geo, w, h); return adj.process === 2 ? wholePixels(g, w, h) : g; };
+/** exact: every pixel of the file is one of the photo, so nothing has to be worked out between them. */
+const mapOf = (g, size) => ({ ...sourceMap(g, g.crop, size), exact: !g.angle && !isWarped(g) });
 /**
  * The colours of a file: P3 when the photo has more than sRGB and is drawn with
  * process 2, unless sRGB is asked for.
  */
 const coloursFor = (r, adj, colours) => (adj.process === 2 && r.space !== 'srgb' && colours !== 'srgb' && 'drawingBufferColorSpace' in r.gl ? 'p3' : 'srgb');
+
+const STRIP = 512; // rows
+
+/**
+ * The finished picture in strips from the top: calls take(rows, y, count) with 16-bit
+ * RGBA. With process 2 it is made at full size and then smaller, as Pandorabox does.
+ */
+async function strips(r, { map, size, adj, colours }, { w, h }, take) {
+  const sharp = adj.process === 2 && !map.exact, full = adj.process === 2 ? size : { w, h };
+  const smaller = full.w !== w || full.h !== h ? shrinker(full.w, full.h, w, h) : null;
+  for (let y = 0, done = 0; y < full.h; y += STRIP) {
+    const th = Math.min(STRIP, full.h - y), rows = new Uint16Array(full.w * th * 4);
+    for (let x = 0; x < full.w; x += TILE) {
+      const tw = Math.min(TILE, full.w - x), part = { x: x / full.w, y: y / full.h, w: tw / full.w, h: th / full.h };
+      const px = r.drawDeep(tw, th, partMap(map, part), adj, { part, size: full, colours, sharp });
+      if (r.gl.isContextLost()) throw new Error(NO_ROOM);
+      for (let j = 0; j < th; j++) rows.set(px.subarray((th - 1 - j) * tw * 4, (th - j) * tw * 4), (j * full.w + x) * 4);
+    }
+    const out = smaller ? smaller(rows) : rows, n = out.length / (w * 4);
+    if (n) take(out, done, n);
+    done += n;
+    await new Promise((res) => setTimeout(res)); // the page stays alive
+  }
+  if (r.full()) throw new Error(NO_ROOM);
+}
 
 /**
  * Render the edit at full (or scaled) resolution and encode it.
@@ -26,8 +56,7 @@ const coloursFor = (r, adj, colours) => (adj.process === 2 && r.space !== 'srgb'
  */
 export async function exportImage({ bitmap, map, size, adj, format, quality, scale, colours }) {
   const f = FORMATS[format] ?? FORMATS.jpeg;
-  const w = Math.max(1, Math.round(size.w * scale));
-  const h = Math.max(1, Math.round(size.h * scale));
+  const { w, h } = fileSize(size, scale, adj);
 
   const glCanvas = document.createElement('canvas');
   const r = createRenderer(glCanvas, { preserve: true });
@@ -42,9 +71,21 @@ export async function exportImage({ bitmap, map, size, adj, format, quality, sca
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, w, h);
     }
-    for (let y = 0; y < h; y += TILE) for (let x = 0; x < w; x += TILE) {
+    const smaller = adj.process === 2 && (w !== size.w || h !== size.h);
+    if (smaller && r.deep) {
+      const piece = document.createElement('canvas'), at = piece.getContext('2d', { colorSpace: to === 'p3' ? 'display-p3' : 'srgb' });
+      await strips(r, { map, size, adj, colours: to }, { w, h }, (rows, y, n) => {
+        piece.width = w;
+        piece.height = n;
+        const img = at.createImageData(w, n);
+        for (let i = 0; i < rows.length; i++) img.data[i] = rows[i] / 257; // it rounds
+        at.putImageData(img, 0, 0);
+        ctx.drawImage(piece, 0, y);
+      });
+      piece.width = piece.height = 0;
+    } else for (let y = 0; y < h; y += TILE) for (let x = 0; x < w; x += TILE) {
       const tw = Math.min(TILE, w - x), th = Math.min(TILE, h - y), part = { x: x / w, y: y / h, w: tw / w, h: th / h };
-      r.draw(tw, th, partMap(map, part), adj, { part, size: { w, h }, colours: to });
+      r.draw(tw, th, partMap(map, part), adj, { part, size: { w, h }, colours: to, sharp: adj.process === 2 && !map.exact && !smaller });
       if (r.gl.drawingBufferWidth !== tw || r.gl.drawingBufferHeight !== th || r.gl.isContextLost()) throw new Error(NO_ROOM);
       ctx.drawImage(glCanvas, x, y);
     }
@@ -59,11 +100,9 @@ export async function exportImage({ bitmap, map, size, adj, format, quality, sca
   }
 }
 
-const STRIP = 512; // rows
-
 /** The same as 16-bit TIFF, uncompressed: { blob, ext, kept }. Empty and see-through areas become white. */
 async function exportTiff({ bitmap, map, size, adj, scale, meta, location, colours }) {
-  const w = Math.max(1, Math.round(size.w * scale)), h = Math.max(1, Math.round(size.h * scale));
+  const { w, h } = fileSize(size, scale, adj);
   const glCanvas = document.createElement('canvas');
   const r = createRenderer(glCanvas);
   try {
@@ -73,21 +112,15 @@ async function exportTiff({ bitmap, map, size, adj, scale, meta, location, colou
     if (r.full()) throw new Error(NO_ROOM);
     const known = buildExif(meta, { location, w, h }) ? meta : null; // not when it is too large
     const parts = [buildTiff(known, { location, w, h, rows: STRIP, icc: colourProfile(to) })];
-    for (let y = 0; y < h; y += STRIP) {
-      const th = Math.min(STRIP, h - y), out = new Uint16Array(w * th * 3);
-      for (let x = 0; x < w; x += TILE) {
-        const tw = Math.min(TILE, w - x), part = { x: x / w, y: y / h, w: tw / w, h: th / h };
-        const px = r.drawDeep(tw, th, partMap(map, part), adj, { part, size: { w, h }, colours: to });
-        if (r.gl.isContextLost()) throw new Error(NO_ROOM);
-        for (let j = 0; j < th; j++) for (let i = 0, from = (th - 1 - j) * tw * 4, to = (j * w + x) * 3; i < tw; i++, from += 4, to += 3) {
-          const a = px[from + 3];
-          if (a === 65535) { out[to] = px[from]; out[to + 1] = px[from + 1]; out[to + 2] = px[from + 2]; }
-          else for (let c = 0; c < 3; c++) out[to + c] = Math.round(65535 - a + px[from + c] * a / 65535);
-        }
+    await strips(r, { map, size, adj, colours: to }, { w, h }, (px, _, n) => {
+      const out = new Uint16Array(w * n * 3);
+      for (let from = 0, to = 0; from < px.length; from += 4, to += 3) {
+        const a = px[from + 3];
+        if (a === 65535) { out[to] = px[from]; out[to + 1] = px[from + 1]; out[to + 2] = px[from + 2]; }
+        else for (let c = 0; c < 3; c++) out[to + c] = Math.round(65535 - a + px[from + c] * a / 65535);
       }
       parts.push(new Blob([out])); // the browser may keep it on disk
-    }
-    if (r.full()) throw new Error(NO_ROOM);
+    });
     return { blob: new Blob(parts, { type: FORMATS.tiff.mime }), ext: FORMATS.tiff.ext, known };
   } finally {
     r.destroy();
@@ -106,9 +139,9 @@ export async function exportPhoto({ bitmap, meta, deepen }, edits, settings) {
   // RAW holds more than the 10 bits it is edited in, so it is decoded again.
   const again = bitmap.deep ? null : (await deepen?.())?.bitmap, full = again ?? bitmap;
   try {
-    const { adj, geo, masks, spots } = edits, { scale, metaMode, colours } = settings, size = { w: full.width, h: full.height }, g = readyGeo(geo, size.w, size.h);
+    const { adj, geo, masks, spots } = edits, { metaMode, colours } = settings, size = { w: full.width, h: full.height }, scale = scaleWith(edits, settings.scale, size.w, size.h), g = placed(geo, size.w, size.h, adj);
     const { blob, ext, known } = await exportTiff({
-      bitmap: full, scale, colours, adj: { ...adj, masks, spots }, map: sourceMap(g, g.crop, size), size: outputSize(g, size.w, size.h),
+      bitmap: full, scale, colours, adj: { ...adj, masks, spots }, map: mapOf(g, size), size: outputSize(g, size.w, size.h),
       meta: metaMode === 'strip' ? null : meta, location: metaMode === 'all',
     });
     const kept = metaMode === 'strip' ? '' : !known ? 'none' : metaMode === 'all' && describe(meta).location ? 'location' : '';
@@ -116,11 +149,12 @@ export async function exportPhoto({ bitmap, meta, deepen }, edits, settings) {
   } finally { again?.close(); }
 }
 
-async function exportNormal({ bitmap, meta }, { adj, geo, masks, spots }, { format, quality, scale, metaMode, colours }) {
-  const g = readyGeo(geo, bitmap.width, bitmap.height);
+async function exportNormal({ bitmap, meta }, { adj, geo, masks, spots, code }, { format, quality, scale: most, metaMode, colours }) {
+  const scale = scaleWith({ geo, code }, most, bitmap.width, bitmap.height);
+  const g = placed(geo, bitmap.width, bitmap.height, adj);
   const { blob, ext, w, h } = await exportImage({
     bitmap, format, quality, scale, colours, adj: { ...adj, masks, spots },
-    map: sourceMap(g, g.crop, { w: bitmap.width, h: bitmap.height }), size: outputSize(g, bitmap.width, bitmap.height),
+    map: mapOf(g, { w: bitmap.width, h: bitmap.height }), size: outputSize(g, bitmap.width, bitmap.height),
   });
   if (metaMode === 'strip') return { blob, ext, kept: '' };
   const exif = buildExif(meta, { location: metaMode === 'all', w, h });

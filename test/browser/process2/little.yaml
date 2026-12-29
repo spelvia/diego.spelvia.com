@@ -1,0 +1,6 @@
+apiVersion: pandora/v1
+kind: Geometry
+metadata:
+  name: little
+spec:
+  longSide: 97

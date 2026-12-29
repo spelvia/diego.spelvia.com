@@ -3,7 +3,7 @@
 // The engine writes and reads the file; this is the way to and from the app's edits.
 import { LIMITS, readManifest, writeManifest } from '../engine/index.js';
 import { toMask, toShape } from './code.js';
-import { cleanGeo, isWarped, outputSize, readyGeo } from './geometry.js';
+import { geometryOf, isWarped, outputSize, readyGeo, scaleOf, scaleWith, toGeo } from './geometry.js';
 import { cleanSpots } from './heal.js';
 import { MASK_NAMES, MASK_SIDE, cleanMasks, maskAdj } from './masks.js';
 import { cleanLook } from './presets.js';
@@ -14,21 +14,12 @@ export const MAX_MANIFEST = LIMITS.manifestSize;
 const hex = (b) => [...new Uint8Array(b)].map((v) => v.toString(16).padStart(2, '0')).join('');
 export const sha256 = async (bytes) => hex(await crypto.subtle.digest('SHA-256', bytes));
 const KEEP = { strip: 'nothing', noloc: 'no-location', all: 'all' };
-const LENS = { bend: 'lensDistortion', corners: 'lensDarkCorners', purple: 'lensPurpleFringes', green: 'lensGreenFringes' };
 const SPOT = 'the healed spots', BRUSH = 'the brush masks', CROP = 'the crop, turning and lens fixes';
 
 const list = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0]);
 /** From parts of the long side to % of width and height; and back. */
 const places = (w, h) => { const S = Math.max(w, h); return { to: (x, y) => [x * S / w * 100, y * S / h * 100], from: ([x, y]) => [x / 100 * w / S, y / 100 * h / S] }; };
 
-function geometryOf(geo) {
-  const { x, y, w, h } = geo.crop;
-  return {
-    turn: geo.rot * 90, flipHorizontal: geo.fh, flipVertical: geo.fv, straighten: geo.angle, perspectiveVertical: geo.tilt.v, perspectiveHorizontal: geo.tilt.h,
-    crop: [x, y, x + w, y + h].map((v) => Math.min(100, v * 100)), emptyEdges: geo.fill === false,
-    ...Object.fromEntries(Object.entries(LENS).map(([k, name]) => [name, geo.lens[k]])),
-  };
-}
 /** Whether a geometry does anything. */
 const lies = (g) => !!(g.rot || g.fh || g.fv || g.angle || isWarped(g) || Object.values(g.lens).some(Boolean) || g.crop.x > 0 || g.crop.y > 0 || g.crop.w < 1 || g.crop.h < 1);
 
@@ -40,7 +31,7 @@ const lies = (g) => !!(g.rot || g.fh || g.fv || g.angle || isWarped(g) || Object
  */
 export async function manifestOf({ adj, geo, masks, spots, code }, photo, settings, file) {
   const process = adj.process === 2 ? 2 : 1, on = masks.filter((m) => m.on), left = [], { w, h } = photo, at = places(w, h);
-  const smaller = settings.scale < 1, moved = lies(geo) || smaller;
+  const scale = scaleWith({ geo, code }, settings.scale, w, h), smaller = scale < 1, moved = lies(geo) || smaller;
   if (process === 1) {
     const need = [spots.length && SPOT, on.some((m) => m.type === 'brush') && BRUSH, moved && (lies(geo) ? CROP : 'the smaller size')].filter(Boolean);
     if (need.length) throw new Error(`A manifest can hold ${list(need)} only with the new processing. Press "Use the new processing" at the bottom of Edit first.`);
@@ -59,7 +50,7 @@ export async function manifestOf({ adj, geo, masks, spots, code }, photo, settin
     photo: { file: photo.name, sha256: await sha256(photo.bytes), width: w, height: h, facts: photo.facts },
     files: await Promise.all((code?.files ?? []).map(async (f) => ({ file: f.file, sha256: await sha256(new TextEncoder().encode(f.text)) }))),
     heal: spots.map((s) => ({ at: at.to(s.x, s.y), size: s.r * 100, from: at.to(s.sx, s.sy), method: s.clone ? 'clone' : 'heal' })),
-    geometry: moved ? { ...geometryOf(geo), ...(smaller && { longSide: Math.max(1, Math.round(Math.max(full.w, full.h) * settings.scale)) }) } : {},
+    geometry: moved ? { ...geometryOf(geo), ...(smaller && { longSide: Math.max(1, Math.round(Math.max(full.w, full.h) * scale)) }) } : {},
     look: { ...cleanLook(adj), process },
     masks: on.map((m) => ({ name: nameOf(m), shape: shapeOf(m), look: maskAdj(m.adj) })),
     output: { file: `${file}.${format === 'png' ? 'png' : 'jpg'}`, format, quality: Math.round(settings.quality * 100), colours: process === 2 && photo.wide && settings.colours !== 'srgb' ? 'p3' : 'srgb', bits: deep && process === 2 ? 16 : 8, keep: KEEP[settings.metaMode] ?? 'nothing' },
@@ -85,12 +76,7 @@ export function openManifest(text, file) {
   if (text.length > MAX_MANIFEST) throw new Error(`${file} is too large for a manifest.`);
   const { manifest: m, errors } = readManifest(text, { file });
   if (!m) throw new Error(`${where(errors[0])}${errors[0].message}`);
-  const g = m.geometry, c = g.crop ?? [0, 0, 100, 100];
-  const geo = cleanGeo({
-    rot: (g.turn ?? 0) / 90, fh: g.flipHorizontal, fv: g.flipVertical, angle: g.straighten ?? 0, tilt: { v: g.perspectiveVertical, h: g.perspectiveHorizontal },
-    crop: { x: c[0] / 100, y: c[1] / 100, w: (c[2] - c[0]) / 100, h: (c[3] - c[1]) / 100 }, fill: g.emptyEdges !== true,
-    lens: Object.fromEntries(Object.entries(LENS).map(([k, name]) => [k, g[name]])),
-  });
+  const g = m.geometry, geo = toGeo(g);
   return {
     photo: m.photo,
     /** For a photo of this size, the one it was made for. */
@@ -108,9 +94,9 @@ export function openManifest(text, file) {
     },
     /** How the picture is saved. */
     settings(w, h) {
-      const o = m.output, full = outputSize(readyGeo(geo, w, h), w, h), long = Math.max(full.w, full.h);
+      const o = m.output;
       return {
-        format: o.bits === 16 ? 'tiff' : o.format, quality: o.format === 'jpeg' ? o.quality : null, scale: g.longSide > 0 && g.longSide < long ? g.longSide / long : 1,
+        format: o.bits === 16 ? 'tiff' : o.format, quality: o.format === 'jpeg' ? o.quality : null, scale: scaleOf(geo, g.longSide, w, h),
         colours: o.colours === 'srgb' ? 'srgb' : 'photo', metaMode: Object.keys(KEEP).find((k) => KEEP[k] === o.keep) ?? 'strip',
       };
     },

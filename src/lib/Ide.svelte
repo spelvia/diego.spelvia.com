@@ -6,9 +6,9 @@
   // change the photo when it extends them and they are saved, or when applied to it.
   import { tick } from 'svelte';
   import { MASK_SETTINGS, SETTINGS, rename } from '../engine/index.js';
-  import { MAX_TEXT, UNTITLED, blank, cleanPath, freeName, isMask, loadFiles, mark, runCode, storeFiles } from './code.js';
+  import { MAX_TEXT, UNTITLED, blank, cleanPath, freeName, isGeometry, isLook, isMask, loadFiles, mark, runCode, storeFiles } from './code.js';
   import { download } from './exporter.js';
-  import { pathAt } from './editor.js';
+  import { GEOMETRY, pathAt } from './editor.js';
   import { starterFiles } from './starter.js';
   import { createVim } from './vim.js';
   import { histories, loadWork, places, search, storeWork, tree } from './workspace.js';
@@ -33,8 +33,8 @@
   let vimming = $state.raw(null); // { mode, keys } for the status bar
 
   const exists = (p) => Object.hasOwn(files, p) || Object.hasOwn(work.drafts, p);
-  const layers = $derived(applied.filter((f) => !isMask(f))), over = $derived(applied.filter(isMask));
-  const own = $derived(new Map([...layers, ...over].map((f) => [f.file, f])));
+  const layers = $derived(applied.filter(isLook)), over = $derived(applied.filter(isMask)), lies = $derived(applied.filter(isGeometry));
+  const own = $derived(new Map([...layers, ...lies, ...over].map((f) => [f.file, f])));
   const textOf = (p) => own.get(p)?.text ?? work.drafts[p] ?? files[p] ?? '';
   const current = $derived(work.active && exists(work.active) ? work.active : own.has(work.layer) ? work.layer : applied.at(-1).file);
   const onPhoto = $derived(own.has(current)), place = $derived(layers.findIndex((f) => f.file === current));
@@ -44,7 +44,8 @@
   const defs = $derived(said.files.find((f) => f.file === current)?.defs ?? []);
   const sets = $derived([...SETTINGS.map((s) => [s.key, s.path.join('.')]), ...['rgb', 'r', 'g', 'b'].map((c, i) => [`curves.${c}`, `curves.${['rgb', 'red', 'green', 'blue'][i]}`])].filter(([id]) => Object.hasOwn(ran.from, id))
     .map(([id, name]) => ({ name, value: id.startsWith('curves.') ? '' : ran.look?.[id] ?? '', file: applied[ran.from[id]].file }))
-    .concat((ran.masks ?? []).flatMap((m) => MASK_SETTINGS.filter(({ key }) => m.adj[key]).map(({ key }) => ({ name: `${m.name}: ${key}`, value: m.adj[key], file: m.file })))));
+    .concat((ran.masks ?? []).flatMap((m) => MASK_SETTINGS.filter(({ key }) => m.adj[key]).map(({ key }) => ({ name: `${m.name}: ${key}`, value: m.adj[key], file: m.file }))))
+    .concat(GEOMETRY.filter(([, id]) => Object.hasOwn(ran.from, `geometry.${id}`)).map(([path, id]) => ({ name: path.join('.'), value: ran.geometry[id] ?? '', file: applied[ran.from[`geometry.${id}`]].file }))));
   const tabs = $derived([...new Set([...own.keys(), ...work.open.filter(exists)])]);
   const shelf = $derived([...new Set([...Object.keys(files), ...Object.keys(work.drafts)])].sort());
   const dirty = (p) => (own.has(p) ? p !== UNTITLED && files[p] !== own.get(p).text : Object.hasOwn(work.drafts, p) && work.drafts[p] !== files[p]);
@@ -280,13 +281,17 @@
         {#if naming}
           <label class="naming"><span class="fine">{naming.what === 'new' ? 'Name of the new file' : 'Save as'}</span>
             <input id="code-name" type="text" value={naming.value} oninput={(e) => (naming = { ...naming, value: e.currentTarget.value })} maxlength="100" placeholder="looks/evening.yaml" autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown={fieldKeys(named, () => (naming = null))} />
-            {#if naming.what === 'new'}<span class="chips" role="group" aria-label="Kind of file">{#each ['Preset', 'Mask'] as k (k)}<button class={['chip', { on: naming.kind === k }]} aria-pressed={naming.kind === k} onclick={() => { naming = { ...naming, kind: k }; document.getElementById('code-name').focus(); }}>{k}</button>{/each}</span>{/if}
+            {#if naming.what === 'new'}<span class="chips" role="group" aria-label="Kind of file">{#each ['Preset', 'Mask', 'Geometry'] as k (k)}<button class={['chip', { on: naming.kind === k }]} aria-pressed={naming.kind === k} onclick={() => { naming = { ...naming, kind: k }; document.getElementById('code-name').focus(); }}>{k}</button>{/each}</span>{/if}
             <span class="links"><button class="link" onclick={named}>{naming.what === 'new' ? 'Create' : 'Save file'}</button><button class="link" onclick={() => { naming = null; refocus(); }}>Cancel</button></span></label>
         {/if}
         <div class="list">
           {#if layers.length}
             <p class="group">On this photo{#if layers.length > 1}<small>the last one wins</small>{/if}</p>
             {#each layers as f, i (f.file)}{@render row(f.file, f.file, 0, layers.length > 1 ? i + 1 : 0)}{/each}
+          {/if}
+          {#if lies.length}
+            <p class="group">Turned and cropped</p>
+            {#each lies as f (f.file)}{@render row(f.file, f.file)}{/each}
           {/if}
           {#if over.length}
             <p class="group">Masks on top<small>they add up</small></p>

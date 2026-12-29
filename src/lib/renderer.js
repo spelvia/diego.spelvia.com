@@ -407,6 +407,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
   const DEEP = norm16 ? { type: gl.UNSIGNED_SHORT, make: (n) => new Uint16Array(n * 4), top: 65535, photo: norm16.RGBA16_EXT, target: norm16.RGBA16_EXT }
     : gl.getExtension('EXT_color_buffer_float') ? { type: gl.FLOAT, make: (n) => new Float32Array(n * 4), top: 1, photo: gl.RGBA16F, target: gl.RGBA32F } : null;
   let store = BYTES;
+  let baked = null; // see bake()
   let target = null, targetSize = ''; // where 16-bit results are drawn; the canvas has 8 bits
 
   // Curves are a 1-pixel-high half-float texture on unit 1.
@@ -593,6 +594,35 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     setBrushes(brushes);
   }
 
+  /**
+   * Noise, sharpness and fringes are about the pixels of the photo itself. For a file
+   * of a photo that is turned or bent they come first, in a picture of their own.
+   */
+  function bake(adj) {
+    const [w, h] = texSize, deep = target && DEEP;
+    if (!baked) {
+      baked = { fbo: gl.createFramebuffer(), tex: gl.createTexture() };
+      gl.activeTexture(gl.TEXTURE8);
+      gl.bindTexture(gl.TEXTURE_2D, baked.tex);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, deep ? DEEP.photo : gl.RGB10_A2, w, h);
+      for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, baked.fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, baked.tex, 0);
+    }
+    setLook(adj); // first: it can read the photo, and then draws go back to where they went
+    gl.bindFramebuffer(gl.FRAMEBUFFER, baked.fbo);
+    gl.viewport(0, 0, w, h);
+    gl.uniform1f(u('u_lod'), 0);
+    gl.uniform1i(u('u_bake'), 1);
+    gl.enable(gl.SCISSOR_TEST);
+    for (let y = 0; y < h; y += 512) { gl.scissor(0, y, w, 512); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.flush(); }
+    gl.disable(gl.SCISSOR_TEST);
+    gl.uniform1i(u('u_bake'), 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target?.fbo ?? null);
+    baked.adj = adj;
+  }
+
   function setLook(adj, show = null, live = false) {
     setSpots(adj.spots ?? NO_SPOTS);
     if (now === programs[2]) { setLook2(adj, show, live); return; }
@@ -656,6 +686,8 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       texSize = [bitmap.width, bitmap.height];
     },
+    /** Whether drawDeep() works here. */
+    deep: !!DEEP,
     /** Whether graphics memory ran out. Slow, so only for right after an upload. */
     full() { return gl.isContextLost() || gl.getError() === gl.OUT_OF_MEMORY; },
     /**
@@ -669,9 +701,11 @@ export function createRenderer(canvas, { preserve = false } = {}) {
      * edges: leave the area outside the photo empty.
      * before: draw the left share (0..1) without adjustments.
      * plain: leave out the lens's corners and fringes too.
+     * sharp: for a file, only for process 2: as Pandorabox draws it, slower. map: of the whole
+     *   photo or a part, at full size. The photo and adj stay the same for all parts.
      * colours: 'srgb' or 'p3', only for process 2. Those of the photo when left out.
      */
-    draw(width, height, map, adj, { part = null, size = null, before = 0, clip = false, edges = false, show = null, live = false, plain = false, colours = null } = {}) {
+    draw(width, height, map, adj, { part = null, size = null, before = 0, clip = false, edges = false, show = null, live = false, plain = false, sharp = false, colours = null } = {}) {
       const process = adj.process === 2 ? 2 : 1, want = photo ? spaceOf(photo, process) : space;
       if (want !== space) this.upload(photo, aspect, process);
       use(process);
@@ -710,8 +744,19 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform1i(u('u_edges'), edges || map.edges ? 1 : 0);
       gl.uniform1i(u('u_clipping'), clip ? 1 : 0);
+      const detail = [adj, ...activeMasks(adj).map((m) => m.adj)].some((a) => a.noise || a.noiseColour || a.sharpen) || map.lens?.purple || map.lens?.green;
+      if (process === 2) {
+        gl.uniform1i(u('u_sharp'), sharp ? 1 : 0);
+        gl.uniform1i(u('u_detailed'), 0);
+        gl.uniform1i(u('u_ready'), 0);
+        if (sharp && detail) {
+          if (baked?.adj !== adj) { const lod = Math.max(0, Math.log2(step)); bake(adj); gl.uniform1f(u('u_lod'), lod); gl.viewport(0, 0, width, height); }
+          gl.uniform1i(u('u_detailed'), 8);
+          gl.uniform1i(u('u_ready'), 1);
+        }
+      }
       setLook(adj, show, live);
-      if ([adj, ...activeMasks(adj).map((m) => m.adj)].some((a) => a.noise || a.noiseColour)) {
+      if (!(sharp && process === 2) && [adj, ...activeMasks(adj).map((m) => m.adj)].some((a) => a.noise || a.noiseColour)) {
         // Many samples per pixel: in strips, so a phone's GPU is never held for long.
         gl.enable(gl.SCISSOR_TEST);
         for (let y = 0; y < height; y += 512) { gl.scissor(0, y, width, 512); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.flush(); }
@@ -761,6 +806,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     },
     destroy() {
       gl.deleteFramebuffer(fbo);
+      if (baked) { gl.deleteFramebuffer(baked.fbo); gl.deleteTexture(baked.tex); }
       if (target) { gl.deleteFramebuffer(target.fbo); gl.deleteTexture(target.tex); }
       gl.deleteTexture(tex);
       gl.deleteTexture(curveTex);

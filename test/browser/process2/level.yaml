@@ -1,0 +1,6 @@
+apiVersion: pandora/v1
+kind: Geometry
+metadata:
+  name: level
+spec:
+  straighten: 7

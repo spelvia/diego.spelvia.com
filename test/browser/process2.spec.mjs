@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { test } from '@playwright/test';
 import { driver } from './kit.mjs';
-import { runCode } from '../../src/lib/code.js';
-import { CASES, text } from './process2/cases.mjs';
+import { apply } from '../../src/engine/index.js';
+import { runCode, toMask } from '../../src/lib/code.js';
+import { scaleOf, toGeo } from '../../src/lib/geometry.js';
+import { CASES, FILES, text } from './process2/cases.mjs';
 
 test('process 2', async ({ page: pw }) => {
   const server = await createServer({ server: { port: 8825, strictPort: true }, logLevel: 'error' });
@@ -21,6 +23,13 @@ test('process 2', async ({ page: pw }) => {
       const space = photo === 'phone' ? 'p3' : 'srgb', all = JSON.stringify({ ...look, masks });
       const r = await page.eval(`compare('process2/${photo}.png', 'process2/${name}.png', '${space}', ${all})`);
       seen.push({ name, ...r });
+    }
+    for (const [photo, ...files] of FILES) {
+      const size = photo === 'phone' ? { width: 160, height: 240 } : { width: 240, height: 160 }, name = [photo, ...files].join('-');
+      const r = apply(files.map((f) => ({ file: `${f}.yaml`, text: text(f), values: {} })), { photo: size }), { geometry, ...look } = r.look;
+      assert.deepEqual(r.errors, []);
+      const geo = toGeo(geometry), edits = JSON.stringify({ adj: look, geo, masks: r.masks.map((m) => toMask(m, 'a.yaml', size)), spots: [] });
+      seen.push({ name, error: 0, ...await page.eval(`compareFile('process2/${photo}.png', 'process2/${name}.png', '${photo === 'phone' ? 'p3' : 'srgb'}', ${edits}, ${scaleOf(geo, geometry.longSide, size.width, size.height)})`) });
     }
     console.table(seen);
     // Levels of 255: only rounding may differ.
