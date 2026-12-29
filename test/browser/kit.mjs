@@ -49,8 +49,9 @@ export async function driver(pw) {
 }
 
 export const test = base.extend({
+  newcomer: [false, { option: true }], // true: never here before, so the tour starts
   /** The app, open in a clean browser profile, with its own server. */
-  app: async ({ page: pw }, use, info) => {
+  app: async ({ page: pw, newcomer }, use, info) => {
     const PORT = 8831 + info.parallelIndex * 10, URL_ = `http://localhost:${PORT}/`;
     const tmp = mkdtempSync(join(tmpdir(), 'pandora-app-')), shots = process.env.SHOTS;
     const server = spawn('npx', ['wrangler', 'dev', '--port', String(PORT), '--inspector-port', '0',
@@ -68,6 +69,7 @@ export const test = base.extend({
         await sleep(300);
       }
       const page = await driver(pw);
+      if (!newcomer) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { for (const k of ['pandora.tour', 'pandora.tour-ide']) localStorage.setItem(k, 'done'); } catch {}" });
       if (process.env.THROTTLE) await page.send('Emulation.setCPUThrottlingRate', { rate: +process.env.THROTTLE });
       // Under its own name only once it is complete.
       pw.on('download', async (d) => { const to = join(tmp, d.suggestedFilename()); await d.saveAs(`${to}.part`); renameSync(`${to}.part`, to); });

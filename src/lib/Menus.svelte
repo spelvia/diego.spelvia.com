@@ -50,7 +50,7 @@
   .menus { display: flex; align-self: stretch; }
   .menu { position: relative; display: flex; }
   .top { padding: 0 0.6rem; border: 0; background: none; font-size: 0.82rem; cursor: pointer; }
-  .top:hover, .top.on { background: rgba(17, 17, 16, 0.1); }
+  .top:hover, .top.on { background: color-mix(in srgb, var(--ink) 10%, transparent); }
   .top:focus-visible { outline-offset: -2px; }
   .list { position: absolute; z-index: 20; top: 100%; left: 0; min-width: 15.5rem; padding: 0.3rem 0; background: var(--paper); border: 1px solid var(--ink); box-shadow: 0 8px 24px rgba(17, 17, 16, 0.18); }
   .list > button, .list > a { display: flex; align-items: center; width: 100%; padding: 0.22rem 0.9rem 0.22rem 1.8rem; border: 0; background: none; color: inherit; font-size: 0.82rem; line-height: 1.5; text-align: left; text-decoration: none; cursor: pointer; }

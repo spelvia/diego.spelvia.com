@@ -18,7 +18,7 @@ You can check the first one: open your browser's developer tools, look at the ne
 - Your presets and Pandora files, with open tabs and unsaved text
 - A few settings
 
-Anyone who can use your browser can see them. To stop keeping photos, turn off **Keep my photos and their edits**, in the Export tab under **This device**. That also deletes the copies. **Remove all** in the same place clears the photos.
+Anyone who can use your browser can see them. To stop keeping photos, turn off **Keep my photos and their edits**, in [Settings](/settings) or in the Export tab, under **This device**. That also deletes the copies. **Remove all** in the same place clears the photos.
 
 A private window keeps nothing after you close it.
 

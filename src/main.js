@@ -1,4 +1,10 @@
 import './app.css';
+import { loadUi, night, showUi } from './lib/settings.js';
+
+// Before anything is drawn, so no other theme flashes by.
+const paint = () => { let kept = null; try { kept = localStorage; } catch { /* storage blocked */ } showUi(loadUi(kept)); };
+paint();
+night().addEventListener('change', paint);
 
 import('./start.js').catch((e) => {
   console.error(e);

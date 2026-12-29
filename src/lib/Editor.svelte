@@ -266,36 +266,37 @@
 {/if}
 
 <style>
-  .editor { --line: 20px; display: grid; grid-template-columns: auto minmax(0, 1fr); overflow: auto; height: 100%; font: 13px/20px var(--mono); background: #fbfaf7; overscroll-behavior: contain; }
-  .gutter { position: sticky; left: 0; z-index: 1; padding: 0.5rem 0.5rem 0.5rem 0.7rem; text-align: right; color: var(--muted); background: #fbfaf7; user-select: none; -webkit-user-select: none; }
-  .gutter .bad { color: var(--paper); background: #8a1c12; margin: 0 -0.5rem 0 -0.7rem; padding: 0 0.5rem 0 0.7rem; }
+  .editor { --line: 20px; display: grid; grid-template-columns: auto minmax(0, 1fr); overflow: auto; height: 100%; font: 13px/20px var(--mono); background: var(--field); overscroll-behavior: contain; }
+  .gutter { position: sticky; left: 0; z-index: 1; padding: 0.5rem 0.5rem 0.5rem 0.7rem; text-align: right; color: var(--muted); background: var(--field); user-select: none; -webkit-user-select: none; }
+  .gutter .bad { color: var(--paper); background: var(--bad); margin: 0 -0.5rem 0 -0.7rem; padding: 0 0.5rem 0 0.7rem; }
   .paper { position: relative; display: grid; width: max-content; min-width: 100%; }
   pre, textarea { grid-area: 1 / 1; margin: 0; padding: 0.5rem 0; border: 0; font: inherit; letter-spacing: 0; tab-size: 2; white-space: pre; }
   pre { color: var(--ink); pointer-events: none; padding-bottom: 3rem; }
   pre div { height: var(--line); padding: 0 1.5rem 0 0.6rem; }
-  pre .here { background: rgba(17, 17, 16, 0.045); }
+  pre .here { background: color-mix(in srgb, var(--ink) 4.5%, transparent); }
   .gutter .here:not(.bad) { color: var(--ink); }
   .indent { background: repeating-linear-gradient(90deg, var(--rule) 0 1px, transparent 1px 2ch); }
-  pre .bad { background: rgba(138, 28, 18, 0.09); }
+  pre .bad { background: color-mix(in srgb, var(--bad) 9%, transparent); }
   textarea { position: absolute; inset: 0; width: 100%; height: 100%; padding-left: 0.6rem; resize: none; overflow: hidden; background: none; color: transparent; caret-color: var(--ink); outline: none; }
   textarea.still { caret-color: transparent; }
   .vim-caret { position: absolute; height: var(--line); outline: 1px solid var(--ink); outline-offset: -1px; pointer-events: none; }
-  textarea:focus ~ .vim-caret { background: rgba(17, 17, 16, 0.32); }
-  pre :global(::highlight(found)) { background: #f0d38a; }
+  textarea:focus ~ .vim-caret { background: color-mix(in srgb, var(--ink) 32%, transparent); }
+  pre :global(::highlight(found)) { background: var(--found); }
   .ask { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 0.3rem; padding: 0.15rem 0.9rem; border-top: 1px solid var(--ink); background: var(--paper); font: 13px/20px var(--mono); }
   .ask input { flex: 1; min-width: 0; padding: 0.1rem 0; border: 0; outline: 0; background: none; font: inherit; }
-  textarea::selection { background: rgba(17, 17, 16, 0.18); }
+  textarea::selection { background: color-mix(in srgb, var(--ink) 18%, transparent); }
   .key { -webkit-text-stroke: 0.35px currentColor; } /* bold letters could be wider than the ones being typed */
-  .note { color: #77756e; font-style: italic; }
-  .num { color: #9a4310; }
-  .text { color: #3d6b2f; }
-  .name { color: #6b2f7a; }
-  .ref { color: #1c5088; }
-  .op { color: #55534d; }
+  .note { color: var(--code-note); font-style: italic; }
+  .num { color: var(--code-number); }
+  .text { color: var(--code-text); }
+  .name { color: var(--code-name); }
+  .ref { color: var(--code-ref); }
+  .op { color: var(--code-sign); }
   ul { position: absolute; z-index: 2; margin: 0 0 0 0.4rem; padding: 0; list-style: none; min-width: 13rem; max-height: calc(8 * 1.6rem); overflow-y: auto; background: var(--paper); border: 1px solid var(--ink); }
   li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.15rem 0.5rem; cursor: pointer; line-height: 1.3rem; }
   li small { color: var(--muted); font-size: 0.72rem; }
   li.on { background: var(--ink); color: var(--paper); }
   li.on small { color: inherit; }
-  @media (max-width: 820px) { .editor { font-size: 16px; --line: 24px; line-height: 24px; } }
+  :global([data-text='large']) .editor { font-size: 15px; --line: 23px; line-height: 23px; }
+  @media (max-width: 820px) { .editor, :global([data-text='large']) .editor { font-size: 16px; --line: 24px; line-height: 24px; } }
 </style>

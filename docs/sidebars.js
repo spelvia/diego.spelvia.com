@@ -5,6 +5,6 @@ export default {
     { type: 'category', label: 'Many photos', collapsed: false, items: ['library/sorting', 'library/many-at-once'] },
     'export',
     { type: 'category', label: 'IDE mode', collapsed: false, items: ['ide/tour', 'ide/first-preset', 'ide/recipes', 'ide/reference'] },
-    'privacy', 'shortcuts', 'help',
+    'settings', 'privacy', 'shortcuts', 'help',
   ],
 };
