@@ -81,3 +81,7 @@ Push to `main` deploys (needs the `CLOUDFLARE_API_TOKEN` secret in the `producti
 To release, change `version` in `package.json` and `package-lock.json` (a test checks that they agree) and merge.
 Once it is live, CI makes the tag and the release. The app shows its version in the Shortcuts window and on the start page.
 The version of the file format, `pandora/v1`, is separate.
+
+## License
+
+[Apache License 2.0](LICENSE). Third-party packages keep their own licenses, listed in [public/licenses.txt](public/licenses.txt).

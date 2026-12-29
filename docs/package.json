@@ -1,6 +1,7 @@
 {
   "name": "docs.pandora.spelvia.com",
   "private": true,
+  "license": "Apache-2.0",
   "description": "How to use Pandora",
   "scripts": {
     "start": "docusaurus start",
