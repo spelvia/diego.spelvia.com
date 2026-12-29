@@ -7,10 +7,8 @@
   // Its own address, not a folder of the app: these pages need inline scripts,
   // and nothing here should be able to reach the photos kept by the app.
   // Wrangler creates the DNS record and certificate on deploy.
-  // The old address stays for the links that are out there.
   "routes": [
-    { "pattern": "docs.pandora.spelvia.com", "custom_domain": true },
-    { "pattern": "docs.pandora.frandika.com", "custom_domain": true }
+    { "pattern": "docs.pandora.spelvia.com", "custom_domain": true }
   ],
   "workers_dev": false
 }

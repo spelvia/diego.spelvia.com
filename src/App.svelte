@@ -11,7 +11,6 @@
   import Batch from './lib/Batch.svelte';
   import Library from './lib/Library.svelte';
   import { picture } from './lib/picture.js';
-  import { NEW, atOldAddress } from './lib/moved.js';
   import { closeScale, fitScale, pan, photoBox, subCrop, visible, zoomTo } from './lib/view.js';
   import { createProxy } from './lib/proxy.js';
   import { gestures } from './lib/gestures.js';
@@ -56,7 +55,6 @@
 
   let img = $state.raw(null); // see loadImage()
   let proxy = $state.raw(null); // small copy for previews, see proxy.js
-  let moved = $state(atOldAddress());
   let adj = $state({ ...NEUTRAL_LOOK }); // sliders and curves, and process: how the photo is drawn, see process2.js
   const mine = (look) => drawnWith(adj.process, look); // a look for this photo
   let applied = $state.raw(null); // { id, look, amount } of the preset in use
@@ -169,7 +167,7 @@
     deep = gpu.deep && !matchMedia('(pointer: coarse)').matches;
     const evening = night(), onNight = () => (isNight = evening.matches);
     evening.addEventListener('change', onNight);
-    const fresh = !moved && maxTex && hasStorage() && wantsTour(localStorage); // before anything is stored
+    const fresh = maxTex && hasStorage() && wantsTour(localStorage); // before anything is stored
     if (hasStorage()) ui = loadUi(localStorage);
     try {
       const m = localStorage.getItem('pandora.metadata');
@@ -1641,12 +1639,6 @@
 
 <div class={['app', { open: img || grid, all: grid, ide: ide && img && !grid }]}>
   <div class="top">
-  {#if moved}
-    <aside class="moved" aria-label="New address">
-      <p>Pandora has moved to <a href="https://{NEW}/">{NEW}</a>. Photos and edits you made here stay here, so export what you need.</p>
-      <button class="pill ghost" onclick={() => (moved = false)}>Hide</button>
-    </aside>
-  {/if}
   <header>
     <div class="brand">
       <span class="wordmark">Pandora</span>

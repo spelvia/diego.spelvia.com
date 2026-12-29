@@ -11,11 +11,8 @@
     // keep HTML in place of a script or style.
     "not_found_handling": "none"
   },
-  // The old address stays for now: browsers keep photos per address. There the
-  // app shows a note (src/lib/moved.js).
   "routes": [
-    { "pattern": "pandora.spelvia.com", "custom_domain": true },
-    { "pattern": "pandora.frandika.com", "custom_domain": true }
+    { "pattern": "pandora.spelvia.com", "custom_domain": true }
   ],
   "workers_dev": false
 }
