@@ -2,44 +2,16 @@
 //   <Try photo="hills" sliders={{ Light: ['exposure', 'contrast'] }} ideas={[['Bring back the sky', { highlights: -80 }]]} />
 //   sliders: tabs of sliders of the app. geo: the same for straightening.
 //   presets, curve: show those. mask: 'linear' or 'radial', with handles on the photo.
-import { useEffect, useId, useRef, useState } from 'react';
-import './try.css';
+import { useEffect, useRef, useState } from 'react';
+import { Handles, Hold, PHOTOS, Slider, clamp, drag, usePhoto, ARROWS } from './parts.jsx';
 
-const PHOTOS = {
-  hills: { w: 1400, h: 933, alt: 'A village below dark hills, with a bright cloudy sky' },
-  colours: { w: 1400, h: 1050, alt: 'A fan of paint samples in every colour, on a wooden table' },
-};
 const GEO = { angle: ['Straighten', -45, 45], v: ['Vertical perspective', -100, 100], h: ['Horizontal perspective', -100, 100] };
 const CURVE = [[0, 0], [0.25, 0.25], [0.5, 0.5], [0.75, 0.75], [1, 1]];
 const MASKS = { linear: { x0: 0.5, y0: 0.08, x1: 0.5, y1: 0.34 }, radial: { cx: 0.5, cy: 0.42, rx: 0.24, ry: 0.13, turn: 0, feather: 50 } };
-const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
-
-function Slider({ label, value, min, max, onChange }) {
-  const id = useId(), at = (v) => `${((v - min) / (max - min)) * 100}%`;
-  return (
-    <div className={`try-slider${value ? ' changed' : ''}`}>
-      <label htmlFor={id}>{label}</label>
-      <output htmlFor={id}>{value > 0 && min < 0 ? '+' : ''}{value}</output>
-      <input id={id} type="range" min={min} max={max} value={value} onChange={(e) => onChange(+e.target.value)} onDoubleClick={() => onChange(0)}
-        style={{ '--fill': at(value), '--zero': at(0) }} />
-    </div>
-  );
-}
 
 function Tabs({ names, on, onPick, label }) {
   return <div className="try-row" role="group" aria-label={label}>{names.map((n) => <button key={n} type="button" aria-pressed={n === on} onClick={() => onPick(n)}>{n}</button>)}</div>;
 }
-
-/** Follows a finger or the mouse, also outside of the element. move(x, y): 0..1 of the box. */
-const drag = (box, move) => ({
-  onPointerDown: (e) => { e.preventDefault(); e.currentTarget.focus(); e.currentTarget.setPointerCapture(e.pointerId); },
-  onPointerMove: (e) => {
-    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-    const r = box.current.getBoundingClientRect();
-    move((e.clientX - r.x) / r.width, (e.clientY - r.y) / r.height);
-  },
-});
-const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 function Curve({ points, interpolator, onChange }) {
   const box = useRef(null);
@@ -59,54 +31,12 @@ function Curve({ points, interpolator, onChange }) {
   );
 }
 
-/** Handles of a mask. Its places are in shares of the photo's long side. */
-function Shape({ mask, box, ratio, onChange }) {
-  const { type } = mask, at = (x, y) => ({ left: `${x * 100}%`, top: `${y * ratio * 100}%` });
-  const grips = type === 'linear'
-    ? [['Full effect', mask.x0, mask.y0, (x, y) => ({ x0: x, y0: y })], ['No effect', mask.x1, mask.y1, (x, y) => ({ x1: x, y1: y })]]
-    : [['Middle', mask.cx, mask.cy, (x, y) => ({ cx: x, cy: y })], ['Width', mask.cx + mask.rx, mask.cy, (x) => ({ rx: Math.max(0.03, Math.abs(x - mask.cx)) })], ['Height', mask.cx, mask.cy + mask.ry, (_, y) => ({ ry: Math.max(0.03, Math.abs(y - mask.cy)) })]];
-  return (
-    <>
-      <svg className="try-shape" viewBox={`0 0 1 ${1 / ratio}`} aria-hidden="true">
-        {type === 'linear' ? <line x1={mask.x0} y1={mask.y0} x2={mask.x1} y2={mask.y1} /> : <ellipse cx={mask.cx} cy={mask.cy} rx={mask.rx} ry={mask.ry} />}
-      </svg>
-      {grips.map(([name, x, y, move], i) => (
-        <button key={name} type="button" className={`try-handle${i ? ' hollow' : ''}`} aria-label={`${name}. Drag it, or use the arrow keys.`} title={name} style={at(clamp(x), clamp(y, 0, 1 / ratio))}
-          {...drag(box, (u, v) => onChange(move(clamp(u), clamp(v) / ratio)))}
-          onKeyDown={(e) => { const d = ARROWS[e.key]; if (d) { e.preventDefault(); onChange(move(clamp(x + d[0] * 0.02), clamp(y + d[1] * 0.02, 0, 1 / ratio))); } }} />
-      ))}
-    </>
-  );
-}
-
 export default function Try({ photo = 'hills', title = 'Try it', sliders, ideas = [], presets = false, curve = false, geo = null, mask = null }) {
   const src = PHOTOS[photo], ratio = src.w / src.h;
-  const box = useRef(null), canvas = useRef(null), renderer = useRef(null);
-  const [tools, setTools] = useState(null), [failed, setFailed] = useState(false), [before, setBefore] = useState(false);
+  const { box, canvas, renderer, tools, failed, width } = usePhoto(photo), [before, setBefore] = useState(false);
   const [look, setLook] = useState({}), [points, setPoints] = useState(CURVE), [turn, setTurn] = useState({});
   const [shape, setShape] = useState(mask && MASKS[mask]), [area, setArea] = useState(!!mask), [invert, setInvert] = useState(false);
-  const [tab, setTab] = useState(sliders && Object.keys(sliders)[0]), [preset, setPreset] = useState(null), [width, setWidth] = useState(0);
-
-  // Loaded only when it comes near the screen, and let go when the page is left.
-  useEffect(() => {
-    let gone = false;
-    const start = async () => {
-      try {
-        const image = new Image();
-        image.src = `/play/${photo}.webp`;
-        const [t] = await Promise.all([import('./tools.js'), image.decode()]);
-        const bitmap = await createImageBitmap(image);
-        if (gone) return;
-        renderer.current = t.createRenderer(canvas.current);
-        renderer.current.upload(bitmap);
-        setTools(t);
-      } catch (e) { console.warn(e); if (!gone) setFailed(true); }
-    };
-    const near = new IntersectionObserver(([e]) => { if (e.isIntersecting) { near.disconnect(); start(); } }, { rootMargin: '400px' });
-    const size = new ResizeObserver(([e]) => setWidth(Math.round(e.contentRect.width)));
-    near.observe(box.current); size.observe(box.current);
-    return () => { gone = true; near.disconnect(); size.disconnect(); renderer.current?.destroy(); renderer.current = null; };
-  }, [photo]);
+  const [tab, setTab] = useState(sliders && Object.keys(sliders)[0]), [preset, setPreset] = useState(null);
 
   useEffect(() => {
     if (!tools || !width) return undefined;
@@ -125,18 +55,16 @@ export default function Try({ photo = 'hills', title = 'Try it', sliders, ideas 
   const reset = () => { setLook({}); setPoints(CURVE); setTurn({}); setShape(mask && MASKS[mask]); setArea(!!mask); setInvert(false); setPreset(null); };
   const use = ({ look: l, curve: c, geo: g }) => { reset(); if (l) { setLook(l); setArea(false); } if (c) setPoints(CURVE.map(([x], i) => [x, c[i]])); if (g) setTurn(g); };
   const item = (k) => { const [, label, min = -100, max = 100] = tools.ADJUSTMENTS.flatMap((g) => g.items).find((i) => i[0] === k); return { label, min, max }; };
-  const hold = { onPointerDown: () => setBefore(true), onPointerUp: () => setBefore(false), onPointerLeave: () => setBefore(false), onPointerCancel: () => setBefore(false), onBlur: () => setBefore(false),
-    onKeyDown: (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setBefore(true); } }, onKeyUp: () => setBefore(false) };
 
   return (
     <section className="try" aria-label={title}>
       <div className="try-head"><strong>{title}</strong>
-        <div className="try-row"><button type="button" disabled={!tools} {...hold} aria-pressed={before}>Hold for before</button><button type="button" disabled={!tools} onClick={reset}>Reset</button></div>
+        <div className="try-row"><Hold disabled={!tools} on={before} onHold={setBefore} /><button type="button" disabled={!tools} onClick={reset}>Reset</button></div>
       </div>
       <div className="try-photo" ref={box} style={{ aspectRatio: `${src.w} / ${src.h}` }}>
         <img src={`/play/${photo}.webp`} alt={src.alt} width={src.w} height={src.h} loading="lazy" />
         <canvas ref={canvas} role="img" aria-label={`${src.alt}, with your changes`} hidden={!tools} />
-        {tools && mask && !before && <Shape mask={{ type: mask, ...shape }} box={box} ratio={ratio} onChange={(s) => setShape((o) => ({ ...o, ...s }))} />}
+        {tools && mask && !before && <Handles mask={{ type: mask, ...shape }} box={box} ratio={ratio} onChange={(s) => setShape((o) => ({ ...o, ...s }))} />}
       </div>
       {failed ? <p className="try-note">This browser cannot draw the photo here. Pandora needs WebGL 2, which it does not have or has turned off.</p> : (
         <fieldset className="try-tools" disabled={!tools}>

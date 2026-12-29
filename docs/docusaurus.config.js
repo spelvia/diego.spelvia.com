@@ -1,4 +1,6 @@
 // @ts-check
+import { fileURLToPath } from 'node:url';
+
 // Code in the colours of Pandora's own editor.
 const theme = {
   plain: { color: '#111110', backgroundColor: '#fbfaf7' },
@@ -27,6 +29,18 @@ export default {
     blog: false, pages: false,
     theme: { customCss: './src/css/custom.css' },
   })]],
+  plugins: [
+    // The code to play with runs the app's engine, see src/engine-bytes.js.
+    () => ({ name: 'pandora-app-code', configureWebpack: (config) => {
+      // The app's code as it is. The rewriting for old browsers takes shortcuts, such as
+      // [...map.values()] as a list with one thing in it, and it would no longer do what the app does.
+      const app = fileURLToPath(new URL('../src/', import.meta.url)), rules = config.module.rules.filter((r) => typeof r?.exclude === 'function');
+      if (rules.length !== 1) throw new Error('Docusaurus changed: which rule rewrites JavaScript?');
+      const { exclude } = rules[0];
+      rules[0].exclude = (path) => path.startsWith(app) || exclude(path);
+      return { resolve: { alias: { '#engine-bytes': fileURLToPath(new URL('./src/engine-bytes.js', import.meta.url)) } } };
+    } }),
+  ],
   themeConfig: /** @type {import('@docusaurus/preset-classic').ThemeConfig} */ ({
     colorMode: { defaultMode: 'light', disableSwitch: true, respectPrefersColorScheme: false },
     navbar: { title: 'Pandora docs', items: [

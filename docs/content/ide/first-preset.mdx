@@ -1,9 +1,13 @@
 ---
 sidebar_label: Write your first preset
 ---
+import Play from '@site/src/components/Play.jsx';
+
 # Write your first preset
 
-Open a photo, switch to IDE, and replace the code with this:
+This is a whole preset. Change a number and the photo follows, or press one of the ideas:
+
+<Play title="A warm evening" ideas={[['Colder', ['temperature: 15', 'temperature: -40']], ['Open the shadows', ['shadows: 20', 'shadows: 80']], ['Make a mistake', ['contrast: 10', 'contrast: lots']]]}>
 
 ```yaml
 apiVersion: pandora/v1
@@ -17,11 +21,17 @@ spec:
     shadows: 20
 ```
 
+</Play>
+
 The first two lines say what kind of file this is and are always the same. The name has small letters, numbers and dashes. Everything under `look` is a slider you know from Manual. Leave out what you do not need.
 
 If you know Kubernetes, this looks familiar: it is the same shape, with the photo as the cluster.
 
+To use it on a photo of your own, press **Copy**, open the photo in Pandora, switch to **IDE** and paste it over the code there.
+
 ## Add your own slider
+
+<Play title="One slider for it" ideas={[['Twice as strong', ['values.warmth / 2', 'values.warmth']], ['Blue highlights', ['hue: 40', 'hue: 220']]]}>
 
 ```yaml
 apiVersion: pandora/v1
@@ -42,9 +52,13 @@ spec:
         strength: = values.warmth
 ```
 
+</Play>
+
 A **warmth** slider appears under the photo. It moves the temperature and the colour of the highlights together. A setting that starts with `=` is a formula, as in a spreadsheet.
 
 ## Let it look at the photo
+
+<Play title="It knows the ISO" iso>
 
 ```yaml
 apiVersion: pandora/v1
@@ -62,7 +76,9 @@ spec:
     noise: = if(photo.iso > 3200, 50, 10)
 ```
 
-Photos above ISO 3200 now get more noise reduction. Copy this look to a hundred photos, and each gets the amount it needs.
+</Play>
+
+Choose another ISO and see what **The photo gets** says. Photos above ISO 3200 now get more noise reduction. Copy this look to a hundred photos, and each gets the amount it needs.
 
 ## Save it
 

@@ -1,6 +1,8 @@
 ---
 sidebar_label: A tour of IDE mode
 ---
+import Play from '@site/src/components/Play.jsx';
+
 # A tour of IDE mode
 
 In IDE mode a look is a text file. Choose **IDE** at the top, or press `I`.
@@ -17,6 +19,33 @@ In IDE mode a look is a text file. Choose **IDE** at the top, or press `I`.
 | Photo facts | What a formula can know about this photo, such as its ISO. |
 | Photo | Changes while you type. Drag the line beside it to make it larger. |
 | Values | Sliders that the files themselves define. |
+
+Here is a small one to try. Drag a handle and watch the code, or change the code and watch the handles.
+
+<Play title="Code and photo together">
+
+```yaml
+apiVersion: pandora/v1
+kind: Mask
+metadata:
+  name: low-sun
+spec:
+  values:
+    glow:
+      default: 45
+      min: 0
+      max: 100
+      label: Glow
+  radial:
+    at: [30%, 60%]
+    size: [55%, 30%]
+    feather: 90
+  look:
+    exposure: = values.glow
+    temperature: = values.glow * 0.8
+```
+
+</Play>
 
 ## Files on the photo
 
