@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { test } from '@playwright/test';
 
 const content = new URL('../content/', import.meta.url);
-const PAGES = readdirSync(content, { recursive: true }).filter((f) => f.endsWith('.mdx')).map((f) => [`/${f.replace(/\.mdx$/, '').replace(/^intro$/, '')}`, readFileSync(new URL(f, content), 'utf8').split('<Try').length - 1]);
+const PAGES = readdirSync(content, { recursive: true }).filter((f) => f.endsWith('.mdx')).map((f) => [`/${f.replace(/\.mdx$/, '').replace(/^intro$/, '')}`, readFileSync(new URL(f, content), 'utf8').split('<Try').length - 1]).filter(([, n]) => n);
 
 test.beforeEach(({ page }) => {
   page.bad = [];

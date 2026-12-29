@@ -22,12 +22,12 @@ jobs:
           node-version-file: .tool-versions
           cache: npm
           cache-dependency-path: docs/package-lock.json
+      - run: npm ci --ignore-scripts # the engine for the build; Playwright and wrangler
+        working-directory: .
       - run: npm ci --ignore-scripts
       - run: npm audit
       - run: npm run build
-      - run: npm ci --ignore-scripts # for Playwright and wrangler
-        working-directory: .
-      - name: The photos to play with
+      - name: The photos and the code to play with
         run: npm run test:docs
         working-directory: .
         env:

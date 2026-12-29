@@ -1,8 +1,12 @@
+import Play from '@site/src/components/Play.jsx';
+
 # Recipes
 
-Copy one into the editor and change it. Each is a complete file.
+Copy one into the editor and change it. Each is a complete file. Those with a photo can be changed right here.
 
 ## Noise reduction that follows the ISO
+
+<Play title="Noise reduction by ISO" iso>
 
 ```yaml
 apiVersion: pandora/v1
@@ -15,9 +19,13 @@ spec:
     noiseColour: = ramp(photo.iso ?? 100, 800, 12800, 10, 60)
 ```
 
+</Play>
+
 `ramp` gives 0 up to ISO 800, 60 from ISO 12800, and something in between for the rest. `?? 100` is what to use when the photo does not say.
 
 ## One slider for a whole look
+
+<Play title="An old print">
 
 ```yaml
 apiVersion: pandora/v1
@@ -39,7 +47,11 @@ spec:
     temperature: = values.age * 0.2
 ```
 
+</Play>
+
 ## A choice
+
+<Play title="Black and white">
 
 ```yaml
 apiVersion: pandora/v1
@@ -56,6 +68,8 @@ spec:
     contrast: = if(values.film == "hard", 45, 5)
     grain: = if(values.film == "hard", 35, 10)
 ```
+
+</Play>
 
 ## Different for RAW
 
@@ -123,7 +137,9 @@ Apply `main.yaml` first and `calm-sky.yaml` after it: the photo gets both.
 
 ## A softer sky on any photo
 
-Drag the lower handle to the horizon after you apply it.
+Drag the lower handle to the horizon, and the numbers in the file follow. It works the same in the app after you apply it.
+
+<Play title="A softer sky" ideas={[['Stronger', ['amount: 25', 'amount: 70']], ['Up to the hills only', ['[50%, 45%]', '[50%, 25%]']]]}>
 
 ```yaml
 apiVersion: pandora/v1
@@ -142,9 +158,13 @@ spec:
     saturation: 10
 ```
 
+</Play>
+
 ## Light on the subject
 
 `invert` makes the mask work outside the circle, so everything around the subject gets darker.
+
+<Play title="Light on the subject" ideas={[['A hard edge', ['feather: 80', 'feather: 5']], ['The other way round', ['invert: true', 'invert: false']]]}>
 
 ```yaml
 apiVersion: pandora/v1
@@ -161,3 +181,5 @@ spec:
     exposure: -30
     clarity: -10
 ```
+
+</Play>

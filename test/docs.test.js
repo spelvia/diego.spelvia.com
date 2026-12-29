@@ -53,6 +53,25 @@ test('the file reference is the one of the engine in use; every complete example
   assert.ok(n >= 10);
 });
 
+test('code to play with: every idea changes its file, and only one is a mistake on purpose', () => {
+  let n = 0;
+  for (const p of pages) for (const [, props, code] of page(p).matchAll(/<Play ([^\n]*)>\n\n```yaml\n([\s\S]*?)```\n\n<\/Play>/g)) {
+    n++;
+    for (const [, name, from, to] of props.matchAll(/\['([^']+)', \['([^']+)', '([^']+)'\]\]/g)) {
+      assert.equal(code.split(from).length, 2, `${p}, ${name}: "${from}" is there once`);
+      const { preset, errors } = compile(code.replace(from, to), {});
+      assert.equal(errors.length > 0 || !preset, /mistake/.test(name), `${p}, ${name}: ${JSON.stringify(errors)}`);
+    }
+  }
+  assert.equal(n, pages.map((p) => page(p).split('<Play').length - 1).reduce((a, b) => a + b));
+  assert.ok(n >= 9);
+});
+
+test('the manual may run WebAssembly, but not text as a program', () => {
+  const csp = /Content-Security-Policy: (.*)/.exec(read('docs/static/_headers'))[1].split('; ');
+  assert.ok(csp.includes("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'") && csp.includes("connect-src 'self'") && csp[0] === "default-src 'none'");
+});
+
 test('every picture exists and is described, and every page is in the menu', () => {
   const menu = read('docs/sidebars.js');
   for (const p of pages) {
