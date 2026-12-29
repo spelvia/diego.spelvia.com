@@ -77,7 +77,7 @@ jobs:
       # and the tests get more time. No secrets reach this job.
       - name: Browser tests
         if: steps.app.outputs.changed == 'true'
-        run: npm run test:app -- --shard=${{ matrix.part }}/${{ strategy.job-total }}
+        run: npm run test:app -- --shard=${{ matrix.part }}/10
         env:
           BROWSER: /usr/bin/google-chrome
           HEADLESS: 1
