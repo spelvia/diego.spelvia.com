@@ -1,13 +1,15 @@
 import { buildLUT, LUT_SIZE } from './curves.js';
 import { localMaps } from './local.js';
-import { MASK_SLIDERS, MAX_MASKS, paint } from './masks.js';
+import { MASK_SLIDERS, MAX_MASKS, paint, isFlat, mostMasks } from './masks.js';
 import { shrinkRgb } from './pixels.js';
 import { NO_SPOTS, findSource, heal, windowOf } from './heal.js';
 import { isStraight, mapPoint } from './geometry.js';
 import { GRADING, MIXER, gradingValues, mixerValues } from './colour.js';
+import { FRAG2, WIDTH, around, looksAround, pack, spaces } from './process2.js';
 
 // WebGL2 renderer: one fragment shader does geometry (via the map of geometry.js)
-// and every adjustment, so slider changes stay fast on large photos.
+// and every adjustment, so slider changes stay fast on large photos. There are two
+// of them: a photo keeps the one it was edited with (adj.process), see process2.js.
 
 const VERT = `#version 300 es
 in vec2 a_pos;
@@ -344,7 +346,7 @@ export const RANGES = Object.freeze(Object.fromEntries(
 const SLIDERS = [...BASIC.flatMap((g) => g.items.map(([k]) => k)), 'gradeBalance'];
 
 // Masks that change something, or whose area is being shown.
-const activeMasks = (adj, show) => (adj.masks ?? []).filter((m) => (m.on && MASK_SLIDERS.some(([k]) => m.adj[k])) || m.id === show).slice(0, MAX_MASKS);
+const activeMasks = (adj, show) => (adj.masks ?? []).filter((m) => (m.on && !isFlat(m)) || m.id === show).slice(0, mostMasks(adj.process));
 
 function compile(gl, type, src) {
   const s = gl.createShader(type);
@@ -370,22 +372,29 @@ export function createRenderer(canvas, { preserve = false } = {}) {
   });
   if (!gl) throw new Error('WebGL 2 is not available in this browser.');
 
-  const prog = gl.createProgram();
-  gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERT));
-  gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, FRAG));
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-  gl.useProgram(prog);
+  const programs = {};
+  let now = null; // the program in use: { prog, places }
+  const u = (name) => (now.places[name] ??= gl.getUniformLocation(now.prog, name));
+  function use(process) {
+    if (now && now === programs[process]) return;
+    if (!programs[process]) {
+      const prog = gl.createProgram();
+      gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERT));
+      gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, process === 2 ? FRAG2 : FRAG));
+      gl.bindAttribLocation(prog, 0, 'a_pos');
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+      programs[process] = { prog, places: {} };
+    }
+    now = programs[process];
+    gl.useProgram(now.prog);
+  }
 
   const buf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-  const loc = gl.getAttribLocation(prog, 'a_pos');
-  gl.enableVertexAttribArray(loc);
-  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-
-  const uniforms = {};
-  const u = (name) => (uniforms[name] ??= gl.getUniformLocation(prog, name));
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
   const tex = gl.createTexture();
   let texSize = [1, 1], aspect = 1;
@@ -420,6 +429,9 @@ export function createRenderer(canvas, { preserve = false } = {}) {
   // The surroundings maps are made when first needed. Units 2 and 3.
   const maps = [gl.createTexture(), gl.createTexture()];
   let photo = null, mapped = null;
+  /** Process 1 only knows sRGB: the browser fits other colours to it. */
+  const spaceOf = (bitmap, process) => (process === 2 && (bitmap.data || bitmap.deep || 'unpackColorSpace' in gl) ? bitmap.space ?? 'srgb' : 'srgb');
+  let space = 'srgb', surround = null; // the colours of the texture; what process 2 knows of the photo's surroundings
   function setLocal(adj, live) {
     const on = [adj, ...activeMasks(adj).map((m) => m.adj)].some((a) => a.texture || a.clarity || a.dehaze);
     gl.uniform1i(u('u_local'), on ? 1 : 0);
@@ -429,6 +441,9 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     const made = localMaps(photo, small, adj.spots?.length ? adj.spots : NO_SPOTS, live), { fine, coarse, air, gain } = made;
     gl.uniform3fv(u('u_air'), air);
     gl.uniform1f(u('u_gain'), gain);
+    showMaps(made, fine, coarse);
+  }
+  function showMaps(made, fine, coarse) {
     if (mapped === made) return;
     mapped = made;
     [fine, coarse].forEach((m, i) => {
@@ -444,6 +459,9 @@ export function createRenderer(canvas, { preserve = false } = {}) {
   // Painted masks are layers of one texture, on unit 4.
   const brushTex = gl.createTexture();
   let layers = [], layerSize = '';
+  /** The two vectors that say where a mask is. brush: its layer. */
+  const shapeOf = (m, brush) => (m.type === 'brush' ? [[brush, 0, 0, 0], [0, +m.invert, 0, 0]]
+    : m.type === 'linear' ? [[m.x0, m.y0, m.x1, m.y1], [1, +m.invert, 0, 0]] : [[m.cx, m.cy, m.rx, m.ry], [2, +m.invert, m.turn, m.feather / 100]]);
   function setMasks(adj, show) {
     const list = activeMasks(adj, show), brushes = list.filter((m) => m.type === 'brush');
     gl.uniform1i(u('u_brush'), 4);
@@ -452,14 +470,16 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     if (!list.length) return;
     const A = new Float32Array(MAX_MASKS * 4), B = new Float32Array(MAX_MASKS * 4), D = new Float32Array(MAX_MASKS * 16);
     list.forEach((m, i) => {
-      if (m.type === 'brush') { A.set([brushes.indexOf(m), 0, 0, 0], i * 4); B.set([0, +m.invert, 0, 0], i * 4); }
-      else if (m.type === 'linear') { A.set([m.x0, m.y0, m.x1, m.y1], i * 4); B.set([1, +m.invert, 0, 0], i * 4); }
-      else { A.set([m.cx, m.cy, m.rx, m.ry], i * 4); B.set([2, +m.invert, m.turn, m.feather / 100], i * 4); }
+      const [a, b] = shapeOf(m, brushes.indexOf(m));
+      A.set(a, i * 4); B.set(b, i * 4);
       MASK_SLIDERS.forEach(([k], n) => (D[i * 16 + n] = m.on ? (m.adj[k] || 0) / 100 : 0));
     });
     gl.uniform4fv(u('u_maskA'), A);
     gl.uniform4fv(u('u_maskB'), B);
     gl.uniform4fv(u('u_delta'), D);
+    setBrushes(brushes);
+  }
+  function setBrushes(brushes) {
     gl.uniform2f(u('u_side'), Math.min(1, aspect), Math.min(1, 1 / aspect));
     if (!brushes.length) return;
     const maps = brushes.map((m) => paint(m.strokes, aspect)), { w, h } = maps[0], key = `${w}x${h}x${maps.length}`;
@@ -536,8 +556,46 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     gl.generateMipmap(gl.TEXTURE_2D);
   }
 
+  // Process 2: all settings, those of the masks and the curves are in two textures.
+  const looks = [gl.createTexture(), gl.createTexture()];
+  function numbers(unit, texture, w, h, data) {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, h, 0, gl.RGBA, gl.FLOAT, data);
+    for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+  let lookKey = '';
+  function setLook2(adj, show, live) {
+    const list = activeMasks(adj, show), brushes = list.filter((m) => m.type === 'brush');
+    const shown = list.map((m) => { const [a, b] = shapeOf(m, brushes.indexOf(m)); return { a, b, look: m.on ? m.adj : {} }; });
+    const { spots, masks, ...own } = adj, key = JSON.stringify([own, shown]);
+    if (key !== lookKey) {
+      lookKey = key;
+      const { settings, rows, curves, used } = pack(adj, shown), all = new Float32Array(Math.max(1, curves.length) * LUT_SIZE * 4);
+      curves.forEach((c, i) => all.set(c, i * LUT_SIZE * 4));
+      numbers(6, looks[0], WIDTH, rows, settings);
+      gl.uniform1i(u('u_used'), used);
+      numbers(7, looks[1], LUT_SIZE, Math.max(1, curves.length), all);
+    }
+    const on = photo && [adj, ...shown.map((m) => m.look)].some(looksAround);
+    if (on) {
+      const own_ = adj.spots?.length ? adj.spots : NO_SPOTS;
+      if (!surround || (surround.spots !== own_ && !live)) surround = { ...around(photo.width, photo.height, small, { space, raw, base }), spots: own_ };
+      showMaps(surround, surround.fine, surround.coarse);
+      gl.uniform3fv(u('u_air'), surround.air);
+    }
+    gl.uniform1i(u('u_local'), on ? 1 : 0);
+    for (const [name, unit] of [['u_fine', 2], ['u_coarse', 3], ['u_brush', 4], ['u_set', 6], ['u_curves', 7]]) gl.uniform1i(u(name), unit);
+    gl.uniform1i(u('u_masks'), list.length);
+    gl.uniform1i(u('u_show'), show ? list.findIndex((m) => m.id === show) : -1);
+    gl.uniform1f(u('u_vignette'), Math.max(-100, Math.min(100, Number(adj.vignette) || 0)) / 100);
+    setBrushes(brushes);
+  }
+
   function setLook(adj, show = null, live = false) {
     setSpots(adj.spots ?? NO_SPOTS);
+    if (now === programs[2]) { setLook2(adj, show, live); return; }
     setLocal(adj, live);
     setMasks(adj, show);
     setCurves(adj.curves);
@@ -555,13 +613,19 @@ export function createRenderer(canvas, { preserve = false } = {}) {
 
   return {
     gl,
+    /** The colours of the photo as it is now: 'srgb', 'p3' or 'wide'. */
+    get space() { return space; },
     /**
      * An ImageBitmap, or decoded RAW: { width, height, base } with data (Uint32Array,
      * 10-bit) or deep (Uint16Array, RGB).
      * ratio: the full photo's width / height, when this is a small copy.
+     * process: the one it will be drawn with.
      */
-    upload(bitmap, ratio = bitmap.width / bitmap.height) {
+    upload(bitmap, ratio = bitmap.width / bitmap.height, process = 1) {
       photo = bitmap;
+      surround = mapped = null;
+      space = spaceOf(bitmap, process);
+      if ('unpackColorSpace' in gl) gl.unpackColorSpace = space === 'p3' ? 'display-p3' : 'srgb';
       aspect = ratio;
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -605,8 +669,21 @@ export function createRenderer(canvas, { preserve = false } = {}) {
      * edges: leave the area outside the photo empty.
      * before: draw the left share (0..1) without adjustments.
      * plain: leave out the lens's corners and fringes too.
+     * colours: 'srgb' or 'p3', only for process 2. Those of the photo when left out.
      */
-    draw(width, height, map, adj, { part = null, size = null, before = 0, clip = false, edges = false, show = null, live = false, plain = false } = {}) {
+    draw(width, height, map, adj, { part = null, size = null, before = 0, clip = false, edges = false, show = null, live = false, plain = false, colours = null } = {}) {
+      const process = adj.process === 2 ? 2 : 1, want = photo ? spaceOf(photo, process) : space;
+      if (want !== space) this.upload(photo, aspect, process);
+      use(process);
+      // The result: P3 for a photo with more colours than sRGB has, or what was asked for.
+      const out = process === 2 && 'drawingBufferColorSpace' in gl ? colours ?? (space === 'srgb' ? 'srgb' : 'p3') : 'srgb';
+      if ('drawingBufferColorSpace' in gl) gl.drawingBufferColorSpace = out === 'p3' ? 'display-p3' : 'srgb';
+      if (process === 2) {
+        const k = spaces(space, out);
+        gl.uniformMatrix3fv(u('u_from'), false, k.from);
+        gl.uniformMatrix3fv(u('u_out'), false, k.out);
+        gl.uniform3fv(u('u_luma'), k.luma);
+      }
       if (!target && canvas.width !== width) canvas.width = width;
       if (!target && canvas.height !== height) canvas.height = height;
       gl.viewport(0, 0, width, height);
@@ -634,7 +711,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       gl.uniform1i(u('u_edges'), edges || map.edges ? 1 : 0);
       gl.uniform1i(u('u_clipping'), clip ? 1 : 0);
       setLook(adj, show, live);
-      if (adj.noise || adj.noiseColour) {
+      if ([adj, ...activeMasks(adj).map((m) => m.adj)].some((a) => a.noise || a.noiseColour)) {
         // Many samples per pixel: in strips, so a phone's GPU is never held for long.
         gl.enable(gl.SCISSOR_TEST);
         for (let y = 0; y < height; y += 512) { gl.scissor(0, y, width, 512); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.flush(); }
@@ -643,7 +720,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       if (before > 0) {
         gl.enable(gl.SCISSOR_TEST);
         gl.scissor(0, 0, Math.round(width * before), height);
-        setLook({ ...NEUTRAL, curves: null });
+        setLook({ ...NEUTRAL, curves: null, process });
         setLens(null);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         gl.disable(gl.SCISSOR_TEST);
@@ -691,7 +768,8 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       gl.deleteTexture(brushTex);
       photo = mapped = null;
       gl.deleteBuffer(buf);
-      gl.deleteProgram(prog);
+      looks.forEach((t) => gl.deleteTexture(t));
+      Object.values(programs).forEach((p) => gl.deleteProgram(p.prog));
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     },
   };

@@ -6,6 +6,8 @@ import { mapPoint, orientedSize, sourceMap } from './geometry.js';
 import { subCrop } from './view.js';
 import { countPixels } from './histogram.js';
 import { readPixels, shrinkRaw } from './pixels.js';
+import { neutralise } from './white.js';
+import { neutralise2 } from './process2.js';
 import { THUMB, toJpeg } from './image.js';
 
 export async function createProxy(bitmap) {
@@ -13,7 +15,8 @@ export async function createProxy(bitmap) {
   const w = Math.max(1, Math.round(bitmap.width * k)), h = Math.max(1, Math.round(bitmap.height * k));
   const small = bitmap.data ? shrinkRaw(bitmap, w, h)
     : await createImageBitmap(bitmap, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' });
-  const px = readPixels(small, w, h);
+  small.space = bitmap.space;
+  const px = {}; // colours -> pixels
   const gl = document.createElement('canvas');
   const renderer = createRenderer(gl);
   renderer.upload(small, bitmap.width / bitmap.height); // stays open: the renderer reads it again for the detail tools
@@ -23,7 +26,7 @@ export async function createProxy(bitmap) {
     square(target, geo, look, side) {
       const o = orientedSize(geo, w, h), cw = o.w * geo.crop.w, ch = o.h * geo.crop.h, m = Math.min(cw, ch);
       const part = { x: (1 - m / cw) / 2, y: (1 - m / ch) / 2, w: m / cw, h: m / ch };
-      renderer.draw(side, side, sourceMap(geo, subCrop(geo.crop, part), { w, h }), look, { part, size: { w: cw, h: ch } });
+      renderer.draw(side, side, sourceMap(geo, subCrop(geo.crop, part), { w, h }), look, { part, size: { w: cw, h: ch }, colours: 'srgb' });
       target.width = target.height = side;
       target.getContext('2d').drawImage(gl, 0, 0);
     },
@@ -31,7 +34,7 @@ export async function createProxy(bitmap) {
     thumb(geo, look) {
       const o = orientedSize(geo, w, h), c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(o.w * geo.crop.w)); c.height = Math.max(1, Math.round(o.h * geo.crop.h));
-      renderer.draw(c.width, c.height, sourceMap(geo, geo.crop, { w, h }), look);
+      renderer.draw(c.width, c.height, sourceMap(geo, geo.crop, { w, h }), look, { colours: 'srgb' });
       const x = c.getContext('2d');
       x.fillStyle = '#fff'; // empty edges, as in an exported JPEG
       x.fillRect(0, 0, c.width, c.height);
@@ -45,18 +48,20 @@ export async function createProxy(bitmap) {
       g.readPixels(0, 0, cw, ch, g.RGBA, g.UNSIGNED_BYTE, px);
       return countPixels(px);
     },
-    /** Average colour of the original around a point (0..1) of the edited photo. */
-    sample(geo, u, v) {
+    /** White balance that makes a point (0..1) of the edited photo grey: { temperature, tint, limited } or null. */
+    white(geo, u, v, process) {
+      const from = process === 2 ? small.space ?? 'srgb' : 'srgb', seen = (px[from] ??= readPixels(small, w, h, from));
       const m = sourceMap(geo, geo.crop, { w, h });
       const at = mapPoint(m, u, v), x = Math.floor(at[0] * w), y = Math.floor(at[1] * h);
       const sum = [0, 0, 0];
       let n = 0;
       for (let j = y - 1; j <= y + 1; j++) for (let i = x - 1; i <= x + 1; i++) {
         if (i < 0 || j < 0 || i >= w || j >= h) continue;
-        for (let k = 0; k < 3; k++) sum[k] += px[(j * w + i) * 3 + k];
+        for (let k = 0; k < 3; k++) sum[k] += seen[(j * w + i) * 3 + k];
         n++;
       }
-      return sum.map((c) => c / Math.max(1, n));
+      const rgb = sum.map((c) => c / Math.max(1, n));
+      return process === 2 ? neutralise2(rgb, from, !!small.data) : neutralise(rgb);
     },
     destroy() { renderer.destroy(); small.close(); },
   };

@@ -5,6 +5,7 @@
 
 import { orientation, readMetadata, takenAt } from './metadata.js';
 import { findPreview } from './preview.js';
+import { coloursOf } from './profile.js';
 
 export const MAX_FILE_BYTES = 200 * 1024 * 1024; // 200 MB
 // Phones and tablets have little memory, and iOS Safari caps canvases at ~16.7 MP.
@@ -72,10 +73,10 @@ function previewOf(bytes, meta) {
 }
 
 /** Draw a bitmap at w×h, turned clockwise, onto a new canvas. */
-function drawTurned(b, w, h, turn) {
+function drawTurned(b, w, h, turn, space) {
   const c = document.createElement('canvas'), side = turn % 180 !== 0;
   c.width = side ? h : w; c.height = side ? w : h;
-  const x = c.getContext('2d');
+  const x = c.getContext('2d', { colorSpace: space === 'p3' ? 'display-p3' : 'srgb' });
   x.imageSmoothingQuality = 'high';
   x.translate(c.width / 2, c.height / 2); x.rotate(turn * Math.PI / 180);
   x.drawImage(b, -w / 2, -h / 2, w, h);
@@ -123,12 +124,14 @@ export const toJpeg = (canvas) => new Promise((resolve) => canvas.toBlob(resolve
  * Returns { bitmap, name, format, meta, downscaled, original: {w, h}, note }.
  * For RAW files `bitmap` is decoded 10-bit data that the renderer also takes, or
  * all 16 bits when `deep`: twice the memory, so only for the length of an export.
+ * process: the one it will be drawn with. For 2, RAW keeps every colour the camera
+ * saw; bitmap.space says which colours a photo has: 'srgb', 'p3' or 'wide'.
  * deepen(): the same RAW photo again, that way.
  */
-export async function loadImage(file, maxTexture, deep = false) {
+export async function loadImage(file, maxTexture, { deep = false, process = 1 } = {}) {
   const format = await identify(file);
-  const meta = readMetadata(new Uint8Array(await file.arrayBuffer()), format);
-  if (format === 'raw') return loadRaw(file, maxTexture, meta, deep);
+  const all = new Uint8Array(await file.arrayBuffer()), meta = readMetadata(all, format);
+  if (format === 'raw') return loadRaw(file, maxTexture, meta, { deep, process });
 
   let bitmap;
   try {
@@ -148,6 +151,7 @@ export async function loadImage(file, maxTexture, deep = false) {
     bitmap.close();
     bitmap = smaller;
   }
+  bitmap.space = await coloursOf(all, format);
 
   return { bitmap, name: safeBaseName(file.name), format, meta, downscaled: scale < 1, original };
 }
@@ -176,22 +180,22 @@ export function outputName(name) {
 const RAW_TIMEOUT = 120_000;
 
 /** Run the RAW worker once. It is terminated afterwards, which frees its memory. */
-function decodeRaw(buffer, maxTexture, deep) {
+function decodeRaw(buffer, maxTexture, deep, wide) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(__RAW_WORKER__, { type: 'module' });
     const timer = setTimeout(() => finish(reject, new ImageError('Decoding this RAW file took too long.')), RAW_TIMEOUT);
     const finish = (fn, value) => { clearTimeout(timer); worker.terminate(); fn(value); };
     worker.onerror = (e) => { e.preventDefault(); finish(reject, new ImageError('The RAW decoder could not start. Reload the page and try again.')); };
     worker.onmessage = ({ data }) => {
-      if (data.ready) worker.postMessage({ buffer, maxTexture, maxPixels: pixelLimit(), deep }, [buffer]);
+      if (data.ready) worker.postMessage({ buffer, maxTexture, maxPixels: pixelLimit(), deep, wide }, [buffer]);
       else if (data.out) finish(resolve, data.out);
       else finish(reject, new ImageError('This RAW file could not be decoded. It may be damaged, or from a camera that is not supported.'));
     };
   });
 }
 
-async function loadRaw(file, maxTexture, meta, deep) {
-  const out = await decodeRaw(await file.arrayBuffer(), maxTexture, deep).catch(async (error) => {
+async function loadRaw(file, maxTexture, meta, { deep = false, process = 1 } = {}) {
+  const wide = process === 2, out = await decodeRaw(await file.arrayBuffer(), maxTexture, deep, wide).catch(async (error) => {
     // Many cameras' newest formats fail before LibRaw gets to their preview.
     const found = previewOf(new Uint8Array(await file.arrayBuffer()), meta);
     if (!found) throw error;
@@ -202,7 +206,8 @@ async function loadRaw(file, maxTexture, meta, deep) {
     const loaded = await loadImage(new File([out.preview], file.name), maxTexture);
     if (out.turn) {
       const b = loaded.bitmap;
-      loaded.bitmap = await createImageBitmap(drawTurned(b, b.width, b.height, out.turn));
+      loaded.bitmap = await createImageBitmap(drawTurned(b, b.width, b.height, out.turn, b.space));
+      loaded.bitmap.space = b.space;
       b.close();
       if (out.turn !== 180) loaded.original = { w: loaded.original.h, h: loaded.original.w };
     }
@@ -210,8 +215,8 @@ async function loadRaw(file, maxTexture, meta, deep) {
   }
   const { width, height, base, original } = out;
   return {
-    bitmap: { width, height, data: out.data, deep: out.deep, base, close() { this.deep = null; } },
-    deepen: () => loadRaw(file, maxTexture, meta, true),
+    bitmap: { width, height, data: out.data, deep: out.deep, base, space: wide ? 'wide' : 'srgb', close() { this.deep = null; } },
+    deepen: () => loadRaw(file, maxTexture, meta, { deep: true, process }),
     name: safeBaseName(file.name), format: 'raw', ext: file.name.match(/\.(\w{2,4})$/)?.[1].toLowerCase(), meta, original,
     downscaled: width * height < original.w * original.h * 0.98,
   };

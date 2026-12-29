@@ -1,0 +1,17 @@
+apiVersion: pandora/v1
+kind: Mask
+metadata:
+  name: spot
+spec:
+  process: 2
+  radial:
+    at: [50%, 45%]
+    size: [60%, 40%]
+    turn: 20
+    feather: 60
+  invert: true
+  look:
+    exposure: -35
+    noise: 30
+    mixer:
+      blue: { hue: -40, saturation: 30 }

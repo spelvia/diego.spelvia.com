@@ -20,7 +20,7 @@ export const withParts = (to, from, what) => ({
 /** A small picture of a photo with edits, from its small unedited picture when there is one. */
 export async function thumbWith(base, file, edits, maxTex) {
   const small = base ?? (await inspect(file)).thumb;
-  const bitmap = small ? await createImageBitmap(small) : (await loadImage(file, maxTex)).bitmap;
+  const bitmap = small ? await createImageBitmap(small) : (await loadImage(file, maxTex, { process: edits.adj.process })).bitmap;
   let proxy;
   try {
     proxy = await createProxy(bitmap);
@@ -44,7 +44,7 @@ export async function exportEach(photos, { get, keep, settings, maxTex, onprogre
     try {
       const saved = await get(p);
       if (!saved) throw new Error('It is no longer in this browser\'s storage.');
-      loaded = await loadImage(saved.file, maxTex, FORMATS[settings.format]?.deep);
+      loaded = await loadImage(saved.file, maxTex, { deep: FORMATS[settings.format]?.deep, process: saved.edits.adj.process });
       if (stopped()) break;
       const { blob, ext } = await exportPhoto(loaded, saved.edits, settings);
       await keep(outputName(saved.edits.outName) || `${safeBaseName(p.name)}-pandora`, ext, blob);

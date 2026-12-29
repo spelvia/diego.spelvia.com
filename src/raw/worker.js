@@ -4,7 +4,8 @@ import createLibRaw from './libraw.js';
 
 const HALF_ABOVE = 40e6; // sensor pixels; above this, decode at half size where photos are kept small
 
-// 16-bit linear RGB, camera white balance, sRGB primaries, no auto-brightening:
+// 16-bit linear RGB, camera white balance, no auto-brightening, in sRGB's colours
+// or, for process 2, in those of Rec. 2020 (8), which hold all a camera sees:
 // 65535 is where the sensor clips, so highlight headroom survives.
 const SETTINGS = { outputBps: 16, gamm: [1, 1], noAutoBright: true, useCameraWb: true, outputColor: 1, userQual: 3 };
 
@@ -67,20 +68,21 @@ function deepen(rgb, n) {
   return { deep: rgb.byteLength === rgb.buffer.byteLength && rgb.length === n * 3 ? rgb : rgb.slice(0, n * 3), base: gain(hist, n) };
 }
 
-async function decode({ buffer, maxPixels, maxTexture, deep }, small = maxPixels < HALF_ABOVE) {
+async function decode({ buffer, maxPixels, maxTexture, deep, wide }, small = maxPixels < HALF_ABOVE) {
   const lib = await createLibRaw({ print() {}, printErr() {} });
   const raw = new lib.LibRaw();
   const bytes = new Uint8Array(buffer);
   let preview = null, large = false;
   try {
-    raw.open(bytes, SETTINGS);
+    const settings = { ...SETTINGS, outputColor: wide ? 8 : 1 };
+    raw.open(bytes, settings);
     const meta = raw.metadata(true); // the full set includes the sensor pattern
     const original = { w: meta.width, h: meta.height };
     large = meta.width * meta.height > HALF_ABOVE;
     const halfSize = large && small;
     // Fuji X-Trans (pattern 9): one pass instead of three, over twice as fast.
     const xtrans = /"filters":9\b/.test(JSON.stringify(meta));
-    if (halfSize || xtrans) raw.open(bytes, { ...SETTINGS, halfSize, userQual: xtrans ? 2 : SETTINGS.userQual });
+    if (halfSize || xtrans) raw.open(bytes, { ...settings, halfSize, userQual: xtrans ? 2 : SETTINGS.userQual });
     try {
       const t = raw.thumbnailData();
       if (t?.data && t.data[0] === 0xff && t.data[1] === 0xd8) preview = t.data.slice().buffer;
@@ -105,7 +107,7 @@ async function decode({ buffer, maxPixels, maxTexture, deep }, small = maxPixels
     }
     return { width: w, height: h, ...(deep ? deepen : pack)(rgb, w * h), original };
   } catch (err) {
-    if (large && !small) return decode({ buffer, maxPixels, maxTexture, deep }, true); // out of memory, most likely
+    if (large && !small) return decode({ buffer, maxPixels, maxTexture, deep, wide }, true); // out of memory, most likely
     if (preview) return { preview };
     throw err;
   }

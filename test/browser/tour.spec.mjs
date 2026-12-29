@@ -29,9 +29,12 @@ test.describe('a newcomer', () => {
     await at('Move a slider'); assert.match(await page.eval("document.querySelector('footer .mono').textContent"), /sample\.jpe?g/);
     await beside(SLIDER); await shot(`tour-2-${width}`);
     // The real slider, through the shade.
+    const gone = "['.tour', '.shade'].every((s) => getComputedStyle(document.querySelector(s)).opacity === '0')";
+    // It is away for a moment only: the page itself watches, a slow computer would miss it from here.
+    await page.eval(`(() => { const look = () => { if (document.querySelector('.tour') && ${gone}) window.__gone = true; else setTimeout(look, 10); }; look(); })()`);
     const s = await app.box('#shadows'); await app.drag(s.x + s.width / 2, s.y + s.height / 2, s.x + s.width * 0.65, s.y + s.height / 2);
     assert.ok(await app.value('shadows') > 10);
-    await page.wait("['.tour', '.shade'].every((s) => getComputedStyle(document.querySelector(s)).opacity === '0')", 'card and shade to make way'); await shot(`tour-2b-${width}`);
+    await page.wait('window.__gone', 'card and shade to make way'); await shot(`tour-2b-${width}`);
     await at('See what you changed'); await beside(COMPARE);
     const b = await app.box(COMPARE); await app.click(b.x + b.width / 2, b.y + b.height / 2);
     assert.ok(await has(`${COMPARE}.on`), 'before and after is on'); await sleep(300); await shot(`tour-3-${width}`);
@@ -48,6 +51,18 @@ test.describe('a newcomer', () => {
     app.noErrors();
   });
 
+  test('sees the result first, also when drawing it takes long', async ({ app, page: view }) => {
+    const { page, at } = kit({ app, page: view });
+    await at('Start with a photo'); await page.click('Use a sample photo'); await at('Move a slider');
+    // From here on the first drawing takes longer than the tour waits. When it is ready the clock starts.
+    await page.eval(`(() => { const gl = WebGL2RenderingContext.prototype, draw = gl.drawArrays; let slow = true; window.__shown = 0;
+      gl.drawArrays = function (...a) { draw.apply(this, a); if (slow && this.canvas.isConnected) { slow = false; for (const end = performance.now() + 2000; performance.now() < end;); window.__shown = performance.now(); } };
+      new MutationObserver(() => { if (!window.__moved && document.querySelector('#tour-title')?.textContent === 'See what you changed') window.__moved = performance.now(); }).observe(document.body, { subtree: true, childList: true, characterData: true }); })()`);
+    const s = await app.box('#shadows'); await app.click(s.x + s.width * 0.65, s.y + s.height / 2);
+    await at('See what you changed');
+    const seen = await page.eval('window.__shown && window.__moved - window.__shown');
+    assert.ok(seen > 1300, `the result was there for ${Math.round(seen)} ms`);
+  });
   test('can skip it, use a photo of their own, or wander off', async ({ app, page: view }) => {
     const { page, has, at, beside, key, stored } = kit({ app, page: view }), { open, photo, slide, reopen } = app;
     await at('Start with a photo'); await open(photo); await at('Move a slider');

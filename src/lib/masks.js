@@ -1,5 +1,6 @@
 // Masks: slider values that apply to a part of the photo.
 //   { id, type: 'brush' | 'linear' | 'radial', on, invert, adj: { slider: value }, ...shape }
+//   With process 2, adj can also have every other setting but the vignette, and curves.
 //   and file, name when it comes from a Pandora file on the photo, see code.js
 //   linear: x0, y0 (full effect) to x1, y1 (none)
 //   radial: cx, cy, rx, ry, turn (radians), feather (0..100)
@@ -11,8 +12,10 @@
 // the painted ones be cached by their strokes.
 
 import { isStraight, mapPoint, unmapPoint } from './geometry.js';
+import { cleanMaskLook } from './process2.js';
 
-export const MAX_MASKS = 8;
+export const MAX_MASKS = 8, MORE_MASKS = 32; // with process 1, with process 2
+export const mostMasks = (process) => (process === 2 ? MORE_MASKS : MAX_MASKS);
 export const MASK_SIDE = 1024; // long side of a painted mask
 const MAX_STROKES = 500, MAX_NUMBERS = 4000; // per brush mask, per stroke
 
@@ -24,7 +27,9 @@ export const MASK_SLIDERS = [
 export const MASK_NAMES = { brush: 'Brush', linear: 'Linear', radial: 'Radial' };
 
 export const noAdj = () => Object.fromEntries(MASK_SLIDERS.map(([k]) => [k, 0]));
-export const isFlat = (m) => MASK_SLIDERS.every(([k]) => !m.adj[k]);
+export const isFlat = (m) => Object.entries(m.adj).every(([k, v]) => !v || k === 'process');
+/** The values of a mask: those with a slider always, others when they do something. */
+export const maskAdj = (v) => ({ ...noAdj(), ...cleanMaskLook(v) });
 export const isFull = (m) => m.type === 'brush' && (m.strokes.length >= MAX_STROKES);
 export const strokeFull = (s) => s.pts.length >= MAX_NUMBERS;
 
@@ -156,11 +161,10 @@ const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.m
 export function cleanMasks(list) {
   if (!Array.isArray(list)) return [];
   const out = [], ids = new Set();
-  for (const v of list.slice(0, MAX_MASKS)) {
+  for (const v of list.slice(0, MORE_MASKS)) {
     if (!v || !Object.hasOwn(MASK_NAMES, v.type)) continue;
     const id = typeof v.id === 'string' && v.id && !ids.has(v.id) ? v.id.slice(0, 40) : crypto.randomUUID();
-    const adj = Object.fromEntries(MASK_SLIDERS.map(([k]) => [k, Math.round(num(v.adj?.[k], -100, 100) ?? 0)]));
-    const m = { id, type: v.type, on: v.on !== false, invert: v.invert === true, adj };
+    const m = { id, type: v.type, on: v.on !== false, invert: v.invert === true, adj: maskAdj(v.adj) };
     const read = (keys, lo, hi) => keys.every((k) => (m[k] = num(v[k], lo, hi)) !== null);
     if (v.type === 'linear') { if (!read(['x0', 'y0', 'x1', 'y1'], -4, 5)) continue; }
     else if (v.type === 'radial') { if (!read(['cx', 'cy'], -4, 5) || !read(['rx', 'ry'], 0.002, 8) || !read(['turn'], -7, 7) || !read(['feather'], 0, 100)) continue; }

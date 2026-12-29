@@ -31,7 +31,7 @@ test('maskfiles', async ({ app }) => {
 
   await step('a new mask file, applied: only its part of the photo changes, live while typing', async () => {
     await newMask('sky');
-    assert.match(await text(), /kind: Mask\nmetadata:\n {2}name: sky\nspec:\n {2}linear:/);
+    assert.match(await text(), /kind: Mask\nmetadata:\n {2}name: sky\nspec:\n {2}process: 2\n {2}linear:/);
     await page.click('Apply to this photo'); await page.settle();
     await type(whole('values:\n  amount: 30\nlinear:\n  from: [50%, 0%]\n  to: [50%, 40%]   # horizon\nlook:\n  exposure: = -values.amount\n', 'sky', 'Mask'));
     assert.match(await problems(), /No problems/);

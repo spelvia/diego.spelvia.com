@@ -15,6 +15,7 @@ export function cleanLook(v) {
   // A tint of no strength has no hue.
   for (const [z] of ZONES) if (!look[`grade${z}Sat`]) look[`grade${z}Hue`] = 0;
   look.curves = cleanCurves(v?.curves);
+  if (v?.process === 2) look.process = 2; // how it is drawn, see process2.js
   return look;
 }
 
@@ -24,7 +25,11 @@ export function scaleLook(look, amount) {
   return cleanLook({ ...out, curves: scaleCurves(look.curves, amount) });
 }
 
-export const sameLook = (a, b) => JSON.stringify(cleanLook(a)) === JSON.stringify(cleanLook(b));
+const settings = (v) => JSON.stringify({ ...cleanLook(v), process: undefined });
+/** Whether all settings are the same. */
+export const sameLook = (a, b) => settings(a) === settings(b);
+/** A look for a photo that is drawn with this process. */
+export const drawnWith = (process, look) => { const { process: _, ...rest } = look; return process === 2 ? { ...rest, process } : rest; };
 
 const rgb = (...p) => ({ rgb: p });
 const S = [[0, 0], [0.25, 0.19], [0.75, 0.82], [1, 1]];

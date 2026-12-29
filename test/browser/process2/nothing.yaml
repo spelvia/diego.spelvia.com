@@ -1,0 +1,8 @@
+apiVersion: pandora/v1
+kind: Preset
+metadata:
+  name: nothing
+spec:
+  process: 2
+  look:
+    exposure: 0

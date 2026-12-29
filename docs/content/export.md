@@ -19,6 +19,19 @@ TIFF holds more detail only when the photo is a RAW file. Other photos have 8 bi
 
 On a phone, **Share or save to Photos** sends the finished photo to another app.
 
+## Colours
+
+iPhones and many cameras record richer colours than older screens could show. This is called P3, and Pandora keeps it from opening to export. RAW photos have it too.
+
+For such photos you can choose:
+
+| Colours | Use it for |
+| --- | --- |
+| P3 | Phones, Macs and current browsers. Nothing is lost. |
+| sRGB | Old programs, and print shops that ask for it. |
+
+Other photos are sRGB to begin with, so there is nothing to choose. A photo that is still drawn [the earlier way](/edit/light-and-colour#how-the-photo-is-drawn) is always sRGB.
+
 ## Camera details and location
 
 By default the new file has no details about the camera, date or place. You can keep them:

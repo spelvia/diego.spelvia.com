@@ -1,0 +1,20 @@
+apiVersion: pandora/v1
+kind: Mask
+metadata:
+  name: cold
+spec:
+  process: 2
+  linear:
+    from: [50%, 100%]
+    to: [50%, 45%]
+  look:
+    clarity: 15
+    grading:
+      shadows:
+        hue: 215
+        strength: 45
+    curves:
+      rgb:
+        - [0, 0.06]
+        - [0.3, 0.27]
+        - [1, 1]

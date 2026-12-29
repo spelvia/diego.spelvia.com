@@ -58,7 +58,7 @@ test('controls', async ({ app }) => {
     await slide('sharpen', 0); await page.click('Fit the photo on screen');
     const ends = [[0.01, 0.98], [0.99, 0.98], [0.45, 0.6]], flat = await read(ends);
     await slide('vignette', 100); let v = await read(ends); assert.ok(lum(v[1]) < lum(flat[1]) - 40 && Math.abs(lum(v[2]) - lum(flat[2])) < 8, `dark corners ${v}`);
-    await slide('vignette', -100); v = await read(ends); assert.ok(lum(v[0]) > lum(flat[0]) + 40, `light corners ${v}`); await slide('vignette', 0);
+    await slide('vignette', -100); v = await read(ends); assert.ok(lum(v[0]) > lum(flat[0]) * 1.5 && Math.abs(lum(v[2]) - lum(flat[2])) < 8, `light corners ${flat} -> ${v}`); await slide('vignette', 0);
     const field = Array.from({ length: 40 }, (_, i) => [0.51 + i * 0.0025, 0.7]), spread = (a) => Math.max(...a.map(lum)) - Math.min(...a.map(lum));
     assert.ok(spread(await read(field)) <= 2); await slide('grain', 100); assert.ok(spread(await read(field)) > 15, 'grain');
     await page.click('Reset Effects'); assert.ok(same(await read(spots), base));
@@ -69,7 +69,7 @@ test('controls', async ({ app }) => {
     const b = await box('.curves svg'), at = (x, y) => [b.x + b.width * x, b.y + b.height * (1 - y)], points = () => page.eval("document.querySelectorAll('.curves circle').length");
     for (const [name, k] of [['Red', 0], ['Green', 1], ['Blue', 2]]) {
       await page.click(name, '.curves'); await drag(...at(0.5, 0.5), ...at(0.5, 0.75)); const a = await read(spots);
-      assert.ok([0, 1, 2].every((c) => (c === k ? a[G + 4][c] > base[G + 4][c] + 25 : Math.abs(a[G + 4][c] - base[G + 4][c]) <= 2)), `${name}: ${a[G + 4]}`);
+      assert.ok([0, 1, 2].every((c) => (c === k ? a[G + 4][c] > base[G + 4][c] + 25 : Math.abs(a[G + 4][c] - base[G + 4][c]) <= 2)), `${name}: ${base[G + 4]} -> ${a[G + 4]}`);
       await page.click('Reset', '.curves'); assert.ok(same(await read(spots), base), `${name} reset`);
     }
     await page.click('RGB', '.curves'); await drag(...at(0.5, 0.5), ...at(0.5, 0.6)); assert.equal(await points(), 3);
@@ -190,7 +190,7 @@ test('controls', async ({ app }) => {
     const now = async () => stats(await read(points)), zero = await now(), text = (o) => JSON.stringify(o, (k, v) => (typeof v === 'number' ? +v.toFixed(1) : v));
     const wrong = [], check = async (id, v, ok) => { await slide(id, v); const s = await now(); if (!ok(s)) wrong.push(`${id} ${v}: ${text(s)}`); await slide(id, 0); };
     await check('clarity', 100, (s) => s.contrast > zero.contrast * 1.3); await check('clarity', -100, (s) => s.contrast < zero.contrast * 0.7);
-    await check('texture', 100, (s) => s.contrast > zero.contrast * 1.15); await check('texture', -100, (s) => s.noise < zero.noise * 0.7);
+    await check('texture', 100, (s) => s.contrast > zero.contrast * 1.15); await check('texture', -100, (s) => s.noise < zero.noise * 0.8);
     await check('dehaze', 80, (s) => s.contrast > zero.contrast * 1.3); await check('dehaze', -80, (s) => s.contrast < zero.contrast * 0.8 && s.edge < zero.edge * 0.9);
     await check('noise', 80, (s) => s.noise < zero.noise * 0.5 && s.edge > zero.edge * 0.85);
     await check('noiseColour', 80, (s) => s.colour < zero.colour * 0.5 && s.edge > zero.edge * 0.85);

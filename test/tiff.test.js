@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTiff, parseTiff, readMetadata } from '../src/lib/metadata.js';
-import { srgbProfile } from '../src/lib/icc.js';
+import { colourProfile } from '../src/lib/icc.js';
 import { readTiff } from './tiff.mjs';
 
 const txt = (s) => ({ type: 2, count: s.length + 1, data: new TextEncoder().encode(s + '\0') });
 const META = { ifd0: new Map([[0x0110, txt('T-1')]]), exif: new Map([[0x9003, txt('2026:12:25 10:00:00')]]), gps: new Map([[1, txt('S')]]) };
 
 test('TIFF: the head points at the pixels that follow it', () => {
-  const w = 5, h = 7, px = new Uint16Array(w * h * 3).map((_, i) => i * 601), icc = srgbProfile();
+  const w = 5, h = 7, px = new Uint16Array(w * h * 3).map((_, i) => i * 601), icc = colourProfile();
   for (const [meta, location] of [[null, false], [META, false], [META, true]]) for (const rows of [3, 7, 512]) {
     const head = buildTiff(meta, { location, w, h, rows, icc }), file = new Uint8Array(head.length + px.byteLength);
     file.set(head); file.set(new Uint8Array(px.buffer), head.length);
@@ -22,7 +22,7 @@ test('TIFF: the head points at the pixels that follow it', () => {
 });
 
 test('colour profile: sizes and offsets add up, and white is white', () => {
-  const p = srgbProfile(), v = new DataView(p.buffer), n = v.getUint32(128), name = (at) => String.fromCharCode(...p.subarray(at, at + 4));
+  const p = colourProfile(), v = new DataView(p.buffer), n = v.getUint32(128), name = (at) => String.fromCharCode(...p.subarray(at, at + 4));
   assert.equal(v.getUint32(0), p.length); assert.equal(name(36), 'acsp'); assert.equal(n, 9);
   const sum = [0, 0, 0];
   for (let i = 0; i < n; i++) {

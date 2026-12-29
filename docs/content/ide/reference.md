@@ -22,6 +22,7 @@ spec:
 | `kind` | `Preset`, or `Mask` for a [part of the photo](#masks). Required. |
 | `metadata.name` | Required. Small letters, numbers and dashes, at most 40. |
 | `metadata.description` | Up to 500 characters. |
+| `spec.process` | How the photo is drawn: `1` or `2`, see [process](#process). |
 | `spec.extends` | The path of another preset to build on. |
 | `spec.values` | What people can change. |
 | `spec.look` | The settings. |
@@ -42,6 +43,25 @@ A photo can have up to 20 files, in order:
 - With a mistake in one of them there is no result.
 
 This is different from `extends`, which makes one preset out of two.
+
+## process
+
+The maths behind the settings gets better, but a photo you finished should not
+change. So a file says which maths it was made for:
+
+```yaml
+process: 2
+look:
+  contrast: 20
+```
+
+- `1` is what you get when it is left out.
+- `2` works with light instead of with the numbers in the file. Bright places are
+  eased in instead of cut off, a colour stays the same colour, and P3 photos from
+  phones keep all their colours. Masks can have a whole look.
+
+When several files are on one photo, one that says `2` is enough for all of them.
+With `2`, 40 files and 32 masks fit on one photo.
 
 ## look
 
@@ -136,6 +156,8 @@ spec:
 - `look` can have `exposure`, `contrast`, `highlights`, `shadows`, `whites`,
   `blacks`, `temperature`, `tint`, `saturation`, `texture`, `clarity`, `dehaze` and
   `sharpen`, each -100 to 100.
+- With `process: 2` a mask can have every setting a preset has, curves, mixer and
+  grading too, but not the `vignette`: that is about the whole photo.
 - `values` and `extends` work as in a preset. A mask can only extend a mask.
 
 ## Formulas
@@ -221,3 +243,24 @@ The path starts from the file it is in and cannot leave the project. Each settin
 is replaced on its own, and each curve as a whole. A value keeps its type.
 Formulas in the extended preset use the new values. The name and description are
 not inherited. Up to 8 presets can build on each other.
+
+## Manifests
+
+A preset is a recipe for any photo. A manifest, `kind: Edit`, is about one finished
+picture: which photo, every setting as a plain number, every mask, how it was
+saved, and what came out. The command writes it, you do not:
+
+```sh
+pandorabox apply photo.jpg film.yaml sky.yaml -o new.jpg --manifest new.yaml
+pandorabox reproduce new.yaml photo.jpg
+```
+
+`reproduce` makes the picture again and says whether it is the same, to the last
+byte. It needs only the manifest and the photo, not the Pandora files.
+
+- It works on any computer with the same version of Pandorabox. A newer version
+  may give the same picture; `reproduce` tells you.
+- It is about pictures made by the command. A browser or a phone draws with its
+  graphics card, and those round a little differently.
+- The names of your files, and the ISO, aperture, shutter and focal length are in
+  it. Folders, the camera, the date and the place are not.

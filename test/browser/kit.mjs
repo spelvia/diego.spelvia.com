@@ -91,6 +91,7 @@ export const test = base.extend({
         const path = join(tmp, name);
         for (let i = 0; i < 300 && !existsSync(path); i++) await sleep(100);
         assert.ok(existsSync(path), `${name} was not saved; have ${readdirSync(tmp)}`);
+        await page.wait("!document.querySelector('nav button').disabled", 'the end of the export'); // the last edit is stored after it
         await sleep(200);
         return new Uint8Array(readFileSync(path));
       };

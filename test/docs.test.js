@@ -7,7 +7,7 @@ import { starterFiles } from '../src/lib/starter.js';
 import { compile } from '../src/engine/index.js';
 import { ADJUSTMENTS } from '../src/lib/renderer.js';
 import { BUILT_IN, MAX_PRESETS } from '../src/lib/presets.js';
-import { MASK_SLIDERS, MAX_MASKS } from '../src/lib/masks.js';
+import { MASK_SLIDERS, MORE_MASKS } from '../src/lib/masks.js';
 import { MAX_SPOTS } from '../src/lib/heal.js';
 import { FORMATS } from '../src/lib/exporter.js';
 import { LENS } from '../src/lib/geometry.js';
@@ -29,7 +29,7 @@ test('every slider, lens fix and format is in the manual', () => {
 test('presets, RAW formats and limits', () => {
   for (const [group, list] of BUILT_IN) assert.ok(page('edit/presets').includes(`| ${group} | ${list.map((p) => p.name).join(', ')} |`), group);
   assert.ok(page('start').includes(RAW_EXTENSIONS.join(', ')));
-  assert.ok(page('edit/masks').includes(`have ${MAX_MASKS} masks`) && page('edit/heal').includes(`have ${MAX_SPOTS} spots`) && page('edit/presets').includes(`room for ${MAX_PRESETS}`));
+  assert.ok(page('edit/masks').includes(`have ${MORE_MASKS} masks`) && page('edit/heal').includes(`have ${MAX_SPOTS} spots`) && page('edit/presets').includes(`room for ${MAX_PRESETS}`));
 });
 
 test('every theme', () => { for (const [, label] of THEMES) assert.ok(rows(page('settings')).includes(label), label); });

@@ -6,7 +6,7 @@ import { BUILT_IN, NEUTRAL_LOOK, sameLook } from '../src/lib/presets.js';
 import { RANGES } from '../src/lib/renderer.js';
 import { cleanEdits, isEdited } from '../src/lib/library.js';
 import { buildExif, embedExif, parseTiff, readMetadata } from '../src/lib/metadata.js';
-import { SETTINGS, compile } from '../src/engine/index.js';
+import { LIMITS, SETTINGS, compile } from '../src/engine/index.js';
 import { file as whole } from './pandora.js';
 
 const one = (path, spec, more) => ({ file: path, text: whole(spec, path.replace(/\W/g, '-')), values: {}, known: [], ...more });
@@ -69,7 +69,7 @@ test('stored code and files are checked', () => {
   assert.equal(cleanEdits({}).code, null);
   const c = cleanCode({ files: [{ text: 'x', file: '../../etc', values: { mood: 1, __proto__: 2, Bad: 3, list: [], n: NaN }, known: [1, -1, 'x'] }, { file: 'photo.yaml', text: 'same path' }, { file: 'b.yaml', text: 'y' }], look: { contrast: 900 } });
   assert.deepEqual([c.files, c.look.contrast], [[{ file: 'photo.yaml', text: 'x', values: { mood: 1 }, known: [1] }, { file: 'b.yaml', text: 'y', values: {}, known: [] }], 100]);
-  assert.equal(cleanCode({ files: Array.from({ length: 50 }, (_, i) => ({ file: `${i}.yaml`, text: '' })) }).files.length, 20);
+  assert.equal(cleanCode({ files: Array.from({ length: 50 }, (_, i) => ({ file: `${i}.yaml`, text: '' })) }).files.length, LIMITS.moreFiles);
   assert.equal(isEdited(cleanEdits({ code: c })), true);
   assert.equal(isEdited(cleanEdits({})), false);
   const box = new Map(), storage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) };
@@ -164,9 +164,9 @@ test('applying: on top, in place of the same path or name, and only so many', ()
   assert.deepEqual(names(applyFile([a, b], twin, {})), ['other/a.yaml', 'b.yaml']);
   assert.deepEqual(names(applyFile([a, b], { ...b, text: a.text }, {})), ['b.yaml'], 'its name was the one of another file');
   assert.deepEqual(names(applyFile([{ ...a, text: '{' }], { ...b, text: '{' }, {})), ['a.yaml', 'b.yaml'], 'mistakes have no name');
-  const full = Array.from({ length: 20 }, (_, i) => one(`${i}.yaml`, ''));
+  const full = Array.from({ length: LIMITS.moreFiles }, (_, i) => one(`${i}.yaml`, ''));
   assert.equal(applyFile(full, a, {}), null);
-  assert.equal(applyFile(full, full[3], {}).length, 20);
+  assert.equal(applyFile(full, full[3], {}).length, full.length);
 });
 
 test('what several files say together', () => {

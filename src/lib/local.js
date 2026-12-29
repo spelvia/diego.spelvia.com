@@ -36,7 +36,7 @@ export function guided(guide, p, w, h, r, eps) {
 }
 
 /** Smallest value over a (2r+1)² square. */
-function boxMin(src, w, h, r) {
+export function boxMin(src, w, h, r) {
   const mid = new Float32Array(w * h), out = new Float32Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     let m = Infinity;

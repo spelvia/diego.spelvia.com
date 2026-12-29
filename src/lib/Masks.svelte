@@ -1,13 +1,28 @@
 <script>
+  import Curves from './Curves.svelte';
+  import Grading from './Grading.svelte';
+  import Mixer from './Mixer.svelte';
   import Slider from './Slider.svelte';
-  import { MASK_NAMES, MASK_SLIDERS, MAX_MASKS, isFlat, noAdj } from './masks.js';
+  import { MASK_NAMES, MASK_SLIDERS, isFlat, mostMasks, noAdj } from './masks.js';
+  import { ADJUSTMENTS } from './renderer.js';
   // brush: { size, soft, erase }, how the next stroke is painted.
-  let { masks, selected, brush = $bindable(), show = $bindable(), onadd, onselect, onpatch, onremove, oncommit } = $props();
+  // process: how the photo is drawn. With 2 a mask can have a whole look of its own.
+  let { masks, process, selected, brush = $bindable(), show = $bindable(), onadd, onselect, onpatch, onremove, oncommit } = $props();
   const mask = $derived(masks.find((m) => m.id === selected));
   const names = $derived.by(() => {
     const n = {};
     return masks.map((m) => m.file ? m.name : `${MASK_NAMES[m.type]} ${(n[m.type] = (n[m.type] ?? 0) + 1)}`);
   });
+  const usual = new Set(MASK_SLIDERS.map(([k]) => k));
+  const OTHERS = ADJUSTMENTS.filter((g) => g.group !== 'Mixer' && g.group !== 'Grading').flatMap((g) => g.items).filter(([k]) => !usual.has(k) && k !== 'vignette');
+  const PARTS = {
+    Curves: (a) => !!a.curves, Mixer: (a) => Object.keys(a).some((k) => /^(hue|sat|lum)[A-Z]/.test(k) && a[k]),
+    Grading: (a) => Object.keys(a).some((k) => k.startsWith('grade') && a[k]), 'More sliders': (a) => OTHERS.some(([k]) => a[k]),
+  };
+  let part = $state(null); // which of them is open
+  const whole = $derived(process === 2 && (!mask?.file || mask.adj.process === 2));
+  // For the tools of Edit: they set values one by one, and a mask is never changed in place.
+  const adj = new Proxy({}, { get: (_, k) => mask?.adj[k] ?? 0, set: (_, k, v) => { onpatch({ adj: { ...mask.adj, [k]: v } }); return true; } });
   const now = (patch) => { onpatch(patch); oncommit(); };
 </script>
 
@@ -15,7 +30,7 @@
   <p class="kicker">Add a mask</p>
   <div class="row add">
     {#each Object.entries(MASK_NAMES) as [type, name] (type)}
-      <button class="pill ghost" onclick={() => onadd(type)} disabled={masks.length >= MAX_MASKS} aria-label={`Add ${name.toLowerCase()} mask`}>{name}</button>
+      <button class="pill ghost" onclick={() => onadd(type)} disabled={masks.length >= mostMasks(process)} aria-label={`Add ${name.toLowerCase()} mask`}>{name}</button>
     {/each}
   </div>
   {#if !masks.length}
@@ -57,14 +72,33 @@
   <div class="block">
     <div class="head">
       <span class="kicker">In this area</span>
-      {#if !isFlat(mask)}<button class="link" aria-label="Reset mask sliders" onclick={() => now({ adj: noAdj() })}>Reset</button>{/if}
+      {#if !isFlat(mask)}<button class="link" aria-label="Reset mask sliders" onclick={() => now({ adj: { ...noAdj(), ...(mask.adj.process === 2 && { process: 2 }) } })}>Reset</button>{/if}
     </div>
     <div class="sliders">
       {#each MASK_SLIDERS as [key, label] (key)}
         <Slider id={`mask-${key}`} {label} bind:value={() => mask.adj[key], (v) => onpatch({ adj: { ...mask.adj, [key]: v } })} {oncommit} />
       {/each}
     </div>
-    <p class="fine">These add to the sliders in Edit.</p>
+    {#if whole}
+      <div class="chips" role="group" aria-label="More for this area">
+        {#each Object.entries(PARTS) as [name, changed] (name)}
+          <button class={['chip', { on: part === name }]} aria-expanded={part === name} onclick={() => (part = part === name ? null : name)}>{name}{changed(mask.adj) ? ' *' : ''}</button>
+        {/each}
+      </div>
+      {#key mask.id}
+        {#if part === 'Curves'}<Curves curves={mask.adj.curves ?? null} onchange={(curves) => onpatch({ adj: { ...mask.adj, curves } })} {oncommit} />
+        {:else if part === 'Mixer'}<Mixer {adj} {oncommit} />
+        {:else if part === 'Grading'}<Grading {adj} {oncommit} />
+        {:else if part}
+          <div class="sliders">
+            {#each OTHERS as [key, label, min = -100, max = 100] (key)}
+              <Slider id={`mask-${key}`} {label} {min} {max} bind:value={() => mask.adj[key] ?? 0, (v) => onpatch({ adj: { ...mask.adj, [key]: v } })} {oncommit} />
+            {/each}
+          </div>
+        {/if}
+      {/key}
+    {/if}
+    <p class="fine">These add to the settings in Edit.</p>
   </div>
 {/if}
 
