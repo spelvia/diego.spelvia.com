@@ -1,0 +1,56 @@
+---
+title: Pipelines
+description: One photo through several jobs, drawn as boxes and lines.
+---
+
+# Pipelines
+
+A pipeline takes one photo through several jobs. Each job starts from the photo, or from the finished picture of another job. That way one file can make a square for your phone and a large one for print.
+
+Choose **New** in the Explorer, then **Pipeline**. The pipeline view takes the place of the photo, and the file stays beside it.
+
+![The pipeline view, with its file beside it](/img/pipeline.webp)
+
+```yaml
+apiVersion: pandora/v1
+kind: Pipeline
+metadata:
+  name: two-sizes
+spec:
+  jobs:
+    base:
+      use: [film.yaml]
+    square:
+      from: base
+      use: [square.yaml]
+  outputs:
+    phone: { from: square, longSide: 1080 }
+    print: { from: base, format: png }
+```
+
+## In the pipeline view
+
+| To do this | Do that |
+| --- | --- |
+| Look at a job | Click its box |
+| Change its sliders | They are beside the large picture, for files that have [values](/ide/first-preset) |
+| Start from another job | Drag the dot on the left of a box to that job, or use **From** |
+| Add a job | Click the box it should start from, then **Add a job** |
+| Try without a job | **Switch off**. The jobs after it get the picture from before it |
+| Take a job away | **Remove**. What followed it starts from the job before it |
+| Save one more picture | Click a job, then **Export from here** |
+| Move a box | Drag it, or use the arrow keys. **Tidy up** puts all of them back |
+
+Everything you do here is written in the file, except where the boxes are. Undo works for all of it. If the file has a mistake, the pipeline view keeps the last good version until you fix it.
+
+On a phone the jobs are a list. Tap one to open it.
+
+## Good to know
+
+- Jobs start from the original photo. What you did with the sliders in Manual, healed spots and painted masks are not in it.
+- Crops belong to a job of their own. A mask in a later job is placed on the cropped picture.
+- `when` switches a job on for some photos only, such as `when: = photo.iso > 3200`.
+- A pipeline has at most 20 jobs and 20 pictures.
+- Browsers save PNG with 8 bits per colour. For 16 bits, use the same files with [Pandorabox](https://github.com/spelvia/pandorabox) in the terminal: `pandorabox run two-sizes.yaml photo.jpg -o out`.
+
+All the settings are in the [reference](/ide/reference).

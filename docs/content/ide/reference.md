@@ -1,7 +1,7 @@
 # Pandora file reference
 
-A Pandora file is YAML 1.2, ends in `.yaml`, and holds one preset, one mask or
-one geometry. Its shape is that of Kubernetes:
+A Pandora file is YAML 1.2, ends in `.yaml`, and holds one preset, one mask,
+one geometry or one pipeline. Its shape is that of Kubernetes:
 
 ```yaml
 apiVersion: pandora/v1
@@ -19,7 +19,7 @@ spec:
 | Key | What it is |
 | --- | --- |
 | `apiVersion` | The version of the format: `pandora/v1`. Required. |
-| `kind` | `Preset`, `Mask` for a [part of the photo](#masks), or `Geometry` for [how it is turned and cropped](#geometry). Required. |
+| `kind` | `Preset`, `Mask` for a [part of the photo](#masks), `Geometry` for [how it is turned and cropped](#geometry), or `Pipeline` for [several steps](#pipelines). Required. |
 | `metadata.name` | Required. Small letters, numbers and dashes, at most 40. |
 | `metadata.description` | Up to 500 characters. |
 | `spec.process` | How the photo is drawn: `1` or `2`, see [process](#process). |
@@ -301,6 +301,81 @@ is replaced on its own, and each curve as a whole. A value keeps its type.
 Formulas in the extended preset use the new values. The name and description are
 not inherited. Up to 8 presets can build on each other.
 
+## Pipelines
+
+Files on one photo all start from that photo. In a pipeline, `kind: Pipeline`, a job starts
+from the finished picture of another job, and one photo can become several pictures:
+
+```
+apiVersion: pandora/v1
+kind: Pipeline
+metadata:
+  name: two-versions
+spec:
+  jobs:
+    base:
+      use:
+        - file: night-street.yaml
+          values: { mood: 60 }
+        - masks/darken-sky.yaml
+    clean:
+      from: base
+      when: = photo.iso > 3200
+      use: [clean-raw.yaml]
+    square:
+      from: clean
+      use: [square.yaml]
+    two-tone:
+      from: clean
+      use: [two-tone.yaml]
+  outputs:
+    phone: { from: square, quality: 85 }
+    print: { from: two-tone, format: png, bits: 16 }
+```
+
+```sh
+pandorabox check two-versions.yaml
+pandorabox run two-versions.yaml photo.jpg -o finished
+```
+
+This makes `finished/photo-phone.jpg` and `finished/photo-print.png`. The folder has to be
+there. Pictures from last time are made again.
+
+| Key of a job | What it is |
+| --- | --- |
+| `use` | Presets, masks and geometries, by path, or as `file` with its `values`. Required. |
+| `from` | The job it builds on. Without it: the photo. |
+| `when` | `true`, `false`, or a [formula](#formulas). When it is false the job does nothing, and the jobs on top of it get the picture it would have started from. |
+
+- `off: true` switches a job off by hand, and keeps its `when` for later.
+- `from` decides what comes first, not the place in the file. Jobs cannot go in a circle.
+- Files in one job work as they do on one photo: a later preset replaces the settings
+  of the ones before it, masks add up, and the order in which it all happens is fixed. To
+  have something happen after something else, make a job of it.
+- In a job, `photo.width` and `photo.height` are of the picture it starts from, so after a crop
+  they are of the crop. The rest, like `photo.iso`, stays that of the photo.
+- Masks are placed on the picture a job starts from.
+- Everything in a pipeline is drawn with [process 2](#process), also files that do not ask for it.
+  Between jobs the picture keeps 16 bits and the wide colours of Rec. 2020.
+- A pipeline has at most 20 jobs and 20 outputs, and cannot use another pipeline.
+
+| Key of an output | What it is |
+| --- | --- |
+| `from` | The job it shows. Required. |
+| `format` | `jpeg` or `png`. `jpeg` if you leave it out. |
+| `quality` | 1 to 100, for a JPEG. 90 if you leave it out. |
+| `longSide` | The most pixels of its longer side. |
+| `colours` | `srgb` or `p3`. Those of the photo if you leave it out. |
+| `bits` | `8`, or `16` for a PNG. |
+| `keep` | What to keep of the photo's details: `nothing`, `no-location` or `all`. |
+
+Without `outputs`, every job that nothing builds on is a picture. With them, `check` tells
+you which jobs are in no picture; `run` skips those.
+
+`--only base` shows the picture after that job in place of the outputs, and can be given
+several times. `--manifests` writes a [manifest](#manifests) beside each picture, with every job
+that made it.
+
 ## Manifests
 
 A preset is a recipe for any photo. A manifest, `kind: Edit`, is about one finished
@@ -321,6 +396,12 @@ byte. It needs only the manifest and the photo, not the Pandora files.
   its graphics card, and those round a little differently.
 - The names of your files, and the ISO, aperture, shutter and focal length are in
   it. Folders, the camera, the date and the place are not.
+
+### Jobs
+
+The manifest of a picture from a [pipeline](#pipelines) has `jobs` in place of `geometry`,
+`look` and `masks`: a list, from the photo to the picture, with those three in each job. Jobs that were
+off are not in it.
 
 ### Healed spots
 

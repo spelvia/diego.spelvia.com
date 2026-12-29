@@ -6,10 +6,11 @@
   // change the photo when it extends them and they are saved, or when applied to it.
   import { tick } from 'svelte';
   import { MASK_SETTINGS, SETTINGS, rename } from '../engine/index.js';
-  import { MAX_TEXT, UNTITLED, blank, cleanPath, freeName, isGeometry, isLook, isMask, loadFiles, mark, runCode, storeFiles } from './code.js';
+  import { MAX_TEXT, UNTITLED, blank, cleanPath, freeName, isGeometry, isLook, isMask, isPipeline, kindOf, loadFiles, mark, runCode, storeFiles } from './code.js';
   import { download } from './exporter.js';
   import { GEOMETRY, pathAt } from './editor.js';
   import { starterFiles } from './starter.js';
+  import { readPipe } from './pipeline.js';
   import { createVim } from './vim.js';
   import { histories, loadWork, places, search, storeWork, tree } from './workspace.js';
   import Editor from './Editor.svelte';
@@ -40,7 +41,13 @@
   const onPhoto = $derived(own.has(current)), place = $derived(layers.findIndex((f) => f.file === current));
   const real = $derived(applied.length > 1 || applied[0].file !== UNTITLED);
   const now = $derived(textOf(current));
-  const said = $derived(onPhoto ? ran : runCode([{ file: current, text: now }], facts, files));
+  const piping = $derived(!onPhoto && isPipeline({ text: now })); // a pipeline is in front: App shows its canvas
+  const said = $derived.by(() => {
+    if (onPhoto) return ran;
+    if (!piping) return runCode([{ file: current, text: now }], facts, files);
+    const { errors, skipped } = readPipe(now, current, files);
+    return { errors: [...errors, ...skipped], files: [] };
+  });
   const defs = $derived(said.files.find((f) => f.file === current)?.defs ?? []);
   const sets = $derived([...SETTINGS.map((s) => [s.key, s.path.join('.')]), ...['rgb', 'r', 'g', 'b'].map((c, i) => [`curves.${c}`, `curves.${['rgb', 'red', 'green', 'blue'][i]}`])].filter(([id]) => Object.hasOwn(ran.from, id))
     .map(([id, name]) => ({ name, value: id.startsWith('curves.') ? '' : ran.look?.[id] ?? '', file: applied[ran.from[id]].file }))
@@ -57,7 +64,7 @@
   $effect(() => {
     now; // a file's steps change with its text
     const h = onPhoto ? null : histories.get(current);
-    bar = { ...caret, layer: onPhoto ? current : null, problems: said.errors.length, file: !onPhoto, past: !!h?.past.length, future: !!h?.future.length, vim: vimming };
+    bar = { ...caret, layer: onPhoto ? current : null, problems: said.errors.length, file: !onPhoto, past: !!h?.past.length, future: !!h?.future.length, vim: vimming, pipe: piping ? { file: current, text: now } : null };
   });
   // The photo took this file, or another photo that has it came up.
   $effect(() => { if (own.has(work.active)) work = { ...work, active: null, layer: work.active }; });
@@ -114,6 +121,17 @@
     h.at = t; h.future = [];
     setDraft(current, v);
   }
+  /** From the canvas: a change to the pipeline in front, or another file to show. */
+  export const change = (v, how) => { if (piping) edit(v, how); };
+  export const open = (path) => go(path);
+  /** A pipeline from outside: one of your files, not something for the photo. */
+  export function add(path, text) {
+    let p = path;
+    for (let i = 2; exists(p); i++) p = path.replace(/(\.ya?ml)$/i, `-${i}$1`);
+    if (!store({ [p]: text })) return;
+    go(p);
+    onnotice(`Added ${p} to your files.`);
+  }
   function turn(from, to) {
     const h = history(), v = h[from].pop();
     if (v === undefined) return;
@@ -155,6 +173,7 @@
     await tick();
     document.getElementById('code-name')?.select();
   }
+  const freeLook = () => { for (let i = 1; ; i++) { const p = i > 1 ? `look-${i}.yaml` : 'look.yaml'; if (!exists(p)) return p; } };
   function named() {
     const path = cleanPath(naming.value), { what } = naming, taken = path && exists(path);
     if (!path || path === UNTITLED) { onnotice('Type another name for the file.'); return; }
@@ -162,8 +181,10 @@
     if (what === 'save' && path !== current && own.has(path)) { onnotice(`"${path}" is already on this photo. Type another name.`); return; }
     if (what === 'save' && taken && (files[path] !== now || (path !== current && dirty(path))) && !confirm(`Replace the file "${path}"?`)) return;
     // A copy is another preset, so it gets a name of its own, from its path.
-    const body = what === 'new' ? blank(path, naming.kind, ran?.look?.process) : path === current ? now : rename(now, freeName(path, now, onPhoto ? applied.filter((f) => f.file !== current) : [], files)) ?? now;
-    if (!store({ [path]: body })) return;
+    const film = what === 'new' && naming.kind === 'Pipeline' ? shelf.find((p) => Object.hasOwn(files, p) && kindOf(files[p]) === 'Preset') : null, look = film ?? freeLook();
+    const body = what === 'new' ? blank(path, naming.kind, ran?.look?.process, `${'../'.repeat(path.split('/').length - 1)}${look}`) : path === current ? now : rename(now, freeName(path, now, onPhoto ? applied.filter((f) => f.file !== current) : [], files)) ?? now;
+    // A pipeline needs a file for its first job.
+    if (!store({ [path]: body, ...(what === 'new' && naming.kind === 'Pipeline' && !film && { [look]: blank(look, 'Preset', 2) }) })) return;
     naming = null;
     setDraft(path);
     if (what === 'save' && onPhoto) { onchange(current, { text: body, file: path, known: [mark(body)] }); oncommit(); work = { ...work, active: null, layer: path }; refocus(); } else {
@@ -191,7 +212,7 @@
     onnotice(`Added ${Object.keys(set).length} files. Apply ${main} to this photo to get their sliders.`);
   }
   function use() {
-    if (onPhoto || locked) return;
+    if (onPhoto || piping || locked) return;
     const path = current, body = now, mine = said.files[0];
     const twin = real && mine.name ? ran.files.find((f) => f.kind === mine.kind && f.name === mine.name)?.file : null;
     // Undo takes it off again, so its tab stays, and so does its unsaved text.
@@ -226,7 +247,7 @@
   const mac = /Mac|iP/.test(navigator.platform), mod = mac ? 'Cmd' : 'Ctrl';
   const entries = $derived([
     ...[...new Set([...own.keys(), ...shelf])].map((p) => ({ label: p, note: own.has(p) ? 'on this photo' : 'your file', run: () => go(p) })),
-    ...(onPhoto ? real ? [{ label: '> Take this file off the photo', note: '', run: takeOff }] : [] : [{ label: '> Apply to this photo', note: `${mod}+Enter`, run: use }]),
+    ...(onPhoto ? real ? [{ label: '> Take this file off the photo', note: '', run: takeOff }] : [] : piping ? [] : [{ label: '> Apply to this photo', note: `${mod}+Enter`, run: use }]),
     ...(Object.hasOwn(files, current) ? [{ label: '> Delete this file', note: '', run: remove }] : []),
     ...commands,
   ]);
@@ -281,7 +302,7 @@
         {#if naming}
           <label class="naming"><span class="fine">{naming.what === 'new' ? 'Name of the new file' : 'Save as'}</span>
             <input id="code-name" type="text" value={naming.value} oninput={(e) => (naming = { ...naming, value: e.currentTarget.value })} maxlength="100" placeholder="looks/evening.yaml" autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown={fieldKeys(named, () => (naming = null))} />
-            {#if naming.what === 'new'}<span class="chips" role="group" aria-label="Kind of file">{#each ['Preset', 'Mask', 'Geometry'] as k (k)}<button class={['chip', { on: naming.kind === k }]} aria-pressed={naming.kind === k} onclick={() => { naming = { ...naming, kind: k }; document.getElementById('code-name').focus(); }}>{k}</button>{/each}</span>{/if}
+            {#if naming.what === 'new'}<span class="chips" role="group" aria-label="Kind of file">{#each ['Preset', 'Mask', 'Geometry', 'Pipeline'] as k (k)}<button class={['chip', { on: naming.kind === k }]} aria-pressed={naming.kind === k} onclick={() => { naming = { ...naming, kind: k }; document.getElementById('code-name').focus(); }}>{k}</button>{/each}</span>{/if}
             <span class="links"><button class="link" onclick={named}>{naming.what === 'new' ? 'Create' : 'Save file'}</button><button class="link" onclick={() => { naming = null; refocus(); }}>Cancel</button></span></label>
         {/if}
         <div class="list">
@@ -332,7 +353,8 @@
     </div>
     <div class={['where', { other: !onPhoto || real }]}>
       <p class="crumbs" aria-hidden="true">{#each [...current.split('/'), ...crumbs] as c, i (i)}<span>{c}</span>{/each}</p>
-      {#if !onPhoto}<button class="act" onclick={use} title={`Put this file on top of what the photo has (${mod}+Enter)`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg>Apply to this photo</button>
+      {#if piping}<span class="fine">Pipeline</span>
+      {:else if !onPhoto}<button class="act" onclick={use} title={`Put this file on top of what the photo has (${mod}+Enter)`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg>Apply to this photo</button>
       {:else if real}
         {#if layers.length > 1 && place >= 0}
           <button class="act" disabled={place === 0 || locked} onclick={() => shift(-1)} title="Apply this file earlier: later files win over it">Earlier</button>
@@ -433,6 +455,7 @@
   .act svg { width: 13px; height: 13px; fill: currentColor; }
   .files { border: 0; border-right: 1px solid var(--rule); }
   .files[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+  .where .fine { align-self: center; margin: 0 0.9rem 0 0; }
   .where { flex: none; display: flex; height: 1.8rem; background: var(--field); }
   .where .act + .act { margin-left: 0; }
   .where .act { margin: 0.2rem 0.5rem 0.1rem; padding: 0 0.6rem; border: 1px solid var(--ink); font-size: 0.78rem; }

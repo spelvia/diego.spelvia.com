@@ -647,7 +647,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     get space() { return space; },
     /**
      * An ImageBitmap, or decoded RAW: { width, height, base } with data (Uint32Array,
-     * 10-bit) or deep (Uint16Array, RGB).
+     * 10-bit) or deep (Uint16Array, RGB). finished: deep is a picture that was drawn before.
      * ratio: the full photo's width / height, when this is a small copy.
      * process: the one it will be drawn with.
      */
@@ -677,7 +677,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
       }
       base = bitmap.base ?? 1;
-      raw = store !== BYTES;
+      raw = store !== BYTES && !bitmap.finished; // a finished picture is no longer light as a camera sees it
       healed = [];
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -703,7 +703,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
      * plain: leave out the lens's corners and fringes too.
      * sharp: for a file, only for process 2: as Pandorabox draws it, slower. map: of the whole
      *   photo or a part, at full size. The photo and adj stay the same for all parts.
-     * colours: 'srgb' or 'p3', only for process 2. Those of the photo when left out.
+     * colours: 'srgb', 'p3', or 'wide' for drawDeep, only for process 2. Those of the photo when left out.
      */
     draw(width, height, map, adj, { part = null, size = null, before = 0, clip = false, edges = false, show = null, live = false, plain = false, sharp = false, colours = null } = {}) {
       const process = adj.process === 2 ? 2 : 1, want = photo ? spaceOf(photo, process) : space;

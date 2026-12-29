@@ -57,10 +57,12 @@ const fits = (d, v) => (d.type === 'number' ? Number.isFinite(v) && v >= d.min &
 
 const where = (file, shelf, uses = []) => ({ file, load: (p) => { uses.push(p); return Object.hasOwn(shelf, p) ? shelf[p] : null; } });
 const nameOf = (f, shelf) => { const p = compile(f.text, where(f.file, shelf)).preset; return p && `${p.kind} ${p.name}`; };
-/** 'Preset', 'Mask' or 'Geometry', also while the file has mistakes. */
-export const kindOf = (text) => /^kind:\s*['"]?(Mask|Geometry)\b/m.exec(text)?.[1] ?? 'Preset';
+/** 'Preset', 'Mask', 'Geometry' or 'Pipeline', also while the file has mistakes. */
+export const kindOf = (text) => /^kind:\s*['"]?(Mask|Geometry|Pipeline)\b/m.exec(text)?.[1] ?? 'Preset';
 export const isLook = (f) => kindOf(f.text) === 'Preset';
 export const isGeometry = (f) => kindOf(f.text) === 'Geometry';
+/** Never on a photo: it says which files go on it. */
+export const isPipeline = (f) => kindOf(f.text) === 'Pipeline';
 export const isMask = (f) => kindOf(f.text) === 'Mask';
 
 // ---- masks: a file has places in %, the editor uses parts of the long side -----
@@ -200,8 +202,9 @@ export function mixCode(to, from, what) {
 }
 
 const says = (process) => (process === 2 ? '  process: 2\n' : '');
-/** A new file, with the name of its path. */
-export const blank = (path, kind = 'Preset', process = 1) => (kind === 'Geometry'
+/** A new file, with the name of its path. use: a path from its folder, for a pipeline. */
+export const blank = (path, kind = 'Preset', process = 1, use = 'look.yaml') => (kind === 'Pipeline'
+  ? `apiVersion: pandora/v1\nkind: Pipeline\nmetadata:\n  name: ${nameFor(path)}\nspec:\n  jobs:\n    base:\n      use: [${JSON.stringify(use)}]\n  outputs:\n    web: { from: base, quality: 85, longSide: 2048 }\n` : kind === 'Geometry'
   ? `apiVersion: pandora/v1\nkind: Geometry\nmetadata:\n  name: ${nameFor(path)}\nspec:\n  straighten: 0\n  crop:\n    from: [0%, 0%]\n    to: [100%, 100%]\n` : kind === 'Mask'
   ? `apiVersion: pandora/v1\nkind: Mask\nmetadata:\n  name: ${nameFor(path)}\nspec:\n${says(process)}  linear:\n    from: [50%, 0%]\n    to: [50%, 40%]\n  look:\n    exposure: -20\n`
   : `apiVersion: pandora/v1\nkind: Preset\nmetadata:\n  name: ${nameFor(path)}\nspec:\n${says(process)}  look:\n    contrast: 0\n`);

@@ -16,9 +16,9 @@ const TILE = 4096;
 const NO_ROOM = 'This device ran out of graphics memory. Close other tabs and programs, then try again.';
 
 export const fileSize = (size, scale, adj) => (adj.process === 2 ? smallerSize(size, scale) : { w: Math.max(1, Math.round(size.w * scale)), h: Math.max(1, Math.round(size.h * scale)) });
-const placed = (geo, w, h, adj) => { const g = readyGeo(geo, w, h); return adj.process === 2 ? wholePixels(g, w, h) : g; };
+export const placed = (geo, w, h, adj) => { const g = readyGeo(geo, w, h); return adj.process === 2 ? wholePixels(g, w, h) : g; };
 /** exact: every pixel of the file is one of the photo, so nothing has to be worked out between them. */
-const mapOf = (g, size) => ({ ...sourceMap(g, g.crop, size), exact: !g.angle && !isWarped(g) });
+export const mapOf = (g, size) => ({ ...sourceMap(g, g.crop, size), exact: !g.angle && !isWarped(g) });
 /**
  * The colours of a file: P3 when the photo has more than sRGB and is drawn with
  * process 2, unless sRGB is asked for.
@@ -31,7 +31,7 @@ const STRIP = 512; // rows
  * The finished picture in strips from the top: calls take(rows, y, count) with 16-bit
  * RGBA. With process 2 it is made at full size and then smaller, as Pandorabox does.
  */
-async function strips(r, { map, size, adj, colours }, { w, h }, take) {
+export async function strips(r, { map, size, adj, colours }, { w, h }, take) {
   const sharp = adj.process === 2 && !map.exact, full = adj.process === 2 ? size : { w, h };
   const smaller = full.w !== w || full.h !== h ? shrinker(full.w, full.h, w, h) : null;
   for (let y = 0, done = 0; y < full.h; y += STRIP) {

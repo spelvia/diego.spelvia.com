@@ -1,4 +1,6 @@
 // The manual in docs/ says what the app does.
+import { isPipeline } from '../src/lib/code.js';
+import { readPipe } from '../src/lib/pipeline.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -45,6 +47,7 @@ test('the file reference is the one of the engine in use; every complete example
   let n = 0;
   const starter = starterFiles().files, load = (p) => { const f = join(root, 'node_modules/pandorabox/examples', p); return starter[p] ?? (existsSync(f) ? readFileSync(f, 'utf8') : null); };
   for (const p of pages) for (const [, code] of page(p).matchAll(/```yaml\n(apiVersion: [\s\S]*?)```/g)) {
+    if (isPipeline({ text: code })) { assert.deepEqual(readPipe(code, 'pipe.yaml', { 'film.yaml': load('film.yaml') ?? load('base/film.yaml'), 'square.yaml': load('square.yaml') }).errors, [], p); n++; continue; }
     const { preset, errors } = compile(code, { load });
     assert.deepEqual(errors, [], p);
     for (const photo of [{}, { iso: 12800, width: 6000, height: 4000, raw: true }]) assert.deepEqual(preset.render({ photo }).errors, [], p);
