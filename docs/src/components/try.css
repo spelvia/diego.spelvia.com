@@ -1,0 +1,36 @@
+/* A photo to play with. The sliders look like those of the app. */
+.try { margin: 2rem 0; border: 1px solid var(--ink); background: var(--paper); }
+.try-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.6rem 0.9rem; border-bottom: 1px solid var(--ink); }
+.try-head strong { font: 400 1.4rem/1 var(--serif); letter-spacing: -0.02em; }
+.try-photo { position: relative; overflow: hidden; background: var(--ink); }
+.try-photo img, .try-photo canvas { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; }
+.try-photo canvas[hidden] { display: none; }
+.try-tools { display: grid; gap: 0.9rem; margin: 0; padding: 0.9rem; border: 0; border-top: 1px solid var(--ink); min-width: 0; }
+.try-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.try-kicker { min-width: 4.2rem; font: 500 0.72rem/1.4 var(--sans); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.try-row button { padding: 0.3rem 0.7rem; border: 1px solid var(--rule); border-radius: 0; background: none; color: var(--ink); font: 0.82rem/1.4 var(--sans); cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.try-row button:hover { border-color: var(--ink); }
+.try-row button[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.try button:disabled { opacity: 0.4; cursor: default; }
+.try :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.try-note { margin: 0; padding: 0.9rem; }
+.try-sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.7rem 1.6rem; }
+.try-sliders:empty { display: none; }
+.try-slider { display: grid; grid-template-columns: 1fr auto; align-items: baseline; }
+.try-slider label { font-size: 0.82rem; color: var(--muted); }
+.try-slider output { font: 0.75rem/1.4 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.try-slider.changed label, .try-slider.changed output { color: var(--ink); }
+.try-slider input { grid-column: 1 / -1; width: 100%; height: 26px; margin: 0; appearance: none; background: transparent; cursor: pointer; touch-action: pan-y; --track: linear-gradient(to right, var(--rule) 0 min(var(--zero), var(--fill)), var(--ink) min(var(--zero), var(--fill)) max(var(--zero), var(--fill)), var(--rule) max(var(--zero), var(--fill)) 100%); }
+.try-slider input::-webkit-slider-runnable-track { height: 2px; background: var(--track); }
+.try-slider input::-moz-range-track { height: 2px; background: var(--track); }
+.try-slider input::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -7px; border: 2px solid var(--ink); border-radius: 50%; background: var(--paper); }
+.try-slider input::-moz-range-thumb { width: 12px; height: 12px; border: 2px solid var(--ink); border-radius: 50%; background: var(--paper); }
+.try-handle { position: absolute; width: 32px; height: 32px; margin: -16px 0 0 -16px; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; }
+.try-handle::after { content: ''; position: absolute; inset: 9px; border: 2px solid var(--paper); border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.try-handle.hollow::after { background: rgba(17, 17, 16, 0.25); }
+.try-shape { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.try-shape > * { fill: none; stroke: #fff; stroke-width: 1.5px; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 1px #000); }
+.try-curve { position: relative; width: min(100%, 15rem); aspect-ratio: 1; margin: 0.6rem auto; border: 1px solid var(--ink); }
+.try-curve svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; }
+.try-curve svg > * { stroke: var(--rule); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.try-curve polyline { stroke: var(--ink); stroke-width: 2px; }

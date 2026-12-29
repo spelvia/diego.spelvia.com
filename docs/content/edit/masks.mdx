@@ -1,3 +1,5 @@
+import Try from '@site/src/components/Try';
+
 # Masks
 
 A mask changes a part of the photo and leaves the rest alone.
@@ -9,6 +11,18 @@ A mask changes a part of the photo and leaves the rest alone.
 | Brush | Any shape you can paint. |
 | Linear | Skies and floors. Full effect at one line, none at the other. |
 | Radial | Faces and other round things. An ellipse with a soft edge. |
+
+<Try title="Darken only the sky" mask="linear"
+  sliders={{ 'In this area': ['exposure', 'highlights', 'temperature', 'saturation', 'dehaze'] }}
+  ideas={[['Darker sky', { look: { exposure: -35, dehaze: 20 } }], ['Sunset', { look: { exposure: -25, temperature: 80, saturation: 30 } }]]} />
+
+Drag the two handles: the effect is full at the black one, and gone at the other.
+
+<Try title="Light up one place" mask="radial"
+  sliders={{ 'In this area': ['exposure', 'shadows', 'contrast', 'temperature', 'clarity'] }}
+  ideas={[['Sun on the village', { look: { exposure: 45, temperature: 30, clarity: 20 } }]]} />
+
+In the app:
 
 1. Open the **Masks** tab and add one.
 2. Paint, or drag the handles on the photo.

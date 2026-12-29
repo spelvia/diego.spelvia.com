@@ -16,6 +16,7 @@
     "preview": "vite preview",
     "deploy": "vite build && wrangler deploy",
     "test": "node --test test/*.test.js",
+    "test:docs": "playwright test -c docs/test/playwright.config.mjs",
     "test:app": "vite build && playwright test",
     "test:all": "npm test && npm run test:app"
   },
