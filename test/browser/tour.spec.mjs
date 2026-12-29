@@ -51,6 +51,18 @@ test.describe('a newcomer', () => {
     app.noErrors();
   });
 
+  test('sees the result first, also when drawing it takes long', async ({ app, page: view }) => {
+    const { page, at } = kit({ app, page: view });
+    await at('Start with a photo'); await page.click('Use a sample photo'); await at('Move a slider');
+    // From here on the first drawing takes longer than the tour waits. When it is ready the clock starts.
+    await page.eval(`(() => { const gl = WebGL2RenderingContext.prototype, draw = gl.drawArrays; let slow = true; window.__shown = 0;
+      gl.drawArrays = function (...a) { draw.apply(this, a); if (slow && this.canvas.isConnected) { slow = false; for (const end = performance.now() + 2000; performance.now() < end;); window.__shown = performance.now(); } };
+      new MutationObserver(() => { if (!window.__moved && document.querySelector('#tour-title')?.textContent === 'See what you changed') window.__moved = performance.now(); }).observe(document.body, { subtree: true, childList: true, characterData: true }); })()`);
+    const s = await app.box('#shadows'); await app.click(s.x + s.width * 0.65, s.y + s.height / 2);
+    await at('See what you changed');
+    const seen = await page.eval('window.__shown && window.__moved - window.__shown');
+    assert.ok(seen > 1300, `the result was there for ${Math.round(seen)} ms`);
+  });
   test('can skip it, use a photo of their own, or wander off', async ({ app, page: view }) => {
     const { page, has, at, beside, key, stored } = kit({ app, page: view }), { open, photo, slide, reopen } = app;
     await at('Start with a photo'); await open(photo); await at('Move a slider');

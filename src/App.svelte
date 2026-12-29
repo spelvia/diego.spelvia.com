@@ -1465,7 +1465,12 @@
   }
   // Trying a thing is what moves the tour on, a moment later so the result can be seen.
   $effect(() => {
-    const id = tour?.steps[tour.at].id, soon = (ms) => { const t = setTimeout(nextStep, ms); return () => clearTimeout(t); };
+    const id = tour?.steps[tour.at].id;
+    // Counted from when it is on screen: a slow computer may need longer than that to draw it.
+    const soon = (ms) => {
+      let t = 0, frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { t = setTimeout(nextStep, ms); }); });
+      return () => { cancelAnimationFrame(frame); clearTimeout(t); };
+    };
     if (!id) return;
     if (id === 'open') { if (img && !busy) untrack(nextStep); return; }
     if (!img) { untrack(endTour); return; }
