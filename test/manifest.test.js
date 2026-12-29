@@ -74,3 +74,9 @@ test('a manifest from the terminal opens, a broken one says where', () => {
   assert.throws(() => openManifest('kind: Edit', 'a.yaml'), /A manifest starts with/);
   assert.ok(!isManifest('kind: Preset\n') && isManifest('kind: "Edit"\n'));
 });
+
+test('a manifest of a pipeline is not opened as something else', () => {
+  const text = 'apiVersion: pandora/v1\nkind: Edit\nmetadata:\n  name: p\nspec:\n  engine: "0.14.0"\n  process: 2\n  photo:\n    file: a.jpg\n    sha256: ' + 'a'.repeat(64) + '\n    width: 60\n    height: 40\n  jobs:\n    - name: base\n      look:\n        contrast: 10\n    - name: grey\n      look:\n        saturation: -100\n  output:\n    format: png\n    bits: 8\n    colours: srgb\n    keep: nothing\n';
+  assert.ok(isManifest(text));
+  assert.throws(() => openManifest(text, 'p.yaml'), /p\.yaml is of a picture from a pipeline.*pandorabox reproduce p\.yaml a\.jpg/);
+});

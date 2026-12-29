@@ -76,6 +76,8 @@ export function openManifest(text, file) {
   if (text.length > MAX_MANIFEST) throw new Error(`${file} is too large for a manifest.`);
   const { manifest: m, errors } = readManifest(text, { file });
   if (!m) throw new Error(`${where(errors[0])}${errors[0].message}`);
+  // One look and one crop on top of each other is all this app has: not what a pipeline did.
+  if (m.jobs?.length) throw new Error(`${file} is of a picture from a pipeline. This app cannot open those yet. Open the pipeline's own file here, or make the picture again in a terminal: pandorabox reproduce ${file} ${m.photo.file}`);
   const g = m.geometry, geo = toGeo(g);
   return {
     photo: m.photo,

@@ -9,6 +9,7 @@
   import { SORTS, askToStay, autosaveOn, bytes, cleanEdits, clearLibrary, freeSpace, isEdited, lastOpen, listPhotos, markPhoto, markRestoring, matches, newEdits, readPhoto, removePhotos, restoreCrashed, savePhoto, setAutosave, setLastOpen, sortPhotos, storedCode } from './lib/library.js';
   import { exportEach, exportZips, thumbWith, withParts } from './lib/batch.js';
   import Batch from './lib/Batch.svelte';
+  import Canvas from './lib/Canvas.svelte';
   import Library from './lib/Library.svelte';
   import { picture } from './lib/picture.js';
   import { closeScale, fitScale, pan, photoBox, subCrop, visible, zoomTo } from './lib/view.js';
@@ -42,7 +43,7 @@
   import { TABS_KEY, loadWork } from './lib/workspace.js';
   import { EXAMPLES } from './lib/examples.js';
   import { usedExamples } from './lib/starter.js';
-  import { MAX_TEXT, UNTITLED, applyFile, cleanPath, codeFor, factsOf, followMasks, followSliders, freshCode, isGeometry, isLook, isMask, joinMasks, loadFiles, ofFiles, refit, replaceLook, runCode, sameMasks, storeFiles } from './lib/code.js';
+  import { MAX_TEXT, UNTITLED, applyFile, cleanPath, codeFor, factsOf, followMasks, followSliders, freshCode, isGeometry, isLook, isMask, isPipeline, joinMasks, loadFiles, ofFiles, refit, replaceLook, runCode, sameMasks, storeFiles } from './lib/code.js';
 
   const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp,image/heic,image/heif,' +
     RAW_EXTENSIONS.map((e) => '.' + e).join(',') + ',.yaml,.yml';
@@ -1079,7 +1080,12 @@
     const long = from.size > MAX_TEXT * 4;
     if (from.size <= MAX_MANIFEST) { const text = await from.text(); if (isManifest(text)) return useManifest(from.name, text); }
     if (long) { error = `${from.name} is too large for a Pandora file.`; return; }
-    useCode(cleanPath(from.name) ?? UNTITLED, await from.text());
+    const path = cleanPath(from.name) ?? UNTITLED, text = await from.text();
+    if (!isPipeline({ text })) { useCode(path, text); return; }
+    if (!img || text.length > MAX_TEXT) { error = img ? `${from.name} is too large for a Pandora file.` : 'Open a photo first.'; return; }
+    setIde(true);
+    await tick();
+    workbench?.add(path === UNTITLED ? 'pipeline.yaml' : path, text);
   }
   /** A manifest goes on the photo it was made for: the open one, or one of the library with its name. */
   async function useManifest(name, text) {
@@ -1430,7 +1436,9 @@
   const editing = $derived(!!img && !grid && !busy);
   const inIde = $derived(ide && !!img && !grid);
   // With a file in front, undo is about that file.
-  const inFile = $derived(inIde && !!bar?.file);
+  const inFile = $derived(inIde && !!bar?.file), pipe = $derived(inIde ? bar?.pipe ?? null : null);
+  $effect(() => { if (pipe && !widened) { widened = true; previewW = Math.max(previewW, 54); } }); // boxes need room
+  let widened = false;
   const back = () => (inFile ? workbench.act('undo') : grid ? undoBatch() : undo()), forward = () => (inFile ? workbench.act('redo') : redo());
   const canBack = $derived(inFile ? bar.past : grid ? !!undone && !busy : past.length > 0 && mode !== 'crop'), canForward = $derived(inFile ? bar.future : !grid && future.length > 0 && mode !== 'crop');
   const menus = $derived.by(() => {
@@ -1712,6 +1720,10 @@
           </div>
         {/if}
       {/if}
+      {#if pipe && !glError}
+        <Canvas text={pipe.text} file={pipe.file} shelf={files} photo={img} {facts} {narrow} bind:busy onchange={(t, how) => workbench?.change(t, how)} onfile={(p) => workbench?.open(p)}
+          onsave={(made, name) => download(made.blob, `${img.name}-${name}.${made.ext}`)} onnotice={(m) => { notice = m; error = ''; }} onerror={(m) => { notice = ''; error = m; }} />
+      {/if}
       {#if arriving?.thumb && !grid}<div class="arriving"><img alt="" {@attach picture(arriving.thumb)} /></div>{/if}
       {#if grid}<Library grid photos={listed} total={photos.length} current={wanted} {adding} busy={busy && !opening} {filter} {sort} onfilter={(f) => (filter = f)} onsort={setSort} {selected} onselect={select} onpick={show} onremove={remove} ongrid={() => (grid = false)} canclose={!!img && !task} />{/if}
       {#if dragging && !glError}<div class="drop" aria-hidden="true"><span>Drop to open</span></div>{/if}
@@ -1719,7 +1731,7 @@
     {#if ide && img && !grid && !narrow}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div class="divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the photo" aria-valuemin="22" aria-valuemax="65" aria-valuenow={previewW} onpointerdown={drag} onkeydown={dragKey} ondblclick={() => (previewW = 38)}></div>
-      {#if ran.files.some((f) => f.defs.length)}<div class="under"><Values files={ran.files} onvalue={setValue} oncommit={commit} /></div>{/if}
+      {#if !pipe && ran.files.some((f) => f.defs.length)}<div class="under"><Values files={ran.files} onvalue={setValue} oncommit={commit} /></div>{/if}
     {/if}
     {#if !grid && (photos.length > 1 || (photos.length && !img))}
       <Library photos={listed} total={photos.length} current={wanted} marked={findPhoto(wanted)} {adding} busy={busy && !opening} {filter} onfilter={(f) => (filter = f)} onmark={(m) => mark(wanted, m)} onpick={show} ongrid={() => { if (mode === 'crop') setTab('edit'); grid = true; }} />

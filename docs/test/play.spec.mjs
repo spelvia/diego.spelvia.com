@@ -29,7 +29,7 @@ for (const [path, count] of PAGES) for (const width of [1280, 375]) test(`${path
   await page.setViewportSize({ width, height: 900 });
   await page.goto(path);
   const all = page.locator('.play');
-  assert.equal(await all.count(), count); assert.ok(count > 0);
+  assert.equal(await all.count(), count); assert.ok(count > 0 || path === '/ide/pipelines'); // the player has one file, not a pipeline
   for (let i = 0; i < count; i++) {
     const d = await part(page, await all.nth(i).getAttribute('aria-label')), first = await d.code.inputValue(), plain = await picture(page, d);
     assert.match(first, /^apiVersion: pandora\/v1\nkind: /); assert.match(await d.say(), /^The photo gets \w/);
