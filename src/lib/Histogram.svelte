@@ -1,7 +1,7 @@
 <script>
   import { peak } from './histogram.js';
   // data: see countPixels()
-  let { data, clip, onclip } = $props();
+  let { data, clip, dark = false, onclip } = $props();
   const W = 256, H = 72;
 
   function draw(el) {
@@ -9,7 +9,7 @@
     ctx.clearRect(0, 0, W, H);
     if (!data) return;
     const top = peak(data);
-    ctx.globalCompositeOperation = 'multiply'; // overlaps darken toward ink
+    ctx.globalCompositeOperation = dark ? 'screen' : 'multiply'; // overlaps go toward ink
     for (const [k, colour] of [['r', '#e58a78'], ['g', '#8dbb84'], ['b', '#86a5da']]) {
       ctx.fillStyle = colour;
       ctx.beginPath();

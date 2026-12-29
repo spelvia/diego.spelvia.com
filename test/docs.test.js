@@ -12,6 +12,7 @@ import { MAX_SPOTS } from '../src/lib/heal.js';
 import { FORMATS } from '../src/lib/exporter.js';
 import { LENS } from '../src/lib/geometry.js';
 import { RAW_EXTENSIONS } from '../src/lib/image.js';
+import { THEMES } from '../src/lib/settings.js';
 
 const root = new URL('../', import.meta.url).pathname, read = (p) => readFileSync(join(root, p), 'utf8'), page = (p) => read(`docs/content/${p}.${existsSync(join(root, `docs/content/${p}.mdx`)) ? 'mdx' : 'md'}`);
 const pages = readdirSync(join(root, 'docs/content'), { recursive: true }).filter((f) => /\.mdx?$/.test(f)).map((f) => f.replace(/\.mdx?$/, ''));
@@ -30,6 +31,8 @@ test('presets, RAW formats and limits', () => {
   assert.ok(page('start').includes(RAW_EXTENSIONS.join(', ')));
   assert.ok(page('edit/masks').includes(`have ${MAX_MASKS} masks`) && page('edit/heal').includes(`have ${MAX_SPOTS} spots`) && page('edit/presets').includes(`room for ${MAX_PRESETS}`));
 });
+
+test('every theme', () => { for (const [, label] of THEMES) assert.ok(rows(page('settings')).includes(label), label); });
 
 test('every shortcut the app lists', () => {
   const src = read('src/lib/Shortcuts.svelte'), list = [...src.slice(src.indexOf('KEYS = ['), src.indexOf('];\n</script>')).matchAll(/\['((?:[^'\\]|\\.)*)', '((?:[^'\\]|\\.)*)'\]/g)];

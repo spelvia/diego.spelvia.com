@@ -1,7 +1,7 @@
 {
   "name": "pandora.spelvia.com",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "description": "Client-side photo editor. Images never leave the device.",
   "imports": {

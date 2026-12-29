@@ -1,5 +1,5 @@
 <script>
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { dateOf, inspect, loadImage, outputName, ImageError, RAW_EXTENSIONS, SMALL_PIXELS, staySmall } from './lib/image.js';
   import { createRenderer, graphics, ADJUSTMENTS } from './lib/renderer.js';
   import { NEUTRAL_LOOK, loadCopied, sameLook, scaleLook, storeCopied } from './lib/presets.js';
@@ -31,6 +31,11 @@
   import Presets from './lib/Presets.svelte';
   import Split from './lib/Split.svelte';
   import Shortcuts from './lib/Shortcuts.svelte';
+  import Settings from './lib/Settings.svelte';
+  import { FIRST, LOOK_KEYS, loadUi, night, showUi, storeUi, themeFor } from './lib/settings.js';
+  import Tour from './lib/Tour.svelte';
+  import { IDE_STEPS, STEPS, tourEnded, tourStarted, wantsIdeTour, wantsTour } from './lib/tour.js';
+  import { samplePhoto } from './lib/sample.js';
   import Ide from './lib/Ide.svelte';
   import Menus from './lib/Menus.svelte';
   import Palette from './lib/Palette.svelte';
@@ -79,9 +84,15 @@
   const mode = $derived(tab === 'crop' ? 'crop' : 'adjust');
   // Desktop: every section, each can be folded. Phone: one at a time.
   let narrow = $state(false);
-  let folded = $state({ Mixer: true, Grading: true });
+  const FOLDED = { Mixer: true, Grading: true };
+  let folded = $state({ ...FOLDED });
   let section = $state('Light');
   let help = $state(false);
+  let options = $state(false); // the settings page
+  let ui = $state.raw({ ...FIRST }); // see settings.js
+  let isNight = $state(night().matches);
+  const dark = $derived(themeFor(ui.theme, isNight) === 'ink');
+  let tour = $state.raw(null); // { steps, at, ide } while one runs, see tour.js
   let cropDraft = $state({ ...FULL });
   let draft = $state.raw({ angle: 0, tilt: { v: 0, h: 0 }, fill: true }); // turned and tilted, until applied
   let cropBase = { ...FULL }; // the box as last set by hand; turning the angle back restores it
@@ -154,6 +165,10 @@
     maxTex = gpu.maxTexture;
     // Phones and tablets have too little memory for it.
     deep = gpu.deep && !matchMedia('(pointer: coarse)').matches;
+    const evening = night(), onNight = () => (isNight = evening.matches);
+    evening.addEventListener('change', onNight);
+    const fresh = !moved && maxTex && hasStorage() && wantsTour(localStorage); // before anything is stored
+    if (hasStorage()) ui = loadUi(localStorage);
     try {
       const m = localStorage.getItem('pandora.metadata');
       if (META.some(([k]) => k === m)) metaMode = m;
@@ -167,9 +182,9 @@
     // Resolves once the offline copy is saved (see main.js).
     navigator.serviceWorker?.ready.then(() => (offline = true));
     if (!maxTex) glError = 'This browser has no WebGL 2, which Pandora needs. Try a current Safari, Firefox or Chrome.';
-    openLibrary();
+    openLibrary().then(() => { if (fresh && !glError) startTour(false); });
     measure();
-    return () => { mq.removeEventListener('change', onWidth); renderer?.destroy(); proxy?.destroy(); img?.bitmap.close(); };
+    return () => { mq.removeEventListener('change', onWidth); evening.removeEventListener('change', onNight); renderer?.destroy(); proxy?.destroy(); img?.bitmap.close(); };
   });
 
   // ---- history -------------------------------------------------------------
@@ -992,8 +1007,10 @@
 
   function setIde(on) {
     if (task || on === ide) return;
+    const first = on && img && !tour && hasStorage() && wantsIdeTour(localStorage);
     if (on) { setTab('edit'); grid = false; } else commit();
     ide = on;
+    if (first) startTour(true);
     try { localStorage.setItem('pandora.mode', on ? 'ide' : 'manual'); } catch { /* storage blocked */ }
   }
 
@@ -1265,7 +1282,7 @@
   }
 
   function onKey(e) {
-    if (help || palette) return;
+    if (help || palette || options) return;
     if (task) { if (e.key === 'Escape') cancelTask(); if (!e.target.closest?.('button')) e.preventDefault(); return; }
     const mod = e.metaKey || e.ctrlKey;
     if (e.target instanceof HTMLTextAreaElement && !(mod && e.key.toLowerCase() === 'o')) return;
@@ -1361,7 +1378,7 @@
         ...(inIde ? [] : [null, ...TABS.map(([k, label]) => ({ label, run: () => setTab(k), off: !editing }))]),
       ]],
       ['Help', [
-        { label: 'Shortcuts', note: '?', run: () => (help = true) },
+        { label: 'Settings…', run: () => (options = true) }, { label: 'Shortcuts', note: '?', run: () => (help = true) }, { label: 'Show the tour', run: () => startTour(false), off: busy || !!task || !!glError }, null,
         { label: 'How to use Pandora', href: 'https://docs.pandora.spelvia.com/' }, { label: 'Pandora file reference', href: 'https://docs.pandora.spelvia.com/ide/reference' }, { label: 'Open-source licences', href: '/licenses.txt' },
       ]],
     ];
@@ -1369,11 +1386,81 @@
   // Everything the menus can do now, for the palette.
   const commands = $derived(menus.flatMap(([, list]) => list).filter((o) => o?.run && !o.off && !/^Go to a file/.test(o.label)).map(({ label, note = '', run, on }) => ({ label: `> ${label.replace('…', '')}`, note: note || (on === undefined ? '' : on ? 'on' : 'off'), run })));
 
+  // ---- settings and tours ------------------------------------------------------
+
+  function hasStorage() { try { return !!localStorage; } catch { return false; } }
+  function setUi(patch) {
+    ui = { ...ui, ...patch };
+    showUi(ui);
+    if (hasStorage()) storeUi(localStorage, ui);
+  }
+  /** As at first. Not the photos, presets and files, nor whether photos are kept. */
+  function resetSettings() {
+    setUi(FIRST);
+    setVim(false);
+    setMetaMode('strip');
+    setSort('added');
+    folded = { ...FOLDED };
+    previewW = 38;
+    format = 'jpeg';
+    quality = 90;
+    scale = 1;
+    split = clip = false;
+  }
+
+  let start = $state(0), compared = $state(false); // what the steps wait for
+  const trying = $derived({ slide: adj.shadows !== start, compare: compared }[tour?.steps[tour.at].id] ?? false);
+  function startTour(code) {
+    if (task || glError || (code && !img)) return;
+    if (!code && hasStorage()) tourStarted(localStorage);
+    tour = { ide: code, at: 0, steps: code ? IDE_STEPS : img ? STEPS.slice(1) : STEPS };
+    prepare();
+  }
+  function endTour() {
+    if (hasStorage()) tourEnded(localStorage, tour.ide);
+    if (compared) split = false;
+    compared = false;
+    tour = null;
+  }
+  /** Bring what the step is about on screen. */
+  function prepare() {
+    if (compared) split = false;
+    compared = false;
+    if (!img) return;
+    if (tour.ide) { grid = false; setIde(true); return; }
+    setTab('edit');
+    section = 'Light';
+    folded.Light = false;
+    start = adj.shadows;
+  }
+  function nextStep() {
+    if (tour.at === tour.steps.length - 1) return endTour();
+    tour = { ...tour, at: tour.at + 1 };
+    prepare();
+  }
+  // Trying a thing is what moves the tour on, a moment later so the result can be seen.
+  $effect(() => {
+    const id = tour?.steps[tour.at].id, soon = (ms) => { const t = setTimeout(nextStep, ms); return () => clearTimeout(t); };
+    if (!id) return;
+    if (id === 'open') { if (img && !busy) untrack(nextStep); return; }
+    if (!img) { untrack(endTour); return; }
+    if (id === 'slide' && adj.shadows !== start) return soon(1500);
+    if (id === 'compare') {
+      if (split || comparing) compared = true;
+      if (compared && !comparing) return soon(2200);
+    }
+    if (id === 'export' && tab === 'export') untrack(endTour);
+  });
+  async function openSample() {
+    try { await add([await samplePhoto()]); } catch { error = 'The sample photo could not be opened. Choose one of your own.'; }
+  }
+
   const cancelTask = () => { if (task) task = { ...task, stopping: true }; };
 
   /** Another browser tab stored something. The open tabs are each window's own. */
   function onStorage(e) {
-    if (e.key === 'pandora.copied') copied = loadCopied(localStorage);
+    if (LOOK_KEYS.includes(e.key)) { ui = loadUi(localStorage); showUi(ui); }
+    else if (e.key === 'pandora.copied') copied = loadCopied(localStorage);
     else if (e.key === 'pandora.files') files = loadFiles(localStorage);
     else if (e.key === TABS_KEY && !work.unkept) work = { ...work, drafts: loadWork(localStorage).drafts };
   }
@@ -1428,7 +1515,7 @@
   </div>
 {/snippet}
 
-{#snippet device()}
+{#snippet device(tools = true)}
   <div class="block">
     <p class="kicker">This device</p>
     <label class="check">
@@ -1442,11 +1529,11 @@
       <p class="fine mono">{plural(photos.filter((p) => p.kept).length)} kept, {bytes(photos.reduce((s, p) => s + (p.kept ? p.size : 0), 0))}.{room === null ? '' : ` Room for about ${bytes(room)} more.`}</p>
       {#if photos.some((p) => !p.kept) && full}<p class="fine">{plural(photos.filter((p) => !p.kept).length)} could not be kept and will be gone when the page closes.</p>{/if}
     {/if}
-    <div class="row">
+    {#if tools}<div class="row">
       {#if img && !grid}<button class="pill ghost" onclick={() => remove(current)} disabled={busy}>Remove this photo</button>{/if}
       {#if rejected.length}<button class="pill ghost" onclick={removeRejected} disabled={busy}>Remove {rejected.length} rejected</button>{/if}
       {#if photos.length > 1}<button class="pill ghost" onclick={removeAll} disabled={busy}>Remove all {photos.length}</button>{/if}
-    </div>
+    </div>{/if}
   </div>
 {/snippet}
 
@@ -1471,8 +1558,9 @@
     </button>
     <nav aria-label="File">
       <button class="pill" onclick={() => fileInput.click()} disabled={busy} title={`Open photos (${MOD}+O)`}>Open</button>
-      <button class="pill ghost icon" onclick={back} disabled={!canBack} aria-label="Undo" title="Undo (Cmd/Ctrl+Z)"><svg class="wide-only" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 3.5 9.5 8 14M4 9.5h10a5.5 5.5 0 0 1 0 11H9" /></svg><span class="narrow-only">Undo</span></button>
-      <button class="pill ghost icon" onclick={forward} disabled={!canForward} aria-label="Redo" title="Redo (Shift+Cmd/Ctrl+Z)"><svg class="wide-only" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4.5 4.5L16 14M20 9.5H10a5.5 5.5 0 0 0 0 11h5" /></svg><span class="narrow-only">Redo</span></button>
+      <button class="pill ghost icon" onclick={back} disabled={!canBack} aria-label="Undo" title="Undo (Cmd/Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 3.5 9.5 8 14M4 9.5h10a5.5 5.5 0 0 1 0 11H9" /></svg></button>
+      <button class="pill ghost icon" onclick={forward} disabled={!canForward} aria-label="Redo" title="Redo (Shift+Cmd/Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4.5 4.5L16 14M20 9.5H10a5.5 5.5 0 0 0 0 11h5" /></svg></button>
+      <button class="pill ghost icon" onclick={() => (options = true)} disabled={!!task} aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M19 6h1M4 12h1M11 12h9M4 18h7M17 18h3" /><path d="M13 3.5h4v5h-4zM6 9.5h4v5H6zM12 15.5h4v5h-4z" /></svg></button>
       <div class="modes wide-only" role="group" aria-label="Mode">
         <button class={{ on: !ide }} aria-pressed={!ide} disabled={!img || grid} onclick={() => setIde(false)} title="Edit with sliders (I)">Manual</button>
         <button class={{ on: ide }} aria-pressed={ide} disabled={!img || grid} onclick={() => setIde(true)} title="Edit as code (I)">IDE</button>
@@ -1646,7 +1734,7 @@
         <Masks {masks} selected={maskId} bind:brush bind:show={showArea}
           onadd={addMask} onselect={(id) => (maskId = id)} onpatch={patchMask} onremove={removeMask} oncommit={commit} />
       {:else if tab === 'edit'}
-        {#if !narrow}<div class="block top"><Histogram data={histogram} {clip} onclip={() => (clip = !clip)} /></div>{/if}
+        {#if !narrow}<div class="block top"><Histogram data={histogram} {clip} {dark} onclip={() => (clip = !clip)} /></div>{/if}
         {#if narrow}
           <div class="picker" role="group" aria-label="Adjustments">
             {#each SECTIONS as g (g.group)}
@@ -1679,7 +1767,7 @@
                     {/each}
                   </div>
                 {:else}
-                  {#if narrow && g.group === 'Light'}<Histogram data={histogram} {clip} onclip={() => (clip = !clip)} />{/if}
+                  {#if narrow && g.group === 'Light'}<Histogram data={histogram} {clip} {dark} onclip={() => (clip = !clip)} />{/if}
                   {#if g.group === 'Colour'}
                     <button class={['pill', picking ? 'solid' : 'ghost']} aria-pressed={picking} onclick={() => (picking = !picking)} title="White balance picker (W)">{picking ? 'Tap something grey…' : 'Pick white balance'}</button>
                   {/if}
@@ -1735,4 +1823,10 @@
 </div>
 
 {#if palette && !inIde}<Palette items={commands} onclose={() => (palette = false)} />{/if}
+{#snippet deviceOnly()}{@render device(false)}{/snippet}
+{#if options}
+  <Settings {ui} meta={META} {metaMode} metaNote={META_MANY[metaMode]} {vim} {narrow} hasPhoto={!!img} {busy} device={deviceOnly}
+    onui={setUi} onmeta={setMetaMode} onvim={setVim} ontour={startTour} onreset={resetSettings} onclose={() => { options = false; workbench?.refocus(); }} />
+{/if}
+{#if tour}{#key tour.steps}<Tour steps={tour.steps} at={tour.at} {trying} {narrow} {busy} onnext={nextStep} onback={prepare} onsample={openSample} onend={endTour} />{/key}{/if}
 {#if help}<Shortcuts onclose={() => { help = false; workbench?.refocus(); }} />{/if}

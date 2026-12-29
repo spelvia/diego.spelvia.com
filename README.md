@@ -21,6 +21,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 - Stars, picks and rejects, with Lightroom's keys; filter by them, and sort by date taken or name.
 - Lens and perspective: distortion, dark corners, colour fringes, and leaning buildings; masks and spots stay on their subject.
 - Many at once: copy edits to selected photos, mark or remove them, and export them in a ZIP file made in the browser.
+- A short tour for newcomers with a sample photo, and one for IDE mode. Settings: themes (Paper, Grey, Ink, or as the device), text size, and a reset that leaves the work alone.
 - Autosave: photos and their edits are kept in this browser (IndexedDB) and come back when the page is reopened. The app shows the space used and warns when it runs out. It can be turned off, and the copies deleted, in the app. It is a workspace, not a backup: browsers may clear it.
 - Works offline after the first visit.
 
