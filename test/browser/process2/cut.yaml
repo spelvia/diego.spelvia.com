@@ -1,0 +1,9 @@
+apiVersion: pandora/v1
+kind: Geometry
+metadata:
+  name: cut
+spec:
+  turn: 90
+  crop:
+    from: [10.3%, 7.7%]
+    to: [83.1%, 91.9%]

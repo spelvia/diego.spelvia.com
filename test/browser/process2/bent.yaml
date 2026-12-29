@@ -1,0 +1,11 @@
+apiVersion: pandora/v1
+kind: Geometry
+metadata:
+  name: bent
+spec:
+  lens:
+    distortion: 60
+    darkCorners: 40
+    purpleFringes: 60
+  perspective:
+    vertical: 30

@@ -14,6 +14,7 @@ Open the **Export** tab, choose a format, then **Export image**.
 - **Quality** is for JPEG and WebP. 90 is a good start.
 - **100%, 75%, 50% and 25%** set the size.
 - **File name** is yours to choose.
+- A [Geometry file](/ide/tour#turning-and-cropping) on the photo can also limit the size with `longSide`. The smaller of the two counts.
 
 TIFF holds more detail only when the photo is a RAW file. Other photos have 8 bits per colour to begin with, so TIFF makes them larger and not better.
 

@@ -97,6 +97,30 @@ While its tab is open, the handles are on the photo. Drag them and the numbers i
 
 Masks from the brush cannot be files. They stay in Manual.
 
+## Turning and cropping
+
+A file with `kind: Geometry` turns, crops, straightens and shrinks the photo, and corrects the lens. Choose **New**, then **Geometry**, and apply it. This one makes a square of the middle of a wide photo, 1080 pixels large:
+
+```yaml
+apiVersion: pandora/v1
+kind: Geometry
+metadata:
+  name: square
+spec:
+  crop:
+    from: ['= 50 - 50 * (photo.height ?? 2) / (photo.width ?? 3)', 0%]
+    to: ['= 50 + 50 * (photo.height ?? 2) / (photo.width ?? 3)', 100%]
+  longSide: 1080
+```
+
+- Only what the file sets changes. The rest stays as you set it in Manual.
+- You can still crop by hand. Your crop stays until you change that part of the file. The file itself is not rewritten.
+- `longSide` is for the exported file. The photo on the screen stays sharp.
+- When you [copy edits](/library/many-at-once) with **Crop**, the file goes along, and its formulas are worked out for each photo.
+- These files need [the new processing](/edit/light-and-colour#how-the-photo-is-drawn), so the photo switches to it.
+
+Everything it can set is in the [reference](/ide/reference#geometry).
+
 ## Finding things
 
 `Cmd/Ctrl + P` goes to a file or a command by name. `Shift + Cmd/Ctrl + F` searches in all files.

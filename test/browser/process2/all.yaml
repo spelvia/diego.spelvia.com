@@ -1,0 +1,12 @@
+apiVersion: pandora/v1
+kind: Geometry
+metadata:
+  name: all
+spec:
+  flip:
+    horizontal: true
+  straighten: -4
+  crop:
+    from: [10%, 5%]
+    to: [90%, 85%]
+  longSide: 111

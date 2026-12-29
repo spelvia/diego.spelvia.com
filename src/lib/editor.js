@@ -39,6 +39,14 @@ export function colour(line) {
 
 const map = (o) => new Map(Object.entries(o));
 const TOP = map({ apiVersion: API_VERSION, kind: KINDS[0], metadata: 'group', spec: 'group' });
+/** What a Geometry can set: [path, name in the engine, note]. */
+export const GEOMETRY = [
+  [['lens', 'distortion'], 'lensDistortion', '-100 to 100'], [['lens', 'darkCorners'], 'lensDarkCorners', '-100 to 100'], [['lens', 'purpleFringes'], 'lensPurpleFringes', '0 to 100'], [['lens', 'greenFringes'], 'lensGreenFringes', '0 to 100'],
+  [['turn'], 'turn', '0, 90, 180 or 270'], [['flip', 'horizontal'], 'flipHorizontal', 'true or false'], [['flip', 'vertical'], 'flipVertical', 'true or false'], [['straighten'], 'straighten', '-45 to 45'],
+  [['perspective', 'vertical'], 'perspectiveVertical', '-100 to 100'], [['perspective', 'horizontal'], 'perspectiveHorizontal', '-100 to 100'], [['crop'], 'crop', 'group'], [['emptyEdges'], 'emptyEdges', 'true or false'], [['longSide'], 'longSide', 'pixels'],
+];
+const LIES = new Map([['extends', 'file'], ['values', 'group'], ...GEOMETRY.map(([p, , note]) => [p[0], p[1] ? 'group' : note])]);
+const inLies = (name) => (name === 'crop' ? map({ from: 'like [10%, 0%]', to: 'like [90%, 100%]' }) : GEOMETRY.some(([p]) => p[0] === name && p[1]) ? new Map(GEOMETRY.filter(([p]) => p[0] === name).map(([p, , note]) => [p[1], note])) : null);
 const METADATA = map({ name: 'text', description: 'text' }), SPEC = map({ extends: 'file', values: 'group', look: 'group' });
 const MASK = map({ extends: 'file', values: 'group', linear: 'group', radial: 'group', invert: 'true or false', look: 'group' });
 const IN_MASK = new Map(MASK_SETTINGS.map((s) => [s.key, `${s.min} to ${s.max}`]));
@@ -101,13 +109,14 @@ export function complete(text, caret, { values = [], files = [], asked = false }
 
   const m = /^(\s*)(\w*)$/.exec(line);
   if (!m) return null;
-  const path = pathAt(lines, row), mask = /^kind:\s*['"]?Mask\b/m.test(text);
+  const path = pathAt(lines, row), mask = /^kind:\s*['"]?Mask\b/m.test(text), lies = /^kind:\s*['"]?Geometry\b/m.test(text);
   let known = null;
   if (!path.length) known = m[1] ? null : TOP;
-  else if (path.length === 1) known = { metadata: METADATA, spec: mask ? MASK : SPEC }[path[0]];
+  else if (path.length === 1) known = { metadata: METADATA, spec: mask ? MASK : lies ? LIES : SPEC }[path[0]];
+  else if (lies && path[0] === 'spec' && path.length === 2 && path[1] !== 'values') known = inLies(path[1]);
   else if (mask && path[0] === 'spec' && path.length === 2 && path[1] === 'look') known = IN_MASK;
   else if (mask && path[0] === 'spec' && path.length === 2 && Object.hasOwn(SHAPES, path[1])) known = parts(path[1]);
-  else if (!mask && path[0] === 'spec' && path[1] === 'look') known = groups.get(path.slice(2).join('.'));
+  else if (!mask && !lies && path[0] === 'spec' && path[1] === 'look') known = groups.get(path.slice(2).join('.'));
   else if (path[0] === 'spec' && path[1] === 'values' && path.length === 3) known = DEFINITION;
   if (!known) return null;
   // Not what this group already has.

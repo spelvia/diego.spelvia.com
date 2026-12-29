@@ -4,8 +4,8 @@
   import { createRenderer, graphics, ADJUSTMENTS } from './lib/renderer.js';
   import { NEUTRAL_LOOK, drawnWith, loadCopied, sameLook, scaleLook, storeCopied } from './lib/presets.js';
   import { describe, takenAt } from './lib/metadata.js';
-  import { FULL, LENS, MAX_ANGLE, coverage, fitCrop, freshGeo, limitCrop, readyGeo, sourceMap, orientedSize, outputSize, rotateCW, rotateCCW, flipH, flipV } from './lib/geometry.js';
-  import { FORMATS, exportPhoto, download } from './lib/exporter.js';
+  import { FULL, LENS, MAX_ANGLE, coverage, fitCrop, followFlat, scaleWith, freshGeo, limitCrop, readyGeo, sourceMap, orientedSize, outputSize, rotateCW, rotateCCW, flipH, flipV } from './lib/geometry.js';
+  import { FORMATS, exportPhoto, download, fileSize } from './lib/exporter.js';
   import { SORTS, askToStay, autosaveOn, bytes, cleanEdits, clearLibrary, freeSpace, isEdited, lastOpen, listPhotos, markPhoto, markRestoring, matches, newEdits, readPhoto, removePhotos, restoreCrashed, savePhoto, setAutosave, setLastOpen, sortPhotos, storedCode } from './lib/library.js';
   import { exportEach, exportZips, thumbWith, withParts } from './lib/batch.js';
   import Batch from './lib/Batch.svelte';
@@ -43,7 +43,7 @@
   import { TABS_KEY, loadWork } from './lib/workspace.js';
   import { EXAMPLES } from './lib/examples.js';
   import { usedExamples } from './lib/starter.js';
-  import { MAX_TEXT, UNTITLED, applyFile, cleanPath, codeFor, factsOf, followMasks, followSliders, freshCode, isMask, joinMasks, loadFiles, ofFiles, refit, replaceLook, runCode, sameMasks, storeFiles } from './lib/code.js';
+  import { MAX_TEXT, UNTITLED, applyFile, cleanPath, codeFor, factsOf, followMasks, followSliders, freshCode, isGeometry, isLook, isMask, joinMasks, loadFiles, ofFiles, refit, replaceLook, runCode, sameMasks, storeFiles } from './lib/code.js';
 
   const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp,image/heic,image/heif,' +
     RAW_EXTENSIONS.map((e) => '.' + e).join(',') + ',.yaml,.yml';
@@ -225,7 +225,9 @@
     changed();
   }
   function undo() {
-    if (!past.length || mode === 'crop') return;
+    if (mode === 'crop') return;
+    if (typing) commit(); // what was typed just now is the step to take back
+    if (!past.length) return;
     future = [snapshot(), ...future];
     restore(past.at(-1));
     past = past.slice(0, -1);
@@ -577,7 +579,7 @@
     const { failed, stopped } = await run('Copying edits', chosen.filter((p) => p.id !== current), async (p) => {
       const saved = await readAny(p);
       if (!saved) throw new Error('It is no longer in this browser\'s storage.');
-      const copy = withParts(saved.edits, from, parts), after = parts.look || parts.masks ? await refit(copy, saved.file, shelf, maxTex, facts) : copy, { thumb, base } = await thumbWith(p.base, saved.file, after, maxTex);
+      const copy = withParts(saved.edits, from, parts), after = parts.look || parts.masks || parts.crop ? await refit(copy, saved.file, shelf, maxTex, facts) : copy, { thumb, base } = await thumbWith(p.base, saved.file, after, maxTex);
       await putEdits(p, after, thumb, base);
       before.push({ id: p.id, before: saved.edits, after: now(after), thumb: p.thumb });
     });
@@ -1045,10 +1047,11 @@
   function setCode(files, how) {
     if (how === 'step') commit();
     if (how !== 'join') joins = false; else if (!typing) joins = past.length > 0;
-    const r = runCode(files, facts, shelf, spare), next = { files, look: code?.look ?? $state.snapshot(adj), masks: code?.masks ?? [] };
+    const r = runCode(files, facts, shelf, spare), next = { files, look: code?.look ?? $state.snapshot(adj), masks: code?.masks ?? [], geometry: code?.geometry ?? {} };
     if (r.look) {
+      geo = followFlat($state.snapshot(geo), next.geometry, r.geometry);
       if (!sameLook(adj, r.look)) applied = null;
-      Object.assign(next, { look: r.look, masks: r.masks });
+      Object.assign(next, { look: r.look, masks: r.masks, geometry: r.geometry });
       adj = files.length ? structuredClone(r.look) : mine(structuredClone(r.look)); // the files say how it is drawn
       masks = joinMasks(masks, r.masks);
     } else {
@@ -1068,7 +1071,7 @@
   /** by: places to move a preset, a later one wins. null takes the file off the photo. */
   function moveCode(file, by) {
     commit();
-    const all = [...codeFiles.filter((f) => !isMask(f)), ...codeFiles.filter(isMask)], at = all.findIndex((f) => f.file === file), [it] = all.splice(at, 1);
+    const all = [isLook, isGeometry, isMask].flatMap((is) => codeFiles.filter(is)), at = all.findIndex((f) => f.file === file), [it] = all.splice(at, 1);
     if (by !== null) all.splice(Math.max(0, at + by), 0, it);
     setCode(all);
     commit();
@@ -1293,7 +1296,8 @@
     fitDraft();
   }
 
-  const exportSize = $derived(size);
+  const exportSize = $derived(size), exportScale = $derived(img ? scaleWith({ geo, code }, scale, img.bitmap.width, img.bitmap.height) : scale), limited = $derived(exportScale < scale);
+  const exportAs = $derived(exportSize && fileSize(exportSize, exportScale, adj));
 
   const metaNote = $derived.by(() => {
     if (!img) return '';
@@ -1346,7 +1350,7 @@
     busy = true;
     error = notice = '';
     try {
-      const { blob, ext, kept: held, smaller } = await exportPhoto(img, { adj: $state.snapshot(adj), geo: $state.snapshot(geo), masks, spots }, settings());
+      const { blob, ext, kept: held, smaller } = await exportPhoto(img, { adj: $state.snapshot(adj), geo: $state.snapshot(geo), masks, spots, code }, settings());
       const kept = { none: ' This photo had no metadata to keep.', location: ' It includes the location.' }[held] ?? '';
       const filename = `${outputName(outName) || `${img.name}-pandora`}.${ext}`;
       if (share) return new File([blob], filename, { type: blob.type });
@@ -1579,7 +1583,7 @@
   {/if}
   {#if FORMATS[format].deep}
     <p class="fine">{grid ? '16 bits per colour from RAW photos, for printing or more editing. Other photos hold only 8, so for them it adds size, not detail.'
-      : img?.format === 'raw' ? '16 bits per colour, for printing or more editing.' : 'This photo holds 8 bits per colour, so TIFF adds size, not detail.'}{exportSize && !grid ? ` The file will be about ${bytes(exportSize.w * exportSize.h * scale * scale * 6)}.` : ''}</p>
+      : img?.format === 'raw' ? '16 bits per colour, for printing or more editing.' : 'This photo holds 8 bits per colour, so TIFF adds size, not detail.'}{exportSize && !grid ? ` The file will be about ${bytes(exportAs.w * exportAs.h * 6)}.` : ''}</p>
   {/if}
   <div class="chips">
     {#each SCALES as s (s)}
@@ -1587,7 +1591,7 @@
     {/each}
   </div>
   {#if exportSize && !grid}
-    <p class="fine mono">{Math.round(exportSize.w * scale)} × {Math.round(exportSize.h * scale)} px</p>
+    <p class="fine mono">{exportAs.w} × {exportAs.h} px{limited ? ', as a file on this photo says' : ''}</p>
     {#if img.downscaled}<p class="fine">The original is larger ({img.original.w} × {img.original.h}). It was scaled down to fit this device.</p>{/if}
   {/if}
   {#if grid || (adj.process === 2 && (img?.bitmap.space ?? 'srgb') !== 'srgb')}

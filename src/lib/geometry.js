@@ -135,6 +135,21 @@ export function outputSize(g, w, h, crop = g.crop) {
   return { w: Math.max(1, Math.round(o.w * crop.w)), h: Math.max(1, Math.round(o.h * crop.h)) };
 }
 
+/** Whether every pixel of the picture can be one of the photo. */
+const isExact = (g) => !g.angle && !isWarped(g);
+/** For a file: the crop of a straight photo on whole pixels, or it would blur the photo a little. */
+export function wholePixels(g, w, h) {
+  if (!isExact(g)) return g;
+  const o = orientedSize(g, w, h), size = outputSize(g, w, h), at = (v, all, len) => Math.min(Math.round(v * all), all - len) / all;
+  return { ...g, crop: { x: at(g.crop.x, o.w, size.w), y: at(g.crop.y, o.h, size.h), w: size.w / o.w, h: size.h / o.h } };
+}
+/** The size of a file: as Pandorabox counts, from the long side. */
+export function smallerSize({ w, h }, scale) {
+  if (!(scale < 1)) return { w, h };
+  const long = Math.max(w, h), k = Math.max(1, Math.round(long * scale)) / long;
+  return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
+}
+
 export function rotateCW(g) {
   const c = g.crop;
   // Rotating a flipped image: R∘Fh = Fv∘R, so the flips swap.
@@ -178,3 +193,53 @@ export function cleanGeo(v) {
 
 /** The geometry as shown: with the crop shrunk to what the photo, of w×h, covers. */
 export const readyGeo = (geo, w, h) => (geo.fill !== false && (geo.angle || isWarped(geo)) ? { ...geo, crop: fitCrop(geo.crop, coverage(geo, w, h)) } : geo);
+
+// ---- Pandora files: the same with the names that the engine uses --------------------
+
+const LENS_KEYS = { bend: 'lensDistortion', corners: 'lensDarkCorners', purple: 'lensPurpleFringes', green: 'lensGreenFringes' };
+export function geometryOf(geo) {
+  const { x, y, w, h } = geo.crop;
+  return {
+    turn: geo.rot * 90, flipHorizontal: geo.fh, flipVertical: geo.fv, straighten: geo.angle, perspectiveVertical: geo.tilt.v, perspectiveHorizontal: geo.tilt.h,
+    crop: [x, y, x + w, y + h].map((v) => Math.min(100, v * 100)), emptyEdges: geo.fill === false,
+    ...Object.fromEntries(Object.entries(LENS_KEYS).map(([k, name]) => [name, geo.lens[k]])),
+  };
+}
+export function toGeo(g) {
+  const c = g.crop ?? [0, 0, 100, 100];
+  return cleanGeo({
+    rot: (((g.turn ?? 0) / 90) % 4 + 4) % 4, fh: g.flipHorizontal, fv: g.flipVertical, angle: g.straighten ?? 0, tilt: { v: g.perspectiveVertical, h: g.perspectiveHorizontal },
+    crop: { x: c[0] / 100, y: c[1] / 100, w: (c[2] - c[0]) / 100, h: (c[3] - c[1]) / 100 }, fill: g.emptyEdges !== true,
+    lens: Object.fromEntries(Object.entries(LENS_KEYS).map(([k, name]) => [k, g[name]])),
+  });
+}
+/** The part of the size, 0..1, that a longSide asks for, of a photo of w×h. */
+export function scaleOf(geo, longSide, w, h) {
+  const full = outputSize(readyGeo(geo, w, h), w, h), long = Math.max(full.w, full.h);
+  return longSide > 0 && longSide < long ? longSide / long : 1;
+}
+
+const KNOWN = Object.keys(geometryOf(freshGeo()));
+/** What files say about the geometry, from storage: only what it can be. */
+export function cleanFlat(v) {
+  const clean = v && typeof v === 'object' ? geometryOf(toGeo({ ...v, crop: Array.isArray(v.crop) ? v.crop : undefined })) : {};
+  const out = Object.fromEntries(KNOWN.filter((k) => Object.hasOwn(clean, k) && Object.hasOwn(v, k)).map((k) => [k, clean[k]]));
+  return v && Number.isFinite(v.longSide) && v.longSide > 0 ? { ...out, longSide: Math.min(65535, v.longSide) } : out;
+}
+const alike = (a, b) => (Array.isArray(a) && Array.isArray(b) ? a.every((v, i) => Math.abs(v - b[i]) < 1e-6) : a === b);
+/**
+ * The geometry of a photo after its files changed what they say from `was` to `now`.
+ * Only those parts change: a crop by hand stays while another file is edited. What
+ * no file says any more goes back, unless it was changed by hand since.
+ */
+export function followFlat(geo, was, now) {
+  const own = geometryOf(geo), fresh = geometryOf(freshGeo()), before = cleanFlat(was), after = cleanFlat(now), out = { ...own };
+  for (const k of KNOWN) {
+    if (alike(before[k], after[k])) continue;
+    if (Object.hasOwn(after, k)) out[k] = after[k];
+    else if (alike(own[k], before[k])) out[k] = fresh[k];
+  }
+  return KNOWN.every((k) => alike(out[k], own[k])) ? geo : toGeo(out);
+}
+/** The part of the full size for a file: as chosen, and not above the longSide of the photo's files. */
+export const scaleWith = ({ geo, code }, scale, w, h) => Math.min(scale, scaleOf(geo, code?.geometry?.longSide, w, h));
