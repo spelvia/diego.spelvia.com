@@ -1,0 +1,145 @@
+---
+title: Mask
+description: Every part of a Pandora file of the kind Mask, with examples.
+---
+import Play from '@site/src/components/Play.jsx';
+
+# Mask
+
+A mask changes one part of the photo, such as the sky or a face, and leaves the rest alone. As a file, it works on photos of any size.
+
+## The smallest example
+
+```yaml title="sky.yaml"
+apiVersion: pandora/v1
+kind: Mask
+metadata:
+  name: sky
+spec:
+  linear:
+    from: [50%, 0%]     # full effect here: across, down
+    to: [50%, 45%]      # no effect from here on
+  look:
+    exposure: -30
+```
+
+A mask always has a shape, `linear` or `radial`, and a `look`. The first lines are [the same in every file](/files#the-parts-every-file-has).
+
+## A fuller example
+
+Everything around the village gets darker and loses colour. Drag the handles, and the numbers follow.
+
+<Play title="Spotlight" ideas={[['Stronger', ['default: 40', 'default: 80']], ['A hard edge', ['feather: 70', 'feather: 5']], ['Inside instead', ['invert: true', 'invert: false']]]}>
+
+```yaml
+apiVersion: pandora/v1
+kind: Mask
+metadata:
+  name: spotlight
+  description: Darkens everything around the subject.
+spec:
+  process: 2
+  values:
+    amount:
+      default: 40
+      min: 0
+      max: 100
+      label: Amount
+  radial:
+    at: [45%, 60%]
+    size: [60%, 35%]
+    turn: 5
+    feather: 70
+  invert: true
+  look:
+    exposure: = -values.amount
+    saturation: = -values.amount / 2
+    grading:
+      shadows:
+        hue: 215
+        strength: 30
+```
+
+</Play>
+
+The [recipes](/ide/recipes) have a soft sky to play with too.
+
+## Every field
+
+### In spec
+
+| Field | What goes in | Default | What it does |
+| --- | --- | --- | --- |
+| `linear` | `from` and `to`, below | **One shape is required** | From full effect to none, in a straight line. For skies and floors. |
+| `radial` | `at`, `size`, `turn` and `feather`, below | **One shape is required** | A circle or an ellipse with a soft edge. For faces. |
+| `invert` | `true` or `false` | `false` | `true` changes what is outside the shape. |
+| `look` | The [settings of a mask](#the-look-of-a-mask) | Nothing changes | What happens in that part. |
+| `values` | At most 50 names of your own | None | Sliders of your own. See [values](/files/preset#one-of-your-values). |
+| `extends` | The path of another mask | None | Starts from that mask. See [extends](/ide/reference#extends). |
+| `process` | `1` or `2` | `1` | With `2` a mask can have a whole look. See [process](/ide/reference#process). |
+
+### Linear
+
+| Field | What goes in | Default | What it does |
+| --- | --- | --- | --- |
+| `from` | A place, each number -400% to 500% | **Required** | Full effect here, and on the side away from `to`. |
+| `to` | A place, each number -400% to 500% | **Required** | No effect here, and beyond it. |
+
+A place is `[across, down]` in % of the photo: `[0%, 0%]` is the top left corner and `[50%, 100%]` the middle of the bottom. It can be outside the photo.
+
+### Radial
+
+| Field | What goes in | Default | What it does |
+| --- | --- | --- | --- |
+| `at` | A place, each number -400% to 500% | `[50%, 50%]` | The middle. |
+| `size` | One size, or a width and a height: 0.4% to 1600% | **Required** | How large, in % of the longer side of the photo. `60%` is a circle, `[60%, 40%]` an ellipse. |
+| `turn` | A number, -360 to 360 | 0 | Turns the ellipse, in degrees. |
+| `feather` | A number, 0 to 100 | 50 | How soft the edge is. 0 is hard. |
+
+In all of these a formula gives the number without the %: `size: = values.width`.
+
+### The look of a mask
+
+These settings **add** to what the photo already has. If the photo has `exposure: 20` and the mask `exposure: -30`, that part gets -10.
+
+Every mask can have `exposure`, `contrast`, `highlights`, `shadows`, `whites`, `blacks`, `temperature`, `tint`, `saturation`, `texture`, `clarity`, `dehaze` and `sharpen`. Each goes from -100 to 100, and is 0 when you leave it out.
+
+With `process: 2` there is more: `brightness`, `fade`, `vibrance`, `hue`, `grain`, `noise` and `noiseColour`, also from -100 to 100, and a `mixer`, `grading` and `curves`. Only the `vignette` is missing, as that is about the whole photo.
+
+[Preset](/files/preset#light-colour-effects-and-detail) says what each of them does. `fade`, `grain`, `sharpen`, `noise` and `noiseColour` can be below 0 here, to take some of it away in this part.
+
+## With other files
+
+- **[Presets](/files/preset):** masks come on top of all of them, in any order.
+- **Other masks:** they add up. A photo can have 8 from files, or 32 with [process 2](/ide/reference#process).
+- **A [geometry](/files/geometry):** the mask stays on its place in the photo when you crop or turn it.
+- **A [pipeline](/files/pipeline):** there the mask is placed on the picture its job starts from. After a crop, that is the cropped picture.
+- **A [manifest](/files/manifest):** keeps every mask. Only there can a mask be painted with a brush.
+
+## In the app
+
+1. Choose **IDE**, then **New**, then **Mask**.
+2. Choose **Apply to this photo**. While the tab of the file is open, its handles are on the photo.
+3. Drag them, or type.
+
+The mask is also in the **Masks** tab in Manual, and what you change there goes in the file. [Masks](/edit/masks) is about making them by hand.
+
+## In the terminal
+
+```sh
+pandorabox check spotlight.yaml
+pandorabox apply photo.jpg evening.yaml spotlight.yaml -o new.jpg --set spotlight.amount=60
+```
+
+## Common mistakes
+
+- `A mask needs a shape: "linear" or "radial".` There is only a `look`. Say where it goes.
+- `A mask has one shape: "linear" or "radial".` It has both. Make two files.
+- `"linear" needs "to", like [50%, 40%].` The place where the effect ends is missing.
+- `"to" is in %, like 45%.` The % is missing.
+- `"to" is a place: across and down, like [50%, 0%].` It needs two numbers.
+- `"from" and "to" are the same place.` There is no room between them for the effect to fade.
+- `The look of a mask has no "grain".` This one needs `process: 2` under `spec`.
+- `A mask can only extend another mask.` The file in `extends` is a preset or a geometry.
+
+[Mistakes in any file](/files#mistakes-in-any-file) has the ones about names and spaces.

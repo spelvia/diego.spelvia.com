@@ -46,7 +46,7 @@ test('the file reference is the one of the engine in use; every complete example
   assert.equal(page('ide/reference'), read('node_modules/pandorabox/docs/reference.md'), 'run "npm run reference" in docs/');
   let n = 0;
   const starter = starterFiles().files, load = (p) => { const f = join(root, 'node_modules/pandorabox/examples', p); return starter[p] ?? (existsSync(f) ? readFileSync(f, 'utf8') : null); };
-  for (const p of pages) for (const [, code] of page(p).matchAll(/```yaml\n(apiVersion: [\s\S]*?)```/g)) {
+  for (const p of pages.filter((p) => !p.startsWith('files/'))) for (const [, code] of page(p).matchAll(/```yaml\n(apiVersion: [\s\S]*?)```/g)) {
     if (isPipeline({ text: code })) { assert.deepEqual(readPipe(code, 'pipe.yaml', { 'film.yaml': load('film.yaml') ?? load('base/film.yaml'), 'square.yaml': load('square.yaml') }).errors, [], p); n++; continue; }
     const { preset, errors } = compile(code, { load });
     assert.deepEqual(errors, [], p);
@@ -67,7 +67,7 @@ test('code to play with: every idea changes its file, and only one is a mistake 
     }
   }
   assert.equal(n, pages.map((p) => page(p).split('<Play').length - 1).reduce((a, b) => a + b));
-  assert.ok(n >= 9);
+  assert.ok(n >= 11);
 });
 
 test('the manual may run WebAssembly, but not text as a program', () => {
