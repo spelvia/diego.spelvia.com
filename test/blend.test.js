@@ -55,6 +55,17 @@ test('a blend has two jobs before it', () => {
   assert.deepEqual(needsOf(text, 'pipe.yaml', {}).missing.sort(), ['light.yaml', 'mono.yaml', 'sky.yaml']);
 });
 
+test('few whole pictures wait at a time, whichever way the blends are written', () => {
+  for (const swap of [false, true]) for (const back of [false, true]) {
+    const n = LIMITS.blends, pics = Array.from({ length: n + 1 }, (_, i) => ({ name: `p${i}`, from: null })), at = (i) => `p${back ? n - i : i}`;
+    const list = [...pics, ...Array.from({ length: n }, (_, i) => { const both = [i ? `b${i - 1}` : at(0), at(i + 1)]; if (swap) both.reverse(); return { name: `b${i}`, from: both[0], blend: { with: both[1] } }; })];
+    const chain = chainOf(list, `b${n - 1}`), here = new Set(); let most = 0;
+    assert.equal(chain.length, list.length);
+    chain.forEach((j, i) => { for (const o of inputsOf(j)) assert.ok(o === null || here.has(o), `${j.name} before ${o}`); here.add(j.name); most = Math.max(most, here.size); for (const o of here) if (!chain.slice(i + 1).some((k) => inputsOf(k).includes(o))) here.delete(o); });
+    assert.equal(most, 3);
+  }
+});
+
 test('the box of a blend is right of both, and on none', () => {
   // Every blend on the two before it: the longest way decides.
   const many = { jobs: [{ name: 'j0', from: null }, ...Array.from({ length: LIMITS.blends }, (_, i) => ({ name: `j${i + 1}`, from: `j${i}`, blend: { with: i ? `j${i - 1}` : null } })), { name: 'x', from: null }, { name: 'late', from: null, blend: { with: 'j8' } }], outputs: [{ name: 'o', from: 'late' }] };

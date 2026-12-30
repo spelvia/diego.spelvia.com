@@ -54,7 +54,8 @@ test('names and paths for a new job', () => {
 
 test('a RAW photo with the old processing is refused, not drawn wrong', () => {
   assert.match(whyNot({ data: 1, space: 'srgb' }), /old processing/);
-  assert.deepEqual([whyNot({ data: 1, space: 'wide' }), whyNot({ space: 'srgb' }), whyNot({})], ['', '', '']);
+  for (const develop of [undefined, 1]) assert.match(whyNot({ data: 1, space: 'wide', develop }), /old processing/);
+  assert.deepEqual([whyNot({ data: 1, space: 'wide', develop: 2 }), whyNot({ space: 'srgb' }), whyNot({})], ['', '', '']);
 });
 
 test('places are kept by file, and nonsense in storage does no harm', () => {

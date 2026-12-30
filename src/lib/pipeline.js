@@ -17,10 +17,19 @@ export const changeJob = (text, file, shelf, job, changes) => updatePipeline(tex
 
 /** What a job starts from: names of jobs, null for the photo. A blend has two, the one on top last. */
 export const inputsOf = (job) => (job.blend ? [job.from, job.blend.with] : [job.from]);
-/** The jobs that this one needs, each after those it starts from, and itself last. */
+/**
+ * The jobs that this one needs, each after those it starts from, and itself last. Whole pictures
+ * are large, so few should wait at a time: of two inputs, the one that needs more itself comes first.
+ */
 export function chainOf(jobs, name) {
-  const out = new Set(), seen = new Set();
-  const visit = (n) => { const j = jobs.find((o) => o.name === n); if (!j || seen.has(j)) return; seen.add(j); inputsOf(j).forEach(visit); out.add(j); };
+  const out = new Set(), seen = new Set(), known = new Map();
+  /** How many pictures there are at a time to make this one. */
+  const needs = (n) => {
+    if (n === null) return 0;
+    if (!known.has(n)) { known.set(n, 1); const j = jobs.find((o) => o.name === n); if (j) known.set(n, Math.max(1, ...inputsOf(j).map(needs).sort((a, b) => b - a).map((v, i) => v && v + i))); }
+    return known.get(n);
+  };
+  const visit = (n) => { const j = jobs.find((o) => o.name === n); if (!j || seen.has(j)) return; seen.add(j); inputsOf(j).sort((a, b) => needs(b) - needs(a)).forEach(visit); out.add(j); };
   visit(name);
   return [...out];
 }
@@ -39,8 +48,8 @@ export function freeName(taken, like) {
 export const canFollow = (jobs, name, from) => from === null || !chainOf(jobs, from).some((j) => j.name === name);
 
 const NOTHING = () => ({ adj: { ...NEUTRAL_LOOK, process: 2 }, geo: freshGeo(), masks: [], longSide: 0 });
-/** Why no pipeline can be drawn on this photo, or ''. A RAW file has other colours for each process. */
-export const whyNot = (bitmap) => (bitmap.data && bitmap.space !== 'wide' ? 'This RAW photo is still drawn with the old processing. Press "Use the new processing" at the bottom of Edit in Manual, then come back.' : '');
+/** Why no pipeline can be drawn on this photo, or ''. A RAW file has other colours for each process, and other light for older edits. The app opens it anew for a pipeline. */
+export const whyNot = (bitmap) => (bitmap.data && !(bitmap.space === 'wide' && bitmap.develop === 2) ? 'This RAW photo is open for the old processing, which a pipeline does not use. Open the photo again.' : '');
 /**
  * What a job does to a picture of w×h, as if the photo had not been made smaller to open it: { runs, errors, edits: { adj, geo, masks, longSide } }.
  * edits is null when it is off or has mistakes. A blend has `mix` in place of edits: { amount, mask }.

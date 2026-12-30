@@ -6,7 +6,7 @@ import { driver } from './kit.mjs';
 import { apply } from '../../src/engine/index.js';
 import { runCode, toMask } from '../../src/lib/code.js';
 import { scaleOf, toGeo } from '../../src/lib/geometry.js';
-import { CASES, FILES, text } from './process2/cases.mjs';
+import { CASES, FILES, PHOTOS, TOGETHER, text } from './process2/cases.mjs';
 
 test('process 2', async ({ page: pw }) => {
   const server = await createServer({ server: { port: 8825, strictPort: true }, logLevel: 'error' });
@@ -34,5 +34,16 @@ test('process 2', async ({ page: pw }) => {
     console.table(seen);
     // Levels of 255: only rounding may differ.
     for (const r of seen) assert.ok(r.error === 0 && r.mean < 0.2 && r.p99 <= 1 && r.most <= 3, `${r.name}: ${JSON.stringify(r)}`);
+    // Kelvin, film looks, masks and blends in one pipeline. The two read RAW with different programs.
+    const pipes = [];
+    for (const [name, make] of Object.entries(PHOTOS)) {
+      const data = Buffer.from(make()).toString('base64'), r = await page.eval(`comparePipe('${name}', '${data}', 'together.yaml', ${JSON.stringify(TOGETHER)})`);
+      for (const [output, o] of Object.entries(r)) pipes.push({ name: `${name}, ${output}`, ...o });
+    }
+    console.table(pipes);
+    assert.equal(pipes.length, 4);
+    for (const r of pipes) assert.ok(r.mean < 0.3 && r.p99 <= 1 && r.most <= 3, `${r.name}: ${JSON.stringify(r)}`);
+    // Never drawn from the light of older edits: that would be another picture.
+    await assert.rejects(page.eval(`comparePipe('raw.dng', '${Buffer.from(PHOTOS['raw.dng']()).toString('base64')}', 'together.yaml', ${JSON.stringify(TOGETHER)}, 1)`), /old processing/);
   } finally { await server.close(); }
 });

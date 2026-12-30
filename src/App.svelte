@@ -987,6 +987,26 @@
       if (!done && img === of) error = 'The RAW file could not be opened again.';
     });
   });
+  // A pipeline starts from the photo as it is, so a RAW photo always in the new way, whatever its own edits do.
+  let anew = $state.raw(null); // { of, photo }: `of` decoded that way, when it is not; photo is null when that failed
+  const forPipe = $derived(!img?.bitmap.data || img.bitmap.develop === 2 ? img : anew?.of === img ? anew.photo : null);
+  $effect(() => {
+    const of = img;
+    if (!pipe || !of?.bitmap.data || of.bitmap.develop === 2) { if (untrack(() => anew)) anew = null; return; } // it is as large as the photo
+    if (anew?.of === of || busy || !session) return;
+    untrack(async () => {
+      const said = notice, wait = 'Opening the RAW file for the pipeline…', { file } = session;
+      anew = null;
+      busy = true;
+      notice = wait;
+      const photo = await loadImage(file, maxTex, { process: 2, develop: 2 }).catch(() => null);
+      busy = false;
+      if (img !== of) { photo?.bitmap.close(); return; }
+      if (notice === wait) notice = photo ? said : ''; // else it has something new to say, such as which files were added
+      anew = { of, photo };
+      if (!photo) error = 'The RAW file could not be opened for the pipeline. Close other tabs and open the photo again.';
+    });
+  });
   function useNewProcess() {
     adj = drawnWith(2, $state.snapshot(adj));
     develop = 2;
@@ -1815,8 +1835,9 @@
           </div>
         {/if}
       {/if}
-      {#if pipe && !glError}
-        <Canvas text={pipe.text} file={pipe.file} shelf={files} photo={img} {facts} {narrow} bind:busy onchange={(t, how) => workbench?.change(t, how)} onfile={(p) => workbench?.open(p)}
+      {#if pipe && !glError && !forPipe}<div class="arriving"></div>
+      {:else if pipe && !glError}
+        <Canvas text={pipe.text} file={pipe.file} shelf={files} photo={forPipe} {facts} {narrow} bind:busy onchange={(t, how) => workbench?.change(t, how)} onfile={(p) => workbench?.open(p)}
           onsave={(made, name) => download(made.blob, `${img.name}-${name}.${made.ext}`)} onnotice={(m) => { notice = m; error = ''; }} onerror={(m) => { notice = ''; error = m; }} onneed={fillFrom} />
       {/if}
       {#if arriving?.thumb && !grid}<div class="arriving"><img alt="" {@attach picture(arriving.thumb)} /></div>{/if}
