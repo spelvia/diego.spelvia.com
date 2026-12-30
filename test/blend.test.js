@@ -31,6 +31,14 @@ test('light is mixed, to the last of 16 bits', async () => {
   assert.deepEqual([...(await blend(a, a, { amount: 37, mask: null }))], [...a.deep]);
 });
 
+test('the result can go over either picture, and otherwise leaves both alone', async () => {
+  const make = () => [pic(60, 300, (i) => (i * 7919) % 65536), pic(60, 300, (i) => (i * 104729 + 11) % 65536)], mix = { amount: 35, mask: null };
+  const [a, b] = make(), want = await blend(a, b, mix), [a2, b2] = make();
+  assert.deepEqual([a.deep, b.deep], [a2.deep, b2.deep]);
+  assert.equal(await blend(a, b, mix, a.deep), a.deep); assert.deepEqual([a.deep, b.deep], [want, b2.deep]);
+  assert.equal(await blend(a2, b2, mix, b2.deep), b2.deep); assert.deepEqual([b2.deep, a2.deep], [want, make()[0].deep]);
+});
+
 test('a mask says where, whatever the shape of the picture', async () => {
   const { mix } = jobOn(text, 'pipe.yaml', shelf, job('both'), {}, { w: 400, h: 200 }), white = pic(40, 20, () => 65535), black = pic(40, 20, () => 0);
   assert.equal(mix.amount, 60);

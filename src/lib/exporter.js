@@ -30,16 +30,17 @@ const STRIP = 512; // rows
 
 /**
  * The finished picture in strips from the top: calls take(rows, y, count) with 16-bit
- * RGBA. With process 2 it is made at full size and then smaller, as Pandorabox does.
+ * RGBA, which the next strip overwrites. With process 2 it is made at full size and then smaller, as Pandorabox does.
  */
 export async function strips(r, { map, size, adj, colours }, { w, h }, take) {
   const sharp = adj.process === 2 && !map.exact, full = adj.process === 2 ? size : { w, h };
   const smaller = full.w !== w || full.h !== h ? shrinker(full.w, full.h, w, h) : null;
+  const all = new Uint16Array(full.w * Math.min(STRIP, full.h) * 4); // one for all strips: the browser is slow to give back large ones
   for (let y = 0, done = 0; y < full.h; y += STRIP) {
-    const th = Math.min(STRIP, full.h - y), rows = new Uint16Array(full.w * th * 4);
+    const th = Math.min(STRIP, full.h - y), rows = all.subarray(0, full.w * th * 4);
     for (let x = 0; x < full.w; x += TILE) {
       const tw = Math.min(TILE, full.w - x), part = { x: x / full.w, y: y / full.h, w: tw / full.w, h: th / full.h };
-      const px = r.drawDeep(tw, th, partMap(map, part), adj, { part, size: full, colours, sharp });
+      const px = r.drawDeep(tw, th, partMap(map, part), adj, { part, size: full, colours, sharp, again: true });
       if (r.gl.isContextLost()) throw new Error(NO_ROOM);
       for (let j = 0; j < th; j++) rows.set(px.subarray((th - 1 - j) * tw * 4, (th - j) * tw * 4), (j * full.w + x) * 4);
     }

@@ -408,6 +408,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     : gl.getExtension('EXT_color_buffer_float') ? { type: gl.FLOAT, make: (n) => new Float32Array(n * 4), top: 1, photo: gl.RGBA16F, target: gl.RGBA32F } : null;
   let store = BYTES;
   let baked = null; // see bake()
+  let spare = null; // see drawDeep()
   let target = null, targetSize = ''; // where 16-bit results are drawn; the canvas has 8 bits
 
   // Curves are a 1-pixel-high half-float texture on unit 1.
@@ -772,8 +773,11 @@ export function createRenderer(canvas, { preserve = false } = {}) {
         gl.disable(gl.SCISSOR_TEST);
       }
     },
-    /** Like draw(), but returns the pixels: 16-bit RGBA, the bottom row first. Every later draw goes there too. */
-    drawDeep(width, height, ...rest) {
+    /**
+     * Like draw(), but returns the pixels: 16-bit RGBA, the bottom row first. Every later draw goes there too.
+     * again: in the same memory as the last time, when that is large enough.
+     */
+    drawDeep(width, height, map, adj, { again = false, ...rest } = {}) {
       if (!DEEP) throw new Error('This browser cannot draw 16 bits per colour.');
       target ??= { fbo: gl.createFramebuffer(), tex: gl.createTexture() };
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
@@ -785,8 +789,9 @@ export function createRenderer(canvas, { preserve = false } = {}) {
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.tex, 0);
         gl.activeTexture(gl.TEXTURE0);
       }
-      this.draw(width, height, ...rest);
-      const px = DEEP.make(width * height);
+      this.draw(width, height, map, adj, rest);
+      const n = width * height * 4, px = again && spare?.length >= n ? spare.subarray(0, n) : DEEP.make(width * height);
+      if (again && px.length > (spare?.length ?? 0)) spare = px;
       gl.readPixels(0, 0, width, height, gl.RGBA, DEEP.type, px);
       return DEEP.top === 65535 ? px : Uint16Array.from(px, (v) => Math.min(1, Math.max(0, v)) * 65535 + 0.5);
     },

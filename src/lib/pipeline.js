@@ -183,7 +183,7 @@ export async function exportPipe({ bitmap, meta, original }, { text, file, shelf
   const waiting = new Map(); // blends that have one of their pictures: { base, top, mix, off }
   /**
    * One job (null: the photo) on `at.from`, then all that comes after it. size: as in jobOn().
-   * made: `from` is the picture of the job already.
+   * made: `from` is the picture of the job already. done(): `from` is no longer needed here.
    */
   async function walk(at) {
     const names = [at.name], after = [], bases = [], tops = []; // a job that is off is the same picture as the one before it
@@ -201,17 +201,19 @@ export async function exportPipe({ bitmap, meta, original }, { text, file, shelf
       take(o, await exportPhoto({ bitmap: at.from, meta }, { adj, geo, masks, spots: [], code }, { format: o.format, quality: o.quality / 100, scale: 1, metaMode: KEEP[o.keep], colours: o.colours ?? own }));
     }
     const on = tops.filter((job) => !half(job).off);
-    if (!after.length && !bases.length && !on.length) return;
+    if (!after.length && !bases.length && !on.length) { at.done?.(); return; }
     let made = at.name === null || at.made ? at.from : await whole(at.from, at.edits);
     at.from = null;
+    at.done?.();
+    const left = { n: after.length + bases.length + on.length }; // who still needs it
     if (bases.length || on.length) {
       // The photo itself first gets the colours that jobs have.
-      const picture = { made: made.finished ? made : await whole(made, NOTHING()), size: at.size };
+      const picture = { made: made.finished ? made : await whole(made, NOTHING()), size: at.size, left };
       for (const { job, mix } of bases) Object.assign(half(job), { base: picture, mix });
       for (const job of on) half(job).top = picture;
     }
     while (after.length) {
-      const next = { ...after.shift(), from: made };
+      const next = { ...after.shift(), from: made, done: () => left.n-- };
       if (!after.length) made = null;
       await walk(next);
     }
@@ -225,8 +227,10 @@ export async function exportPipe({ bitmap, meta, original }, { text, file, shelf
     waiting.delete(job.name);
     const wrong = sizesDiffer(base.size, top.size);
     if (wrong) throw new Error(`${job.name}: ${wrong}`);
-    const { width, height } = base.made, from = finished(await blend(base.made, top.made, mix), width, height), size = base.size;
-    base = top = null; // others may still need them
+    base.left.n--; top.left.n--;
+    const { width, height } = base.made, free = [base, top].find((p) => !p.left.n), size = base.size; // a picture that nobody needs any more takes the result
+    const from = finished(await blend(base.made, top.made, mix, free?.made.deep), width, height);
+    base = top = null;
     await walk({ name: job.name, from, made: true, edits: NOTHING(), size });
   }
   await walk({ name: null, from: bitmap, edits: NOTHING(), size: original ?? { w: bitmap.width, h: bitmap.height } });

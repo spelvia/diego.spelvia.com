@@ -21,12 +21,13 @@ const ROWS = 256;
 /**
  * `top` on `base`: { width, height, deep } with 16-bit RGB in the sRGB curve, as jobs hand on.
  * amount: 0 to 100, times the strength of the mask (see masks.js), if any. Resolves to
- * new pixels; the page stays alive.
+ * `out`: new pixels, or those of one of the two when nobody needs that one any more.
+ * The page stays alive.
  */
-export async function blend(base, top, { amount, mask }) {
+export async function blend(base, top, { amount, mask }, out = new Uint16Array(base.deep.length)) {
   const { width: w, height: h } = base, wrong = sizesDiffer({ w, h }, { w: top.width, h: top.height });
   if (wrong) throw new Error(wrong);
-  const { light, from, near } = tables ??= makeTables(), a = base.deep, b = top.deep, out = new Uint16Array(a.length), side = Math.max(w, h), all = amount / 100;
+  const { light, from, near } = tables ??= makeTables(), a = base.deep, b = top.deep, side = Math.max(w, h), all = amount / 100;
   for (let y = 0; y < h; y++) {
     for (let x = 0, i = y * w * 3; x < w; x++, i += 3) {
       const k = mask ? all * strength(mask, (x + 0.5) / side, (y + 0.5) / side) : all;
