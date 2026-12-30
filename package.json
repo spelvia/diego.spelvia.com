@@ -23,7 +23,7 @@
   },
   "devDependencies": {
     "@fontsource/fira-mono": "5.3.1",
-    "@fontsource/instrument-serif": "5.3.1",
+    "@fontsource/instrument-serif": "6.0.0",
     "@playwright/test": "1.66.1",
     "@sveltejs/vite-plugin-svelte": "7.4.0",
     "aureliano": "https://github.com/spelvia/aureliano/releases/download/v0.18.0/aureliano-0.18.0.tgz",
