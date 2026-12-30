@@ -39,6 +39,10 @@ Two files on the photo have the same `name` under `metadata`, and a photo can ha
 
 The file was changed since this photo took it, perhaps from another photo. Choose cancel and **Save as** to keep both.
 
+## It says it could not load
+
+Pandora was probably being updated at that moment. It tries again by itself once. After that, wait a moment and choose **Try again**. Photos and edits kept in this browser are not touched.
+
 ## Which browsers work
 
 Current versions of Chrome, Edge, Safari and Firefox. It needs WebGL 2.

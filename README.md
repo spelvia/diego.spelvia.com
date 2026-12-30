@@ -32,6 +32,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 - **Two workers have their own, narrower-purpose CSP** (`public/_headers`):
   - `/raw/*` decodes RAW. It can load files from this site only, and is terminated after each photo.
   - `/sw.js` saves the app's own files for offline use. It never sees photos.
+- **Files that are missing for a moment, just after a deploy.** `public/boot.js` reloads the page once, and never after the app has started. It is a file of its own, so the CSP needs no exception, and its name has no hash, so a server that still has the previous version has it too.
 - **LibRaw without `eval`.** Its loader generates bindings with `new Function`. `build/plugins.js` replaces both uses with plain closures, and the build fails if the package no longer matches.
 - **No third parties.** No analytics, CDNs or remote fonts.
 - **Isolation.** COOP/COEP/CORP same-origin, `frame-ancestors 'none'`, a deny-all Permissions-Policy, HSTS, `Referrer-Policy: no-referrer`.

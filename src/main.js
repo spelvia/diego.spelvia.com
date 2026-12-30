@@ -8,6 +8,8 @@ night().addEventListener('change', paint);
 
 import('./start.js').catch((e) => {
   console.error(e);
+  // A missing file: public/boot.js answers, and reloads once.
+  if (typeof WebAssembly === 'object' && !dispatchEvent(new Event('pandora:failed', { cancelable: true }))) return;
   document.getElementById('app').textContent = 'Pandora could not start. It needs WebAssembly, which this browser does not have or has turned off (Lockdown Mode does that).';
 });
 
