@@ -283,7 +283,7 @@
   <div class="activity" role="group" aria-label="Side bar">
     <button class={{ on: side === 'files' }} aria-pressed={side === 'files'} aria-label="Files" title={`Files (${mod}+B)`} onclick={() => (side = side === 'files' ? '' : 'files')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h7l5 5v9H8zM15 3v5h5" /><path d="M8 7H4v14h11v-4" /></svg></button>
     <button class={{ on: side === 'search' }} aria-pressed={side === 'search'} aria-label="Search in files" title={`Search in files (Shift+${mod}+F)`} onclick={() => (side === 'search' ? (side = '') : find())}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="14" cy="10" r="6" /><path d="m9.5 14.5-6 6" /></svg></button>
-    <a href="https://docs.pandora.spelvia.com/ide/reference" target="_blank" rel="noopener noreferrer" aria-label="Aureliano file reference" title="Aureliano file reference"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.6-5-2-8-2v14c3 0 6 .4 8 2 2-1.6 5-2 8-2V4c-3 0-6 .4-8 2zM12 6v14" /></svg></a>
+    <a href="https://docs.diego.spelvia.com/ide/reference" target="_blank" rel="noopener noreferrer" aria-label="Aureliano file reference" title="Aureliano file reference"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.6-5-2-8-2v14c3 0 6 .4 8 2 2-1.6 5-2 8-2V4c-3 0-6 .4-8 2zM12 6v14" /></svg></a>
   </div>
 
   {#if side}

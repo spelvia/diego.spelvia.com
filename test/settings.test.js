@@ -12,7 +12,7 @@ test('settings are kept, and only what differs from the start is stored', () => 
   const s = storage(), ui = { theme: 'ink', text: 'large', dots: false };
   storeUi(s, ui); assert.deepEqual(loadUi(s), ui);
   storeUi(s, FIRST); assert.deepEqual(s.all(), {}); assert.deepEqual(loadUi(s), FIRST);
-  assert.deepEqual(loadUi(storage({ 'pandora.theme': '"><b>', 'pandora.text': '9', 'pandora.dots': '?' })), FIRST);
+  assert.deepEqual(loadUi(storage({ 'diego.theme': '"><b>', 'diego.text': '9', 'diego.dots': '?' })), FIRST);
   assert.deepEqual(loadUi(blocked), FIRST); storeUi(blocked, ui); assert.deepEqual(loadUi(null), FIRST);
   assert.deepEqual(['paper', 'grey', 'ink'].map((t) => themeFor(t, true)), ['paper', 'grey', 'ink']);
   assert.deepEqual([themeFor('device', false), themeFor('device', true)], ['paper', 'ink']);
@@ -33,10 +33,10 @@ test('every theme has every colour, and its text can be read', () => {
 test('the tour is for newcomers, and comes back only when it was left in the middle', () => {
   const s = storage();
   assert.equal(wantsTour(s), true); tourStarted(s); assert.equal(wantsTour(s), true); tourEnded(s, false); assert.equal(wantsTour(s), false);
-  assert.equal(wantsTour(storage({ 'pandora.examples': 'kept' })), false, 'was here before there was a tour');
+  assert.equal(wantsTour(storage({ 'diego.examples': 'kept' })), false, 'was here before there was a tour');
   assert.equal(wantsTour(storage({ other: '1' })), true);
   assert.equal(wantsIdeTour(s), true); tourEnded(s, true); assert.equal(wantsIdeTour(s), false);
-  assert.equal(wantsIdeTour(storage({ 'pandora.mode': 'manual' })), false);
+  assert.equal(wantsIdeTour(storage({ 'diego.mode': 'manual' })), false);
   assert.equal(wantsTour(blocked), false); assert.equal(wantsIdeTour(blocked), false); tourEnded(blocked);
   for (const step of [...STEPS, ...IDE_STEPS]) assert.ok(step.at.length && step.title && step.text.length < 160, step.id);
 });

@@ -8,7 +8,7 @@ The **Heal** tab covers dust, blemishes and other small things with a patch from
 1. Set the size a little larger than the spot.
 2. Tap the spot.
 
-Pandora picks what to cover it with. If that is not right:
+Diego Studio picks what to cover it with. If that is not right:
 
 - **Try another source** picks a different place.
 - Drag the **dashed circle** to choose the place yourself. The **solid circle** moves the spot.

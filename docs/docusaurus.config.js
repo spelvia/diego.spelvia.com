@@ -1,7 +1,7 @@
 // @ts-check
 import { fileURLToPath } from 'node:url';
 
-// Code in the colours of Pandora's own editor.
+// Code in the colours of Diego Studio's own editor.
 const theme = {
   plain: { color: '#111110', backgroundColor: '#fbfaf7' },
   styles: [
@@ -15,10 +15,10 @@ const theme = {
 
 /** @type {import('@docusaurus/types').Config} */
 export default {
-  title: 'Pandora docs',
+  title: 'Diego Studio docs',
   tagline: 'A photo editor that never uploads your photos.',
   favicon: 'favicon.svg',
-  url: 'https://docs.pandora.spelvia.com',
+  url: 'https://docs.diego.spelvia.com',
   baseUrl: '/',
   trailingSlash: false,
   onBrokenLinks: 'throw',
@@ -31,7 +31,7 @@ export default {
   })]],
   plugins: [
     // The code to play with runs the app's engine, see src/engine-bytes.js.
-    () => ({ name: 'pandora-app-code', configureWebpack: (config) => {
+    () => ({ name: 'diego-app-code', configureWebpack: (config) => {
       // The app's code as it is. The rewriting for old browsers takes shortcuts, such as
       // [...map.values()] as a list with one thing in it, and it would no longer do what the app does.
       const app = fileURLToPath(new URL('../src/', import.meta.url)), rules = config.module.rules.filter((r) => typeof r?.exclude === 'function');
@@ -43,11 +43,11 @@ export default {
   ],
   themeConfig: /** @type {import('@docusaurus/preset-classic').ThemeConfig} */ ({
     colorMode: { defaultMode: 'light', disableSwitch: true, respectPrefersColorScheme: false },
-    navbar: { title: 'Pandora docs', items: [
+    navbar: { title: 'Diego Studio docs', items: [
       { to: '/ide/tour', label: 'IDE mode', position: 'right' },
       { to: '/shortcuts', label: 'Shortcuts', position: 'right' },
       { href: 'https://github.com/spelvia/aureliano', label: 'Aureliano', position: 'right' },
-      { href: 'https://pandora.spelvia.com', label: 'Open Pandora', position: 'right' },
+      { href: 'https://diego.spelvia.com', label: 'Open Diego Studio', position: 'right' },
     ] },
     footer: { style: 'light', copyright: 'Made by <a href="https://jovan.frandika.com">Jovan Frandika</a>. Sample photos: raw.pixls.us, CC0.' },
     prism: { theme },

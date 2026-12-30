@@ -28,7 +28,7 @@ test('the manifest in the photo', async ({ app }) => {
       await setText('.suffixed input', `off-${ext}`); await tick(false); const off = await save(`off-${ext}.${ext}`);
       await setText('.suffixed input', `on-${ext}`); await tick(true); const on = await save(`on-${ext}.${ext}`);
       assert.match(await status(), /Its manifest is in it/);
-      assert.equal(manifestIn(off), null); assert.ok(!Buffer.from(off).includes('pandora.spelvia.com'));
+      assert.equal(manifestIn(off), null); assert.ok(!Buffer.from(off).includes('diego.spelvia.com'));
       const text = manifestIn(on);
       assert.match(text, /exposure: 15/); assert.match(text, /brush:/); assert.ok(text.includes(await sha256(readFileSync(photo))));
       assert.doesNotMatch(text, /Testcam|iso:/);
@@ -67,9 +67,24 @@ test('the manifest in the photo', async ({ app }) => {
 
   await step('many at once, each with its own', async () => {
     await app.press('g'); await page.settle(); await app.press('a', { metaKey: true }); await page.settle(); await page.click('Export 4 photos as ZIP');
-    const zip = join(tmp, 'pandora-photos.zip'); await soon(() => readFileSync(zip)); await soon(async () => assert.match(await status(), /Saved 4 photos\./));
+    const zip = join(tmp, 'diego-photos.zip'); await soon(() => readFileSync(zip)); await soon(async () => assert.match(await status(), /Saved 4 photos\./));
     const names = execFileSync('unzip', ['-Z1', zip]).toString().trim().split('\n'), found = names.map((n) => /file: "(.*)"/.exec(manifestIn(execFileSync('unzip', ['-p', zip, n], { maxBuffer: 1e8 })))[1]);
     assert.deepEqual(found.sort(), ['bad.jpg', 'gone.jpg', 'my photo.jpg', 'on-jpg.jpg']);
+  });
+
+  await step('one from when the app was called Pandora is not read, and is gone from every export', async () => {
+    const old = '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:pandora="https://pandora.spelvia.com/ns/manifest/1.0/"><pandora:Manifest>apiVersion: pandora/v1\nkind: Edit\nmetadata:\n  name: secret\n</pandora:Manifest></rdf:Description></rdf:RDF></x:xmpmeta>';
+    const body = Buffer.from(`http://ns.adobe.com/xap/1.0/\0${old}`), head = Buffer.from([0xff, 0xe1, (body.length + 2) >> 8, (body.length + 2) & 255]), plain = readFileSync(photo), from = join(tmp, 'older.jpg');
+    writeFileSync(from, Buffer.concat([plain.subarray(0, 2), head, body, plain.subarray(2)]));
+    await open(from); assert.doesNotMatch(await status(), /manifest/);
+    await page.click('Export'); assert.ok(!await page.eval("document.body.textContent.includes('Use the manifest in this photo')"));
+    for (const [label, ext] of [['JPEG', 'jpg'], ['PNG', 'png'], ['WebP', 'webp'], ['TIFF', 'tif']]) for (const keep of ['Remove', 'Keep all']) for (const on of [false, true]) {
+      if (!await page.eval(`[...document.querySelectorAll('.chip')].some((c) => c.textContent.trim() === '${label}')`)) continue; // no TIFF on a phone
+      await page.click('Export'); await page.click(label); await page.click(keep); await tick(on);
+      const name = `gone-${ext}-${keep === 'Remove' ? 1 : 2}-${on ? 1 : 2}`; await setText('.suffixed input', name);
+      const out = await save(`${name}.${ext}`), text = Buffer.from(out).toString('latin1');
+      assert.doesNotMatch(text, /pandora|secret/i, name); assert.equal(manifestIn(out) !== null, on, name);
+    }
   });
   await sleep(100); noErrors();
 });

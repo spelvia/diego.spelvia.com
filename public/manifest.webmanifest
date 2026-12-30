@@ -1,6 +1,6 @@
 {
-  "name": "Pandora",
-  "short_name": "Pandora",
+  "name": "Diego Studio",
+  "short_name": "Diego Studio",
   "description": "A photo editor that runs entirely on your device.",
   "start_url": "/",
   "display": "standalone",

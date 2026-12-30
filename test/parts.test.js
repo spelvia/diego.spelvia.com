@@ -47,7 +47,7 @@ test('settings kept in the browser survive refusals and nonsense', () => {
   assert.equal(autosaveOn(), true); setAutosave(false); assert.equal(autosaveOn(), false); setAutosave(true); assert.equal(autosaveOn(), true);
   assert.equal(restoreCrashed(), null); markRestoring('a'); assert.equal(restoreCrashed(), 'a'); markRestoring(null); assert.equal(restoreCrashed(), null);
   assert.equal(loadCopied(localStorage), null); storeCopied(localStorage, { ...NEUTRAL_LOOK, exposure: 500 }); assert.equal(loadCopied(localStorage).exposure, 100);
-  mem.set('pandora.copied', '{no'); assert.equal(loadCopied(localStorage), null);
+  mem.set('diego.copied', '{no'); assert.equal(loadCopied(localStorage), null);
   globalThis.localStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
   assert.equal(autosaveOn(), true); setAutosave(false); assert.equal(restoreCrashed(), null);
   delete globalThis.localStorage;
@@ -93,7 +93,7 @@ test('gestures: pan, pinch, double tap, hold, wheel, Safari trackpad', async (t)
 });
 
 test('offline worker: saves its files, cleans up old copies, prefers a fresh page, ignores the rest', async () => {
-  const on = {}, store = new Map([['pandora-old', new Map()], ['someone-else', new Map()]]);
+  const on = {}, store = new Map([['diego-old', new Map()], ['someone-else', new Map()]]);
   let net = async (u) => ({ ok: true, redirected: false, from: 'net', url: u });
   const caches = {
     open: async (n) => { if (!store.has(n)) store.set(n, new Map()); return { put: async (u, r) => store.get(n).set(u, r) }; },
@@ -107,12 +107,12 @@ test('offline worker: saves its files, cleans up old copies, prefers a fresh pag
 
   const good = net; net = async () => ({ ok: false }); await assert.rejects(fire('install'), /could not save/); net = good;
   await fire('install'); await fire('activate');
-  assert.deepEqual([...store.keys()], ['someone-else', 'pandora-v2']); assert.equal(store.get('pandora-v2').size, 2);
-  const saved = store.get('pandora-v2').get('/'), nav = { mode: 'navigate' };
+  assert.deepEqual([...store.keys()], ['someone-else', 'diego-v2']); assert.equal(store.get('diego-v2').size, 2);
+  const saved = store.get('diego-v2').get('/'), nav = { mode: 'navigate' };
   assert.equal((await get('https://x.test/', nav)).from, 'net'); assert.notEqual(await get('https://x.test/', nav), saved);
   net = async () => { throw new Error('offline'); }; assert.equal(await get('https://x.test/', nav), saved);
   net = async () => ({ ok: false, status: 500 }); assert.equal(await get('https://x.test/', nav), saved, 'a broken server does not replace a working copy');
-  assert.equal(await get('https://x.test/assets/a.js'), store.get('pandora-v2').get('/assets/a.js'));
+  assert.equal(await get('https://x.test/assets/a.js'), store.get('diego-v2').get('/assets/a.js'));
   for (const [url, extra] of [['https://x.test/other', {}], ['https://evil.test/assets/a.js', {}], ['https://x.test/', { method: 'POST' }], ['https://x.test/other', nav]]) assert.equal(await get(url, extra), 'untouched', url);
 });
 

@@ -29,7 +29,7 @@ spec:
 | [Mask](/files/mask) | Change one part of the photo, such as the sky. | You |
 | [Geometry](/files/geometry) | Turn, straighten, crop or shrink the photo, and correct the lens. | You |
 | [Pipeline](/files/pipeline) | Make several pictures from one photo, or do things one after the other. | You, or the pipeline view |
-| [Edit](/files/manifest), called a manifest | Keep everything that was done to one photo, to make the same picture again. | Pandora |
+| [Edit](/files/manifest), called a manifest | Keep everything that was done to one photo, to make the same picture again. | Diego Studio |
 
 ## The parts every file has
 
@@ -109,7 +109,7 @@ The app shows a mistake under **Problems**, with its line. The terminal shows th
 aureliano check warmer.yaml
 ```
 
-- `Start the file with "apiVersion: aureliano/v1".` The first line is missing or different.
+- `Start the file with "apiVersion: aureliano/v1".` The first line is missing or different. A file from Pandora needs [one word changed](/help#my-files-from-pandora-do-not-open).
 - `The second line is "kind: Preset", "kind: Mask" or "kind: Geometry".` The kind has a typing mistake. Kinds start with a capital.
 - `Give it a name under "metadata", like "name: night-street".` The name is missing.
 - `A name has small letters, numbers and dashes, at most 40, like "warm-evening".` The name had a capital or a space. The message says what would be fine.

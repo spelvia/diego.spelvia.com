@@ -80,7 +80,7 @@ test('p3', async ({ app }) => {
     const now = await as('PNG', 'png');
     // As it was stored then: without the process.
     await reopen(); await page.wait("!document.querySelector('nav button').disabled && !!document.querySelector('.frame canvas')", 'the photo');
-    await page.eval(`(async () => { const db = await new Promise((r) => { const q = indexedDB.open('pandora'); q.onsuccess = () => r(q.result); }); const t = db.transaction('photos', 'readwrite'), s = t.objectStore('photos');
+    await page.eval(`(async () => { const db = await new Promise((r) => { const q = indexedDB.open('diego'); q.onsuccess = () => r(q.result); }); const t = db.transaction('photos', 'readwrite'), s = t.objectStore('photos');
       const all = await new Promise((r) => { const q = s.getAll(); q.onsuccess = () => r(q.result); }); for (const p of all) { delete p.edits.adj.process; delete p.edits.develop; s.put(p); } await new Promise((r) => { t.oncomplete = r; }); db.close(); })()`);
     await reopen(); await page.wait("!document.querySelector('nav button').disabled && !!document.querySelector('.frame canvas')", 'the photo');
     await page.click('Edit'); assert.equal(await value('contrast'), 60); await shot('old-process');

@@ -10,10 +10,10 @@ import { cleanGeo, freshGeo } from './geometry.js';
 import { cleanMasks } from './masks.js';
 import { cleanSpots } from './heal.js';
 
-const DB = 'pandora';
-const OPEN = 'pandora.open';
-const OFF = 'pandora.autosave';        // 'off' when the user turned it off
-const TRYING = 'pandora.restoring';    // id of the saved photo being opened
+const DB = 'diego';
+const OPEN = 'diego.open';
+const OFF = 'diego.autosave';        // 'off' when the user turned it off
+const TRYING = 'diego.restoring';    // id of the saved photo being opened
 
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* storage blocked */ } };

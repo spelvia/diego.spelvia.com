@@ -65,7 +65,7 @@ test('heal', async ({ app }) => {
   await step('spots survive turning, a reload and the export', async () => {
     await page.click('Crop'); await page.click('Flip horizontal'); await page.click('Edit'); assert.ok(far(await read(all.map(([x, y]) => [1 - x, y])), want) <= 4, 'flipped'); await page.click('Undo');
     await reopen(); await page.wait("!!document.querySelector('.frame canvas') && !document.querySelector('nav button').disabled", 'the saved photo'); await sleep(300); assert.ok(far(await read(all), want) <= 4, 'after a reload');
-    await page.click('Export'); await page.click('PNG'); await save('dusty-pandora.png'); await open(join(tmp, 'dusty-pandora.png')); assert.ok(far(await read(all), want) <= 4, 'exported'); await page.click('Heal'); assert.equal(await spots(), 0);
+    await page.click('Export'); await page.click('PNG'); await save('dusty-diego.png'); await open(join(tmp, 'dusty-diego.png')); assert.ok(far(await read(all), want) <= 4, 'exported'); await page.click('Heal'); assert.equal(await spots(), 0);
   });
 
   await step('no room to copy from is said, and nothing is added', async () => {

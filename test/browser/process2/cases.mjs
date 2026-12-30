@@ -29,7 +29,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const [photo, ...files] of [...CASES, ...FILES]) {
     execFileSync(process.argv[2], ['apply', at(`${photo}.png`), ...files.map(fileOf), '-o', at(`${[photo, ...files].join('-')}.png`)], { stdio: 'inherit' });
   }
-  const dir = mkdtempSync(join(tmpdir(), 'pandora-'));
+  const dir = mkdtempSync(join(tmpdir(), 'diego-'));
   for (const [f, t] of Object.entries(TOGETHER)) writeFileSync(join(dir, f), t);
   for (const [f, make] of Object.entries(PHOTOS)) {
     writeFileSync(join(dir, f), make());

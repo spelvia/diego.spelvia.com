@@ -12,7 +12,7 @@ test('starter', async ({ app }) => {
   const problems = () => page.eval("document.getElementById('code-problems').textContent.trim()");
   const listed = () => page.eval("[...document.querySelectorAll('.side [data-path]')].map((e) => e.dataset.path)");
   const front = () => page.eval("document.querySelector('.tab.on .open').title");
-  const stored = () => page.eval("JSON.parse(localStorage.getItem('pandora.files') ?? '{}')");
+  const stored = () => page.eval("JSON.parse(localStorage.getItem('diego.files') ?? '{}')");
   const saveAs = async (name) => { await page.click('Save as'); await page.settle(); await page.eval(`(() => { const i = document.getElementById('code-name'); i.value = ${JSON.stringify(name)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await page.click('Save file'); await page.settle(); };
   const near = (a, b, by = 1) => a.every((v, i) => Math.abs(v - b[i]) <= by);
   const ide = () => page.wait("document.querySelector('.editor textarea')", 'IDE mode');
@@ -76,7 +76,7 @@ test('starter', async ({ app }) => {
     await page.eval("document.querySelector('.tab .open').click()"); await page.settle();
     await type(whole('extends: base/film.yaml\nlook:\n  brightness: 30\n', 'on-the-photo')); assert.match(await problems(), /No problems/);
     const look = await mean(); await sleep(700);
-    const before = async (files) => { await reopen(); await ide(); await page.settle(); await page.eval(`localStorage.setItem('pandora.files', ${JSON.stringify(JSON.stringify(files))}); localStorage.removeItem('pandora.examples')`); await reopen(); await ide(); await page.settle(); };
+    const before = async (files) => { await reopen(); await ide(); await page.settle(); await page.eval(`localStorage.setItem('diego.files', ${JSON.stringify(JSON.stringify(files))}); localStorage.removeItem('diego.examples')`); await reopen(); await ide(); await page.settle(); };
     const mine = { 'night-street.yaml': whole('extends: two-tone.yaml\nlook:\n  grain: 18\n', 'night-street') };
     await before(mine);
     assert.deepEqual(Object.keys(await stored()).sort(), ['base/film.yaml', 'night-street.yaml', 'two-tone.yaml']);

@@ -1,7 +1,7 @@
 // The tours: a few steps on the real screen, everything dimmed except the part
 // being explained. Tour.svelte draws them, App.svelte knows when a step is done.
-const TOUR = 'pandora.tour';          // 'on' while it runs, 'done' after it
-const IDE_TOUR = 'pandora.tour-ide';  // 'done'
+const TOUR = 'diego.tour';          // 'on' while it runs, 'done' after it
+const IDE_TOUR = 'diego.tour-ide';  // 'done'
 
 // at: what is lit, the first selector that is on screen. side: where the card goes if it fits.
 // todo: the step is done by trying it. phone: other words where there is no mouse.
@@ -24,11 +24,11 @@ const write = (storage, key, v) => { try { storage.setItem(key, v); } catch { /*
 export function wantsTour(storage) {
   const at = read(storage, TOUR);
   if (at) return at === 'on';
-  try { for (let i = 0; i < storage.length; i++) if (storage.key(i).startsWith('pandora.')) return false; } catch { return false; }
+  try { for (let i = 0; i < storage.length; i++) if (storage.key(i).startsWith('diego.')) return false; } catch { return false; }
   return true;
 }
 /** Someone who never switched to IDE mode. Ask before the mode is stored. */
-export function wantsIdeTour(storage) { return !read(storage, IDE_TOUR) && !read(storage, 'pandora.mode'); }
+export function wantsIdeTour(storage) { return !read(storage, IDE_TOUR) && !read(storage, 'diego.mode'); }
 export const tourStarted = (storage) => write(storage, TOUR, 'on');
 export const tourEnded = (storage, ide) => write(storage, ide ? IDE_TOUR : TOUR, 'done');
 

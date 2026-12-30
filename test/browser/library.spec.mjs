@@ -16,7 +16,7 @@ test('library', async ({ app }) => {
   const names = () => page.eval("[...document.querySelectorAll('.pic')].map((b) => b.getAttribute('aria-label'))"), now = () => page.eval("document.querySelector('.pic[aria-current]')?.getAttribute('aria-label')");
   const mid = async () => (await read([[0.5, 0.5]]))[0], near = (a, b, by = 6) => a.every((v, i) => Math.abs(v - b[i]) <= by);
   const go = async (name) => { await page.click(name, page.grid ? '.gallery' : '.strip'); await idle(); };
-  const db = (body) => page.eval(`new Promise((res, rej) => { const r = indexedDB.open('pandora'); r.onerror = rej; r.onsuccess = () => { const d = r.result, t = d.transaction(['photos', 'files'], 'readwrite'), photos = t.objectStore('photos'), files = t.objectStore('files'); let out; ${body}; t.oncomplete = () => { d.close(); res(out); }; }; })`);
+  const db = (body) => page.eval(`new Promise((res, rej) => { const r = indexedDB.open('diego'); r.onerror = rej; r.onsuccess = () => { const d = r.result, t = d.transaction(['photos', 'files'], 'readwrite'), photos = t.objectStore('photos'), files = t.objectStore('files'); let out; ${body}; t.oncomplete = () => { d.close(); res(out); }; }; })`);
   const stored = () => db("const p = photos.getAll(), f = files.getAllKeys(); f.onsuccess = () => { out = { photos: p.result.map((x) => [x.name, x.edits.adj.exposure ?? 0]).sort(), files: f.result.length }; }");
   // Average colour of a thumbnail, by name.
   const thumb = (name) => page.eval(`(async () => { const i = document.querySelector('.pic[aria-label="${name}"] img'); if (!i) return null; await i.decode(); const c = new OffscreenCanvas(8, 8).getContext('2d'); c.drawImage(i, 0, 0, 8, 8); return { px: [...c.getImageData(4, 4, 1, 1).data].slice(0, 3), w: i.naturalWidth, h: i.naturalHeight }; })()`);
@@ -25,9 +25,9 @@ test('library', async ({ app }) => {
   const raw = file('grey.dng', makeDng(320, 240, () => [0.18, 0.18, 0.18])), odd = file('odd.dng', makeUnknownDng(640, 480, new Uint8Array(await canvas(320, 240, '#a08020', 'image/jpeg')), 320, 240)), bad = file('notes.txt', 'hello');
 
   await step('the photo kept by the version before comes along', async () => {
-    await page.eval(`(async () => { const gone = indexedDB.deleteDatabase('pandora'); await new Promise((r) => (gone.onsuccess = r));
+    await page.eval(`(async () => { const gone = indexedDB.deleteDatabase('diego'); await new Promise((r) => (gone.onsuccess = r));
       const f = new File([Uint8Array.from(atob('${(await canvas(600, 400, '#b03030')).toString('base64')}'), (c) => c.charCodeAt(0))], 'old.png', { type: 'image/png' });
-      await new Promise((res) => { const r = indexedDB.open('pandora', 1); r.onupgradeneeded = () => r.result.createObjectStore('session'); r.onsuccess = () => { const t = r.result.transaction('session', 'readwrite'), s = t.objectStore('session'); s.put({ id: 'one', file: f }, 'photo'); s.put({ id: 'one', adj: { exposure: 25 }, outName: 'kept' }, 'edits'); t.oncomplete = () => { r.result.close(); res(); }; }; }); })()`);
+      await new Promise((res) => { const r = indexedDB.open('diego', 1); r.onupgradeneeded = () => r.result.createObjectStore('session'); r.onsuccess = () => { const t = r.result.transaction('session', 'readwrite'), s = t.objectStore('session'); s.put({ id: 'one', file: f }, 'photo'); s.put({ id: 'one', adj: { exposure: 25 }, outName: 'kept' }, 'edits'); t.oncomplete = () => { r.result.close(); res(); }; }; }); })()`);
     await page.goto(URL_); await page.wait("!!document.querySelector('#exposure')", 'the old photo'); await idle();
     assert.equal(await value('exposure'), 25); assert.match(await page.eval("document.querySelector('footer .mono').textContent"), /old\.png/); assert.equal(await has('.strip'), false, 'one photo needs no strip');
     await page.click('Export'); assert.equal(await page.eval("document.querySelector('.suffixed input').value"), 'kept'); await page.click('Remove this photo'); await sleep(300); await soon(async () => assert.deepEqual(await stored(), { photos: [], files: 0 }));
@@ -90,7 +90,7 @@ test('library', async ({ app }) => {
     page.accept = false; await page.click('Remove green.png'); await sleep(300); assert.match(page.dialogs.join(), /Remove green\.png and its edits/); assert.equal((await names()).length, 4);
     page.accept = true;
     // Storage held up until the test lets go: until the copy is gone, nothing else can be asked for.
-    await page.eval("new Promise((res) => { const r = indexedDB.open('pandora'); r.onsuccess = () => { const d = r.result, s = d.transaction(['photos', 'files'], 'readwrite').objectStore('photos'); window.held = true; const hold = () => { if (window.held) s.count().onsuccess = hold; else d.close(); }; hold(); res(); }; })");
+    await page.eval("new Promise((res) => { const r = indexedDB.open('diego'); r.onsuccess = () => { const d = r.result, s = d.transaction(['photos', 'files'], 'readwrite').objectStore('photos'); window.held = true; const hold = () => { if (window.held) s.count().onsuccess = hold; else d.close(); }; hold(); res(); }; })");
     await page.click('Remove red.png'); await page.settle();
     assert.ok(await page.eval("document.querySelector('nav button').disabled && [...document.querySelectorAll('.pic')].every((b) => b.disabled)"), 'busy while removing'); await page.eval('window.held = false'); await idle(); assert.deepEqual(await names(), ['green.png', 'blue.jpg', 'grey.dng']); assert.equal(await now(), 'green.png', 'the next one opens behind the grid'); assert.ok(await has('.gallery'));
     await go('blue.jpg'); page.grid = false; assert.equal(await has('.gallery'), false); assert.ok(near(await mid(), [48, 48, 176], 8)); await sleep(300);

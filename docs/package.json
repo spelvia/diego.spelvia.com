@@ -1,8 +1,8 @@
 {
-  "name": "docs.pandora.spelvia.com",
+  "name": "docs.diego.spelvia.com",
   "private": true,
   "license": "Apache-2.0",
-  "description": "How to use Pandora",
+  "description": "How to use Diego Studio",
   "scripts": {
     "start": "docusaurus start",
     "build": "docusaurus build",

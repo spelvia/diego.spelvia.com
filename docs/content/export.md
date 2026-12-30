@@ -24,7 +24,7 @@ On a phone, **Share or save to Photos** sends the finished photo to another app.
 
 ## Colours
 
-iPhones and many cameras record richer colours than older screens could show. This is called P3, and Pandora keeps it from opening to export. RAW photos have it too.
+iPhones and many cameras record richer colours than older screens could show. This is called P3, and Diego Studio keeps it from opening to export. RAW photos have it too.
 
 For such photos you can choose:
 
@@ -43,14 +43,14 @@ Other photos are sRGB to begin with, so there is nothing to choose. A photo that
 - **Make the picture in a terminal:** [Aureliano](https://github.com/spelvia/aureliano) makes it from the manifest and the original photo, on any computer:
 
 ```sh
-aureliano reproduce photo-pandora.yaml photo.jpg -o photo-pandora.jpg
+aureliano reproduce photo-diego.yaml photo.jpg -o photo-diego.jpg
 ```
 
 Good to know:
 
 - It needs the original file. A copy that was saved again by another program is a different file.
-- Aureliano opens JPEG, PNG and RAW photos, and saves JPEG and PNG. Pandora tells you when something is different.
-- For a RAW photo it has to be version 0.16 or newer. It reads RAW with another program than the browser, so fine detail and noise differ a little.
+- Aureliano opens JPEG, PNG and RAW photos, and saves JPEG and PNG. Diego Studio tells you when something is different.
+- It reads RAW photos with another program than the browser, so fine detail and noise differ a little.
 - The browser draws with your graphics card, so a few pixels can differ by a step or two.
 - Photos drawn [the earlier way](/edit/light-and-colour#how-the-photo-is-drawn) can have only sliders and linear or radial masks in a manifest.
 - The name of your photo, and its ISO, aperture, shutter speed and focal length are in the file. The camera, date and place are not.
@@ -61,11 +61,11 @@ Good to know:
 
 Turn on **Store the manifest in the photo** and every export carries its own manifest, also when you export many photos. The picture looks the same, and the file is a little larger. It is off at first.
 
-- **Get the edits back:** open the exported photo, go to **Export** and choose **Use the manifest in this photo**. Pandora finds the original in your library and puts the edits on it. Nothing happens until you choose that.
+- **Get the edits back:** open the exported photo, go to **Export** and choose **Use the manifest in this photo**. Diego Studio finds the original in your library and puts the edits on it. Nothing happens until you choose that.
 - **You still need the original.** The manifest says what was done, not what the photo looked like before.
 - **Others can read it.** It has your sliders, masks, crop and healed spots, the names of your masks and preset files, the size and the name of the original photo, and a code that tells whether somebody has that exact file. With **Remove** below, the ISO, aperture, shutter speed and focal length stay out of it too. The camera, date and place are never in it.
 - Many apps and websites remove it when they save the photo again. If another program changed the picture, the manifest does not know about that.
-- **Make the picture again in a terminal:** [Aureliano](https://github.com/spelvia/aureliano) 0.15.0 or newer reads the manifest from the photo: `aureliano reproduce finished.jpg original.jpg -o again.jpg`.
+- **Make the picture again in a terminal:** [Aureliano](https://github.com/spelvia/aureliano) reads the manifest from the photo: `aureliano reproduce finished.jpg original.jpg -o again.jpg`.
 
 ## Camera details and location
 

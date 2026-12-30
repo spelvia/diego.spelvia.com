@@ -113,10 +113,10 @@ test('masks', async ({ app }) => {
 
   await step('export matches the preview, without the red area', async () => {
     const seen = await read(centres); await page.click('Linear 1', '.panel'); await chip('Show area'); assert.ok(far(await read(centres), seen) > 40);
-    await page.click('Export'); await page.click('PNG'); await save('field-pandora.png');
+    await page.click('Export'); await page.click('PNG'); await save('field-diego.png');
     // Opened again, so both are read from the same screen with the same colour profile.
     // Its rounding alone gives up to 3, also without masks.
-    await open(join(tmp, 'field-pandora.png')); const off = far(await read(centres), seen); assert.ok(off <= 4, `off by ${off}`);
+    await open(join(tmp, 'field-diego.png')); const off = far(await read(centres), seen); assert.ok(off <= 4, `off by ${off}`);
     await page.click('Masks'); assert.equal(await masks(), 0, 'a new photo starts without masks');
   });
   noErrors();

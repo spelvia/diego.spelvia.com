@@ -65,7 +65,7 @@ test('copied code is worked out again for the other photo', async () => {
 });
 
 test('stored code and files are checked', () => {
-  for (const bad of [{ text: 'pandora: 1\n' }, { files: 5 }, { files: [] }, { files: [null, { text: 5 }, { text: 'x'.repeat(70_000) }] }]) assert.equal(cleanEdits({ code: bad }).code, null);
+  for (const bad of [{ text: 'aureliano: 1\n' }, { files: 5 }, { files: [] }, { files: [null, { text: 5 }, { text: 'x'.repeat(70_000) }] }]) assert.equal(cleanEdits({ code: bad }).code, null);
   assert.equal(cleanEdits({}).code, null);
   const c = cleanCode({ files: [{ text: 'x', file: '../../etc', values: { mood: 1, __proto__: 2, Bad: 3, list: [], n: NaN }, known: [1, -1, 'x'] }, { file: 'photo.yaml', text: 'same path' }, { file: 'b.yaml', text: 'y' }], look: { contrast: 900 } });
   assert.deepEqual([c.files, c.look.contrast], [[{ file: 'photo.yaml', text: 'x', values: { mood: 1 }, known: [1] }, { file: 'b.yaml', text: 'y', values: {}, known: [] }], 100]);
@@ -75,9 +75,9 @@ test('stored code and files are checked', () => {
   const box = new Map(), storage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) };
   assert.equal(storeFiles(storage, { 'a/b.yaml': 'x' }), '');
   assert.deepEqual(loadFiles(storage), { 'a/b.yaml': 'x' });
-  box.set('pandora.files', JSON.stringify({ '../a.yaml': 'x', 'b.yaml': 5, 'c.yaml': 'ok' }));
+  box.set('diego.files', JSON.stringify({ '../a.yaml': 'x', 'b.yaml': 5, 'c.yaml': 'ok' }));
   assert.deepEqual(loadFiles(storage), { 'c.yaml': 'ok' });
-  box.set('pandora.files', '{');
+  box.set('diego.files', '{');
   assert.deepEqual(loadFiles(storage), {});
   assert.match(storeFiles(storage, Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`${i}.yaml`, '']))), /room for/);
   assert.match(storeFiles({ setItem() { throw new Error(); } }, {}), /Download/);
@@ -170,7 +170,7 @@ test('applying: on top, in place of the same path or name, and only so many', ()
 });
 
 test('what several files say together', () => {
-  const broken = { 'base.yaml': 'pandora: 1\n' }, r = runCode([one('a.yaml', 'extends: base.yaml\n'), one('b.yaml', 'extends: base.yaml\n'), one('c.yaml', 'values:\n  m: 1\n')], {}, broken);
+  const broken = { 'base.yaml': 'aureliano: 1\n' }, r = runCode([one('a.yaml', 'extends: base.yaml\n'), one('b.yaml', 'extends: base.yaml\n'), one('c.yaml', 'values:\n  m: 1\n')], {}, broken);
   assert.deepEqual([r.look, r.errors.length, r.uses, r.files.map((f) => f.defs.length)], [null, 1, ['base.yaml'], [0, 0, 1]], 'one mistake is said once');
   assert.deepEqual(compile(blank('looks/Été 2.yaml')).preset.name, 'looks-ete-2');
 });

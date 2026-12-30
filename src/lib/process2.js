@@ -354,7 +354,7 @@ vec4 curve(int row, float v) {
 
 float shoulder(float v, float white) { return v > GREY ? GREY + (1.0 - GREY) * bend(min((v - GREY) / (white - GREY), 1.0), (white - GREY) / (1.0 - GREY)) : v; }
 // Light from a sensor is flat; this curve was fitted to files from seven cameras: to how
-// Pandora showed them before 0.11, and to macOS and the cameras' own JPEGs. Each colour
+// Diego Studio showed them before 0.11, and to macOS and the cameras' own JPEGs. Each colour
 // gets its own, as in a camera: that gives reds their depth. Not u_plain: RAW as it was
 // before 0.11, for the edits made then. None of that may change.
 float develop(float v) {

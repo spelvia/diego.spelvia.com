@@ -39,7 +39,7 @@ test.describe('a newcomer', () => {
     const b = await app.box(COMPARE); await app.click(b.x + b.width / 2, b.y + b.height / 2);
     assert.ok(await has(`${COMPARE}.on`), 'before and after is on'); await sleep(300); await shot(`tour-3-${width}`);
     await at('Save the result'); assert.equal(await has(`${COMPARE}.on`), false, 'and off again'); await beside(width > 820 ? 'nav .solid' : '#tab-export'); await shot(`tour-4-${width}`);
-    await page.click('Done'); assert.equal(await has('.tour'), false); assert.equal(await stored('pandora.tour'), 'done');
+    await page.click('Done'); assert.equal(await has('.tour'), false); assert.equal(await stored('diego.tour'), 'done');
     // Once is enough, for each mode.
     await reopen(); await page.wait("!!document.querySelector('.frame canvas')", 'the photo'); await sleep(500); assert.equal(await has('.tour'), false);
     const ide = () => (width > 820 ? page.click('IDE') : page.eval("document.getElementById('tab-ide').click()"));
@@ -69,7 +69,7 @@ test.describe('a newcomer', () => {
     await page.click('Crop'); await page.wait("[...document.querySelectorAll('.tour button')].some((b) => b.textContent === 'Show me where')");
     await page.click('Show me where'); await at('Move a slider'); await beside(SLIDER);
     await slide('shadows', 30); await at('See what you changed');
-    await page.eval("document.querySelector('.tour').focus()"); await key('Escape'); assert.equal(await has('.tour'), false); assert.equal(await stored('pandora.tour'), 'done');
+    await page.eval("document.querySelector('.tour').focus()"); await key('Escape'); assert.equal(await has('.tour'), false); assert.equal(await stored('diego.tour'), 'done');
     await reopen(); await sleep(800); assert.equal(await has('.tour'), false);
   });
 });
@@ -77,7 +77,7 @@ test.describe('a newcomer', () => {
 test('settings: themes, text, reset, and the tour again', async ({ app, page: view }) => {
   const { page, has, shot, pw, at, key, stored } = kit({ app, page: view }), { open, photo, reopen, slide, mean } = app;
   assert.equal(await has('.tour'), false);
-  const settings = async () => { await page.click('Pandora settings', 'nav'); await page.wait("!!document.querySelector('dialog[open]')"); };
+  const settings = async () => { await page.click('Diego Studio settings', 'nav'); await page.wait("!!document.querySelector('dialog[open]')"); };
   const theme = (k) => pw.locator(`dialog input[value=${k}]`).check({ force: true });
   const colour = (sel = 'body') => page.eval(`getComputedStyle(document.querySelector(${JSON.stringify(sel)})).backgroundColor`);
   const paper = await colour();
@@ -107,12 +107,12 @@ test('settings: themes, text, reset, and the tour again', async ({ app, page: vi
   }
   await pw.setViewportSize({ width: 1280, height: 800 }); await page.settle();
   // Reset: the settings go, the work stays.
-  assert.equal(await stored('pandora.metadata'), 'all');
-  const kept = await stored('pandora.examples');
-  await settings(); await page.click('Reset settings', 'dialog'); await page.click('Cancel', 'dialog'); assert.equal(await stored('pandora.text'), 'large');
+  assert.equal(await stored('diego.metadata'), 'all');
+  const kept = await stored('diego.examples');
+  await settings(); await page.click('Reset settings', 'dialog'); await page.click('Cancel', 'dialog'); assert.equal(await stored('diego.text'), 'large');
   await page.click('Reset settings', 'dialog'); await page.click('Yes, reset settings', 'dialog'); await page.settle();
-  assert.deepEqual(await Promise.all(['pandora.theme', 'pandora.text', 'pandora.dots', 'pandora.metadata', 'pandora.manifest'].map(stored)), [null, null, null, 'strip', '']);
-  assert.equal(await colour(), paper); assert.equal(await app.value('exposure'), 20); assert.equal(await stored('pandora.examples'), kept);
+  assert.deepEqual(await Promise.all(['diego.theme', 'diego.text', 'diego.dots', 'diego.metadata', 'diego.manifest'].map(stored)), [null, null, null, 'strip', '']);
+  assert.equal(await colour(), paper); assert.equal(await app.value('exposure'), 20); assert.equal(await stored('diego.examples'), kept);
   await page.click('Show the tour again', 'dialog'); await at('Move a slider'); await key('Escape'); assert.equal(await has('.tour'), false, 'the card has the focus');
   await settings(); await page.click('Tour of IDE mode', 'dialog'); await at('A look is a file'); assert.ok(await has('.app.ide')); await page.click('Skip the tour');
   app.noErrors();

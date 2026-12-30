@@ -82,7 +82,7 @@ export const BUILT_IN = [
 
 // ---- your presets ---------------------------------------------------------
 
-const KEY = 'pandora.presets';
+const KEY = 'diego.presets';
 export const MAX_PRESETS = 200;
 export const cleanName = (v) => String(v ?? '').normalize('NFKC').replace(/[\p{C}]/gu, '').trim().slice(0, 40);
 
@@ -107,7 +107,7 @@ export function mergePresets(list, added) {
 }
 
 // Copied settings: a look without a name, for pasting onto another photo.
-const COPIED = 'pandora.copied';
+const COPIED = 'diego.copied';
 export function loadCopied(storage) {
   try { const v = JSON.parse(storage.getItem(COPIED)); return v ? cleanLook(v) : null; } catch { return null; }
 }
@@ -115,9 +115,10 @@ export function storeCopied(storage, look) {
   try { storage.setItem(COPIED, JSON.stringify(cleanLook(look))); } catch { /* still works on this page */ }
 }
 
-export const presetFile = (list) => JSON.stringify({ app: 'pandora', version: 1, presets: cleanList(list) }, null, 2);
+const APP = 'diego-studio';
+export const presetFile = (list) => JSON.stringify({ app: APP, version: 1, presets: cleanList(list) }, null, 2);
 
-// ---- import: Pandora .json and Lightroom .xmp -------------------------------
+// ---- import: our own .json and Lightroom .xmp -------------------------------
 
 // Lightroom setting -> our slider. The scales are close, not identical.
 const LIGHTROOM = {
@@ -191,8 +192,10 @@ export async function readPresetFile(file) {
   const text = await file.text();
   if (/\.xmp$/i.test(file.name)) return readXmp(text, file.name.replace(/\.[^.]*$/, ''));
   let data;
-  try { data = JSON.parse(text); } catch { throw new Error('Not a preset file. Use a Pandora .json or a Lightroom .xmp.'); }
-  const presets = data?.app === 'pandora' ? cleanList(data.presets) : [];
+  try { data = JSON.parse(text); } catch { throw new Error('Not a preset file. Use a Diego Studio .json or a Lightroom .xmp.'); }
+  // The app was called Pandora before. Like its other files, these are not read, and only the name has to change.
+  if (data?.app === 'pandora') throw new Error(`These presets are from Pandora, which is now Diego Studio. Change "app": "pandora" to "app": "${APP}" at the top of the file. The rest can stay as it is.`);
+  const presets = data?.app === APP ? cleanList(data.presets) : [];
   if (!presets.length) throw new Error('No presets found in that file.');
   return { presets, skipped: [] };
 }

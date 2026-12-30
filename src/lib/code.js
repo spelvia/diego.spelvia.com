@@ -283,7 +283,7 @@ export async function refit(edits, file, shelf, maxTex, from) {
 
 // ---- your files -----------------------------------------------------------------
 
-const KEY = 'pandora.files';
+const KEY = 'diego.files';
 export function cleanFiles(v) {
   const out = {};
   for (const [k, t] of Object.entries(v && typeof v === 'object' && !Array.isArray(v) ? v : {}).slice(0, MAX_FILES)) {

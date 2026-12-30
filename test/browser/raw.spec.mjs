@@ -86,7 +86,7 @@ inApp('RAW edits from before', async ({ app }) => {
   const settled = async () => { await page.settle(); await page.wait(ready, 'the photo'); };
   const png = async () => { const name = `raw-${++count}`; await settled(); await page.click('Export'); await page.click('PNG'); await setText('.suffixed input', name); const out = Buffer.from(await save(`${name}.png`)); await page.click('Edit'); return out; };
   /** What is stored of the photo, after `change` (a text of code) is done to it. */
-  const stored = (change = '') => page.eval(`(async () => { const db = await new Promise((r) => { const q = indexedDB.open('pandora'); q.onsuccess = () => r(q.result); }), t = db.transaction('photos', 'readwrite'), s = t.objectStore('photos');
+  const stored = (change = '') => page.eval(`(async () => { const db = await new Promise((r) => { const q = indexedDB.open('diego'); q.onsuccess = () => r(q.result); }), t = db.transaction('photos', 'readwrite'), s = t.objectStore('photos');
     const [p] = await new Promise((r) => { const q = s.getAll(); q.onsuccess = () => r(q.result); }); const e = p.edits; ${change}; s.put(p); await new Promise((r) => { t.oncomplete = r; }); db.close(); return { develop: e.develop, process: e.adj.process, highlights: e.adj.highlights }; })()`);
   const manifest = async (name) => { const f = join(tmp, `${name}.yaml`); await setText('.suffixed input', name); await page.click('Save manifest'); return soon(() => readFileSync(f, 'utf8')); };
   const use = async (name) => { await page.files('input[accept*=".dng"]', [join(tmp, `${name}.yaml`)]); await soon(async () => assert.match(await status(), /is on the photo now/)); await settled(); };

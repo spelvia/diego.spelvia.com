@@ -5,7 +5,7 @@ description: Every part of a manifest, the Aureliano file of the kind Edit, with
 
 # Edit, called a manifest
 
-A manifest holds everything that was done to one photo, so the same picture can be made again. Pandora writes it, and you seldom need to change it.
+A manifest holds everything that was done to one photo, so the same picture can be made again. Diego Studio writes it, and you seldom need to change it.
 
 In the file the kind is `Edit`. Everywhere else in this manual it is called a manifest. A [preset](/files/preset) is a recipe for any photo, and a manifest is about one finished picture. So it has plain numbers and no `values`.
 
@@ -46,7 +46,7 @@ kind: Edit
 metadata:
   name: harbour
 spec:
-  engine: "0.15.0"
+  engine: "0.18.0"
   process: 2
   photo:
     file: harbour.jpg

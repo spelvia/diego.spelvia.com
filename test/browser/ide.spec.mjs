@@ -269,7 +269,7 @@ test('ide', async ({ app }) => {
 
   await step('delete your files', async () => {
     for (const p of ['evening.yaml', 'looks/mine.yaml', ...Object.keys(SOME_FILES)]) { await go(p); await page.click('Delete'); await page.settle(); }
-    assert.equal(await page.eval("Object.keys(JSON.parse(localStorage.getItem('pandora.files'))).length"), 0);
+    assert.equal(await page.eval("Object.keys(JSON.parse(localStorage.getItem('diego.files'))).length"), 0);
     await page.eval("document.querySelector('.tab .open').click()"); await page.settle();
     while (await page.eval("[...document.querySelectorAll('.tab .open')].filter((b) => /on this photo/.test(b.title)).length") > 1) { await page.eval("[...document.querySelectorAll('.tab .open')].findLast((b) => /on this photo/.test(b.title)).click()"); await page.settle(); await page.click('Take off'); await page.settle(); }
   });
@@ -291,7 +291,7 @@ test('ide', async ({ app }) => {
     await page.eval("window.__timer = window.setTimeout; window.setTimeout = (f, ms, ...a) => (ms === 600 ? 1e9 : window.__timer(f, ms, ...a))");
     await focus(); await insert('# last');
     await page.eval("Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState");
-    const stored = () => page.eval(`new Promise((ok, no) => { const o = indexedDB.open('pandora'); o.onerror = no; o.onsuccess = () => { const q = o.result.transaction('photos').objectStore('photos').getAll(); q.onsuccess = () => { o.result.close(); ok(q.result.map((p) => (p.edits?.code?.files ?? []).map((f) => f.text).join()).join()); }; }; })`);
+    const stored = () => page.eval(`new Promise((ok, no) => { const o = indexedDB.open('diego'); o.onerror = no; o.onsuccess = () => { const q = o.result.transaction('photos').objectStore('photos').getAll(); q.onsuccess = () => { o.result.close(); ok(q.result.map((p) => (p.edits?.code?.files ?? []).map((f) => f.text).join()).join()); }; }; })`);
     await soon(async () => assert.ok((await stored()).includes('# last')));
     await page.eval('window.setTimeout = window.__timer');
     await page.click('Undo');

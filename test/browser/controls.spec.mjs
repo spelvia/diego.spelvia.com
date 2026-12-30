@@ -122,7 +122,7 @@ test('controls', async ({ app }) => {
     const keep = async (preset, name) => { await page.click('Classic', '.tabs'); await page.click(preset); await page.click('Save as preset'); await sleep(80); await setText('.name input', name); await page.click('Save'); await sleep(120); };
     await keep('Warm', 'Mine'); await keep('Cool', 'Second'); await keep('Matte', 'Mine'); await soon(async () => assert.match(await status(), /"Mine" updated/));
     assert.deepEqual((await names()).sort(), ['Mine', 'None', 'Second']);
-    await page.click('Export all'); const path = join(tmp, 'pandora-presets.json'); for (let i = 0; i < 50 && !existsSync(path); i++) await sleep(100); await sleep(100);
+    await page.click('Export all'); const path = join(tmp, 'diego-presets.json'); for (let i = 0; i < 50 && !existsSync(path); i++) await sleep(100); await sleep(100);
     const saved = JSON.parse(readFileSync(path, 'utf8')); assert.equal(saved.presets.find((p) => p.name === 'Mine').look.fade, 45);
     page.accept = false; await page.click('Mine'); await page.click('Delete selected'); await sleep(100); assert.ok((await names()).includes('Mine'), 'refusing keeps it');
     page.accept = true; await page.click('Delete selected'); await sleep(100); assert.deepEqual((await names()).sort(), ['None', 'Second']);
@@ -198,7 +198,7 @@ test('controls', async ({ app }) => {
     assert.deepEqual(wrong, [], `untouched: ${text(zero)}`);
     for (const [id, v] of [['clarity', 60], ['texture', 40], ['dehaze', 40], ['noise', 50], ['noiseColour', 50]]) await slide(id, v);
     const preview = await now(); await page.click('Export'); await page.click('PNG');
-    const out = stats(await colours(Buffer.from(await save('detail-pandora.png')).toString('base64'), points));
+    const out = stats(await colours(Buffer.from(await save('detail-diego.png')).toString('base64'), points));
     for (const k of Object.keys(out)) assert.ok(Math.abs(out[k] - preview[k]) < Math.max(2.5, preview[k] * 0.06), `export ${text(out)}, preview ${text(preview)}`);
   });
   await open(photo);

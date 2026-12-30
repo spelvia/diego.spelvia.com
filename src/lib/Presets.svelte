@@ -16,7 +16,7 @@
   onMount(() => {
     mine = loadPresets(localStorage);
     // Another tab may have changed them.
-    const sync = (e) => { if (e.key === 'pandora.presets') mine = loadPresets(localStorage); };
+    const sync = (e) => { if (e.key === 'diego.presets') mine = loadPresets(localStorage); };
     addEventListener('storage', sync);
     return () => removeEventListener('storage', sync);
   });
@@ -102,7 +102,7 @@
   {#if !mine.length}<p class="fine">Save your current edits as a preset, or import a Lightroom .xmp file.</p>{/if}
   <div class="links">
     <button class="link" onclick={() => fileInput.click()}>Import</button>
-    <button class="link" disabled={!mine.length} onclick={() => download(new Blob([presetFile(mine)], { type: 'application/json' }), 'pandora-presets.json')}>Export all</button>
+    <button class="link" disabled={!mine.length} onclick={() => download(new Blob([presetFile(mine)], { type: 'application/json' }), 'diego-presets.json')}>Export all</button>
     <button class="link" disabled={!mine.some((p) => p.name === current)} onclick={remove}>Delete selected</button>
   </div>
 {/if}

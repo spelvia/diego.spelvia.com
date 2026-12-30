@@ -175,19 +175,19 @@
     const fresh = maxTex && hasStorage() && wantsTour(localStorage); // before anything is stored
     if (hasStorage()) ui = loadUi(localStorage);
     try {
-      const m = localStorage.getItem('pandora.metadata');
+      const m = localStorage.getItem('diego.metadata');
       if (META.some(([k]) => k === m)) metaMode = m;
-      storing = localStorage.getItem('pandora.manifest') === 'on';
-      const s = localStorage.getItem('pandora.sort');
+      storing = localStorage.getItem('diego.manifest') === 'on';
+      const s = localStorage.getItem('diego.sort');
       if (SORTS.some(([k]) => k === s)) sort = s;
     } catch { /* storage blocked */ }
-    try { ide = localStorage.getItem('pandora.mode') === 'ide'; vim = localStorage.getItem('pandora.vim') === 'on'; } catch { /* storage blocked */ }
+    try { ide = localStorage.getItem('diego.mode') === 'ide'; vim = localStorage.getItem('diego.vim') === 'on'; } catch { /* storage blocked */ }
     files = loadFiles(localStorage);
     work = { ...work, ...loadWork(localStorage) };
     copied = loadCopied(localStorage);
     // Resolves once the offline copy is saved (see main.js).
     navigator.serviceWorker?.ready.then(() => (offline = true));
-    if (!maxTex) glError = 'This browser has no WebGL 2, which Pandora needs. Try a current Safari, Firefox or Chrome.';
+    if (!maxTex) glError = 'This browser has no WebGL 2, which Diego Studio needs. Try a current Safari, Firefox or Chrome.';
     openLibrary().then(() => { if (fresh && !glError) startTour(false); });
     measure();
     return () => { mq.removeEventListener('change', onWidth); evening.removeEventListener('change', onNight); renderer?.destroy(); proxy?.destroy(); img?.bitmap.close(); };
@@ -323,7 +323,7 @@
 
   /** Once: examples that a file or a photo is built on become your files. The app no longer has them. */
   async function keepExamples() {
-    const KEY = 'pandora.examples';
+    const KEY = 'diego.examples';
     let said = '';
     try {
       if (localStorage.getItem(KEY)) return '';
@@ -474,7 +474,7 @@
     proxy?.destroy();
     img = loaded;
     proxy = small;
-    outName = edits?.outName || `${loaded.name}-pandora`;
+    outName = edits?.outName || `${loaded.name}-diego`;
     applied = edits?.applied ?? null;
     code = edits?.code ?? null;
     facts = known;
@@ -622,7 +622,7 @@
     const how = { get: readAny, settings: settings(), maxTex, onprogress: (done) => (task = { ...task, done }), stopped: () => !!task.stopping, onsmaller: () => { smaller++; } };
     try {
       if (share || list.length === 1) failed = await exportEach(list, { ...how, keep: (stem, ext, blob) => { files.push(new File([blob], `${stem}.${ext}`, { type: blob.type })); } });
-      else ({ failed, zips } = await exportZips(list, { ...how, limit: (narrow ? 200 : 800) * 1e6, onzip: (blob, n) => download(blob, n === 1 ? 'pandora-photos.zip' : `pandora-photos-${n}.zip`) }));
+      else ({ failed, zips } = await exportZips(list, { ...how, limit: (narrow ? 200 : 800) * 1e6, onzip: (blob, n) => download(blob, n === 1 ? 'diego-photos.zip' : `diego-photos-${n}.zip`) }));
     } catch (e) { failed = [['Export', e?.message || 'It failed.']]; }
     const stopped = task.stopping;
     task = null;
@@ -687,7 +687,7 @@
 
   function setSort(by) {
     sort = by;
-    try { localStorage.setItem('pandora.sort', by); } catch { /* storage blocked */ }
+    try { localStorage.setItem('diego.sort', by); } catch { /* storage blocked */ }
     findDates();
   }
   // Photos added before dates were noted.
@@ -1070,7 +1070,7 @@
     if (on) { setTab('edit'); grid = false; } else commit();
     ide = on;
     if (first) startTour(true);
-    try { localStorage.setItem('pandora.mode', on ? 'ide' : 'manual'); } catch { /* storage blocked */ }
+    try { localStorage.setItem('diego.mode', on ? 'ide' : 'manual'); } catch { /* storage blocked */ }
   }
 
   let typing = 0, joins = false;
@@ -1230,7 +1230,7 @@
     busy = true;
     error = notice = '';
     try {
-      const { file } = session, { w, h } = img.original, stem = outputName(outName) || `${img.name}-pandora`;
+      const { file } = session, { w, h } = img.original, stem = outputName(outName) || `${img.name}-diego`;
       const photo = { name: file.name || 'photo', bytes: await file.arrayBuffer(), format: img.format, w, h, wide: (img.bitmap.space ?? 'srgb') !== 'srgb', facts };
       const { text, left } = await manifestOf({ adj: $state.snapshot(adj), develop, geo: $state.snapshot(geo), masks, spots, code }, photo, settings(), stem);
       download(new Blob([text], { type: 'application/yaml' }), `${stem}.yaml`);
@@ -1279,7 +1279,7 @@
   }
   function setVim(on) {
     vim = on;
-    try { localStorage.setItem('pandora.vim', on ? 'on' : ''); } catch { /* storage blocked */ }
+    try { localStorage.setItem('diego.vim', on ? 'on' : ''); } catch { /* storage blocked */ }
   }
   const MAX_GIVEN = 100; // as many as Your files can hold
   const isCode = (f) => /\.ya?ml$/i.test(f.name);
@@ -1298,12 +1298,12 @@
 
   function setStoring(on) {
     storing = on;
-    try { localStorage.setItem('pandora.manifest', on ? 'on' : ''); } catch { /* storage blocked */ }
+    try { localStorage.setItem('diego.manifest', on ? 'on' : ''); } catch { /* storage blocked */ }
   }
   const useStored = () => useManifest(session.file.name, img.manifest, true);
   function setMetaMode(m) {
     metaMode = m;
-    try { localStorage.setItem('pandora.metadata', m); } catch { /* storage blocked */ }
+    try { localStorage.setItem('diego.metadata', m); } catch { /* storage blocked */ }
   }
 
   function transform(fn) {
@@ -1461,7 +1461,7 @@
     busy = true;
     error = notice = '';
     try {
-      const edits = { adj: $state.snapshot(adj), develop, geo: $state.snapshot(geo), masks, spots, code }, how = settings(), stem = outputName(outName) || `${img.name}-pandora`;
+      const edits = { adj: $state.snapshot(adj), develop, geo: $state.snapshot(geo), masks, spots, code }, how = settings(), stem = outputName(outName) || `${img.name}-diego`;
       const own = how.store ? await manifestFor(session.file, session.file.name, img, facts, edits, how, stem) : null;
       const { blob, ext, kept: held, smaller } = await exportPhoto(img, edits, { ...how, manifest: own?.text });
       const kept = ({ none: ' This photo had no metadata to keep.', location: ' It includes the location.' }[held] ?? '') + (own ? ` Its manifest is in it.${own.left.map((l) => ` ${l}`).join('')}` : '');
@@ -1580,7 +1580,7 @@
       ]],
       ['Help', [
         { label: 'Settings…', run: () => (options = true) }, { label: 'Shortcuts', note: '?', run: () => (help = true) }, { label: 'Show the tour', run: () => startTour(false), off: busy || !!task || !!glError }, null,
-        { label: 'How to use Pandora', href: 'https://docs.pandora.spelvia.com/' }, { label: 'Aureliano file reference', href: 'https://docs.pandora.spelvia.com/ide/reference' }, { label: 'Open-source licences', href: '/licenses.txt' },
+        { label: 'How to use Diego Studio', href: 'https://docs.diego.spelvia.com/' }, { label: 'Aureliano file reference', href: 'https://docs.diego.spelvia.com/ide/reference' }, { label: 'Open-source licences', href: '/licenses.txt' },
       ]],
     ];
   });
@@ -1667,8 +1667,8 @@
   /** Another browser tab stored something. The open tabs are each window's own. */
   function onStorage(e) {
     if (LOOK_KEYS.includes(e.key)) { ui = loadUi(localStorage); showUi(ui); }
-    else if (e.key === 'pandora.copied') copied = loadCopied(localStorage);
-    else if (e.key === 'pandora.files') files = loadFiles(localStorage);
+    else if (e.key === 'diego.copied') copied = loadCopied(localStorage);
+    else if (e.key === 'diego.files') files = loadFiles(localStorage);
     else if (e.key === TABS_KEY && !work.unkept) work = { ...work, drafts: loadWork(localStorage).drafts };
   }
 
@@ -1764,18 +1764,18 @@
   <div class="top">
   <header>
     <div class="brand">
-      <span class="wordmark">Pandora</span>
+      <span class="wordmark">Diego Studio</span>
       {#if !narrow}<Menus {menus} onpicked={() => workbench?.refocus()} />{/if}
     </div>
     <button class="command wide-only" onclick={() => (palette = true)} title={`Go to a file or command (${MOD}+P)`} aria-label="Go to a file or command">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6" /><path d="m14.5 14.5 6 6" /></svg>
-      <span>{img && !grid ? `${img.name}.${img.ext ?? img.format}` : 'Pandora'}</span><small>{MOD}+P</small>
+      <span>{img && !grid ? `${img.name}.${img.ext ?? img.format}` : 'Diego Studio'}</span><small>{MOD}+P</small>
     </button>
     <nav aria-label="File">
       <button class="pill" onclick={() => fileInput.click()} disabled={busy} title={`Open photos (${MOD}+O)`}>Open</button>
       <button class="pill ghost icon" onclick={back} disabled={!canBack} aria-label="Undo" title="Undo (Cmd/Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 3.5 9.5 8 14M4 9.5h10a5.5 5.5 0 0 1 0 11H9" /></svg></button>
       <button class="pill ghost icon" onclick={forward} disabled={!canForward} aria-label="Redo" title="Redo (Shift+Cmd/Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4.5 4.5L16 14M20 9.5H10a5.5 5.5 0 0 0 0 11h5" /></svg></button>
-      <button class="pill ghost icon" onclick={() => (options = true)} disabled={!!task} aria-label="Pandora settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M19 6h1M4 12h1M11 12h9M4 18h7M17 18h3" /><path d="M13 3.5h4v5h-4zM6 9.5h4v5H6zM12 15.5h4v5h-4z" /></svg></button>
+      <button class="pill ghost icon" onclick={() => (options = true)} disabled={!!task} aria-label="Diego Studio settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M19 6h1M4 12h1M11 12h9M4 18h7M17 18h3" /><path d="M13 3.5h4v5h-4zM6 9.5h4v5H6zM12 15.5h4v5h-4z" /></svg></button>
       <div class="modes wide-only" role="group" aria-label="Mode">
         <button class={{ on: !ide }} aria-pressed={!ide} disabled={!img || grid} onclick={() => setIde(false)} title="Edit with sliders (I)">Manual</button>
         <button class={{ on: ide }} aria-pressed={ide} disabled={!img || grid} onclick={() => setIde(true)} title="Edit as code (I)">IDE</button>
@@ -1794,7 +1794,7 @@
       {:else if !img}
         <div class="empty">
           <p class="kicker">Drop, paste or choose</p>
-          <h1>Open the box.<br />Nothing gets out.</h1>
+          <h1>Open a photo.<br />Nothing gets out.</h1>
           <p class="lede">Edit photos right in your browser. Your image is never uploaded: there is no server to send it to, and the page is not allowed to make network requests.</p>
           <button class="pill solid big" onclick={() => fileInput.click()} disabled={busy}>{busy ? 'Opening…' : 'Choose photos'}</button>
           {#if lastPhoto}
@@ -1894,8 +1894,8 @@
             <li>Export. The new file is made here and saved to your downloads.</li>
           </ol>
           {#if offline}<p class="fine">Ready offline: this page now opens without a connection.</p>{/if}
-          <p class="fine"><a href="https://docs.pandora.spelvia.com/" target="_blank" rel="noopener noreferrer">How to use Pandora</a></p>
-          <p class="fine"><a href="/licenses.txt">Open-source licences</a> &middot; Pandora {__VERSION__}</p>
+          <p class="fine"><a href="https://docs.diego.spelvia.com/" target="_blank" rel="noopener noreferrer">How to use Diego Studio</a></p>
+          <p class="fine"><a href="/licenses.txt">Open-source licences</a> &middot; Diego Studio {__VERSION__}</p>
         </div>
       {:else if ide}
         <Ide bind:this={workbench} bind:palette applied={codeFiles} locked={busy} {ran} {facts} stale={stale && !shaping} {narrow} bind:files bind:work bind:bar
@@ -2024,7 +2024,7 @@
           <label class="field">
             <span>File name</span>
             <span class="suffixed">
-              <input type="text" bind:value={outName} oninput={changed} maxlength="120" placeholder={`${img.name}-pandora`} autocomplete="off" autocapitalize="off" spellcheck="false" />
+              <input type="text" bind:value={outName} oninput={changed} maxlength="120" placeholder={`${img.name}-diego`} autocomplete="off" autocapitalize="off" spellcheck="false" />
               <span class="mono">.{FORMATS[format].ext}</span>
             </span>
           </label>

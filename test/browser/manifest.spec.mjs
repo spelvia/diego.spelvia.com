@@ -25,8 +25,8 @@ test('manifest', async ({ app }) => {
     await page.click('Edit'); await slide('exposure', 15); await slide('contrast', 20);
     await page.click('Crop'); await page.click('Rotate right'); await slide('angle', 4); await page.click('Edit');
     want = await see(); await shot('manifest-before');
-    text = await saved('my-photo-pandora.yaml'); made = join(tmp, 'my-photo-pandora.yaml');
-    assert.match(await status(), /^Saved my-photo-pandora\.yaml\.$/); await shot('manifest');
+    text = await saved('my-photo-diego.yaml'); made = join(tmp, 'my-photo-diego.yaml');
+    assert.match(await status(), /^Saved my-photo-diego\.yaml\.$/); await shot('manifest');
     for (const part of [/^kind: Edit$/m, /^ {2}heal:$/m, /turn: 90/, /straighten: 4\b/, /exposure: 15/, /contrast: 20/, /brush:/, /exposure: 60/, /width: 1200/]) assert.match(text, part);
     assert.ok(text.includes(await sha256(readFileSync(photo)))); assert.ok(!text.includes('Testcam'), 'no camera');
   });
@@ -36,7 +36,7 @@ test('manifest', async ({ app }) => {
     await pick(made); await soon(async () => assert.match(await status(), /is on the photo now/));
     assert.deepEqual([await value('exposure'), await value('contrast')], [15, 20]);
     assert.ok(far(await see(), want) <= 3, `off by ${far(await see(), want)}`);
-    assert.equal(await saved('my-photo-pandora.yaml'), text, 'saved again it is the same file');
+    assert.equal(await saved('my-photo-diego.yaml'), text, 'saved again it is the same file');
     await page.click('Edit'); await page.click('Undo'); assert.equal(await value('exposure'), 0); await page.click('Redo'); assert.equal(await value('exposure'), 15);
   });
 

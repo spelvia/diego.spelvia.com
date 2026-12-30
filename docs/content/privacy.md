@@ -3,7 +3,7 @@ sidebar_label: Privacy and security
 ---
 # Privacy and security
 
-Your photos stay on your device. This is how Pandora makes sure of that.
+Your photos stay on your device. This is how Diego Studio makes sure of that.
 
 - **The page has no network access.** The browser is told to block every request the page tries to make. Even a bug could not upload a photo that way.
 - **No tracking.** No analytics, no ads, no accounts, no cookies, nothing loaded from other companies.
@@ -24,8 +24,8 @@ A private window keeps nothing after you close it.
 
 ## Offline
 
-After the first visit Pandora also opens without a connection. Only the program itself is stored for that. When you are online, you get the newest version.
+After the first visit Diego Studio also opens without a connection. Only the program itself is stored for that. When you are online, you get the newest version.
 
 ## These pages
 
-This manual has its own address so that it cannot reach the photos that Pandora keeps.
+This manual has its own address so that it cannot reach the photos that Diego Studio keeps.

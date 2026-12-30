@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { outputName, sniff } from '../src/lib/image.js';
 import { buildLUT, cleanCurves, cleanPoints, interpolator, scaleCurves } from '../src/lib/curves.js';
-import { BUILT_IN, cleanLook, fromLightroom, loadPresets, mergePresets, NEUTRAL_LOOK, sameLook, scaleLook, storePresets } from '../src/lib/presets.js';
+import { BUILT_IN, cleanLook, fromLightroom, loadPresets, mergePresets, NEUTRAL_LOOK, presetFile, readPresetFile, sameLook, scaleLook, storePresets } from '../src/lib/presets.js';
 import { buildExif, describe, embedExif, parseTiff, readMetadata } from '../src/lib/metadata.js';
 import { cleanEdits } from '../src/lib/library.js';
 import { neutralise } from '../src/lib/white.js';
@@ -62,8 +62,16 @@ test('presets: amount scales, values are clamped, storage round-trips', () => {
   const back = loadPresets(storage);
   assert.equal(back.length, 1);
   assert.ok(sameLook(back[0].look, noir));
-  mem.set('pandora.presets', '{broken');
+  mem.set('diego.presets', '{broken');
   assert.deepEqual(loadPresets(storage), []);
+});
+
+test('a file with presets, and one from Pandora', async () => {
+  const text = presetFile([{ name: 'A', look: { ...NEUTRAL_LOOK, exposure: 5 } }]), named = (t) => Object.assign(new Blob([t]), { name: 'p.json' });
+  assert.equal((await readPresetFile(named(text))).presets[0].look.exposure, 5);
+  const old = text.replace('"app": "diego-studio"', '"app": "pandora"');
+  assert.notEqual(old, text);
+  await assert.rejects(readPresetFile(named(old)), /from Pandora, which is now Diego Studio\. Change "app": "pandora" to "app": "diego-studio"/);
 });
 
 test('Lightroom settings map to ours and report what was left out', () => {

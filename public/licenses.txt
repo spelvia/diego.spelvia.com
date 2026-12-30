@@ -1,4 +1,4 @@
-Pandora uses these open-source packages.
+Diego Studio uses these open-source packages.
 
 LibRaw (camera RAW decoding), Copyright (C) LibRaw LLC
   License: LGPL 2.1 or CDDL 1.0, at your choice. https://www.libraw.org/
@@ -7,7 +7,7 @@ libraw-wasm 1.6.0 (WebAssembly build of LibRaw), ISC License
   Source: https://github.com/ybouane/LibRaw-Wasm
   Served unmodified as libraw.wasm. In libraw.js, two uses of "new Function"
   are replaced with equivalent plain functions.
-Aureliano, MIT License. https://github.com/spelvia/aureliano
+Aureliano, Apache License 2.0. https://github.com/spelvia/aureliano
 yaml, ISC License, Copyright Eemeli Aro. https://github.com/eemeli/yaml
 Svelte, MIT License. https://github.com/sveltejs/svelte
 Instrument Serif and Fira Mono, SIL Open Font License 1.1. https://fontsource.org/

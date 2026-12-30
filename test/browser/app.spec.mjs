@@ -67,7 +67,7 @@ for (const PART of dir ? [0] : [1, 2]) test(`flows ${PART || 'with RAW files'}`,
 
   await step('autosave: edits survive a reload, removing deletes', async () => {
     const value = () => page.eval("document.querySelector('#exposure')?.value");
-    const saved = () => page.eval("new Promise((res) => { const r = indexedDB.open('pandora'); r.onsuccess = () => { const q = r.result.transaction('files').objectStore('files').count(); q.onsuccess = () => { r.result.close(); res(q.result); }; }; })");
+    const saved = () => page.eval("new Promise((res) => { const r = indexedDB.open('diego'); r.onsuccess = () => { const q = r.result.transaction('files').objectStore('files').count(); q.onsuccess = () => { r.result.close(); res(q.result); }; }; })");
     await slide('exposure', 40); await page.click('Crop'); await page.click('Rotate left', '.tools'); await page.click('Export');
     await setText('.suffixed input', 'kept name'); const before = await mean();
     page.dialogs.length = 0;
@@ -83,10 +83,10 @@ for (const PART of dir ? [0] : [1, 2]) test(`flows ${PART || 'with RAW files'}`,
     const after = await mean();
     assert.ok(before.every((v, i) => Math.abs(v - after[i]) < 1), `${before} vs ${after}`);
     // A photo that crashed the tab while opening is offered, not reopened.
-    await page.eval("localStorage.setItem('pandora.restoring', localStorage.getItem('pandora.open'))");
+    await page.eval("localStorage.setItem('diego.restoring', localStorage.getItem('diego.open'))");
     await page.goto(URL_); await page.wait("!!document.querySelector('.last')", 'offer to try again');
     await page.click('Try again'); await page.wait("!!document.querySelector('#exposure')", 'photo to come back');
-    assert.equal(await page.eval("localStorage.getItem('pandora.restoring')"), null);
+    assert.equal(await page.eval("localStorage.getItem('diego.restoring')"), null);
     // Turned off: nothing stored.
     await page.click('Export');
     await page.eval("document.querySelector('.keeps input').click()"); await sleep(300);
@@ -119,7 +119,7 @@ for (const PART of dir ? [0] : [1, 2]) test(`flows ${PART || 'with RAW files'}`,
     assert.match(await page.eval("document.querySelector('.tool-body .mono:not(span)').textContent"), /1200 × 800/);
     await press('c'); await page.click('1:1'); await press('Escape'); await page.click('Export'); await sleep(50);
     assert.match(await page.eval("document.querySelector('.tool-body .mono:not(span)').textContent"), /1200 × 800/, 'Esc drops the crop');
-    await press('?'); await sleep(100); await shot('shortcuts'); assert.match(await page.eval("document.querySelector('dialog form').textContent"), /Pandora \d+\.\d+\.\d+/); await page.click('Close'); await page.wait("!document.querySelector('dialog')", 'the list to close');
+    await press('?'); await sleep(100); await shot('shortcuts'); assert.match(await page.eval("document.querySelector('dialog form').textContent"), /Diego Studio \d+\.\d+\.\d+/); await page.click('Close'); await page.wait("!document.querySelector('dialog')", 'the list to close');
     await page.click('Edit'); await shot('edit');
   }, 2);
 
@@ -268,7 +268,7 @@ for (const PART of dir ? [0] : [1, 2]) test(`flows ${PART || 'with RAW files'}`,
 
   await step('export: file name and the three metadata choices', async () => {
     const field = '.suffixed input'; await page.click('Export');
-    assert.equal(await page.eval(`document.querySelector('${field}').value`), 'my-photo-pandora');
+    assert.equal(await page.eval(`document.querySelector('${field}').value`), 'my-photo-diego');
     await setText(field, 'Stripped / 1');
     assert.equal(readMetadata(await save('Stripped  1.jpg'), 'jpeg'), null);
     await page.click('Keep, no location'); await setText(field, 'no place');
