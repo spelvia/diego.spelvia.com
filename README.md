@@ -1,6 +1,8 @@
-# pandora.spelvia.com
+# Diego Studio
 
-A photo editor that runs entirely in the browser. Images never leave the device.
+A photo editor that runs entirely in the browser, at [diego.spelvia.com](https://diego.spelvia.com). Images never leave the device.
+
+Until 0.12.1 it was called Pandora, at pandora.spelvia.com. See [The old address](#the-old-address).
 
 Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (no server code).
 
@@ -45,7 +47,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 
 ## Docs
 
-[docs.pandora.spelvia.com](https://docs.pandora.spelvia.com) is a Docusaurus site in `docs/`, with its own packages and its own address, so its inline scripts stay away from the photos the app keeps. `pandora.spelvia.com/docs` forwards there. `test/docs.test.js` fails when it no longer matches the app.
+[docs.diego.spelvia.com](https://docs.diego.spelvia.com) is a Docusaurus site in `docs/`, with its own packages and its own address, so its inline scripts stay away from the photos the app keeps. `diego.spelvia.com/docs` forwards there. `test/docs.test.js` fails when it no longer matches the app.
 
 ```sh
 cd docs && npm ci --ignore-scripts && npm start
@@ -72,6 +74,14 @@ npm run build && npx wrangler dev   # serves dist/ with the production headers
 CI runs the unit and browser tests on every pull request (in Chrome), and again before a deploy. A failing test stops the deploy. Safari is not covered by CI.
 
 Push to `main` deploys (needs the `CLOUDFLARE_API_TOKEN` secret).
+
+## The old address
+
+A browser keeps the data of every address apart, so photos and edits from before stay at pandora.spelvia.com. That address keeps version 0.12.1, with a notice about the new one. It comes from the branch `pandora-old`. The manual at docs.pandora.spelvia.com only forwards, see `old/docs`.
+
+`.github/workflows/old-address.yml` puts both online. It is only ever started by hand, and only builds the one commit that is written in it.
+
+Files that start with `apiVersion: pandora/v1` are not read any more. The app says which word to change. Exports never take over a manifest that is stored in the photo they start from, also not one of Pandora.
 
 ## Versions
 

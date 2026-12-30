@@ -1,0 +1,13 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // The old address of the manual: every page forwards to the same page at docs.diego.spelvia.com.
+  // Only .github/workflows/old-address.yml puts it online.
+  "name": "pandora-docs",
+  "account_id": "91281a0ead04712425d78027b91e76b4",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./site", "not_found_handling": "none", "html_handling": "none" },
+  "routes": [
+    { "pattern": "docs.pandora.spelvia.com", "custom_domain": true }
+  ],
+  "workers_dev": false
+}
