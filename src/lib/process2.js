@@ -3,6 +3,7 @@
 // command draws with; test/browser/process2.spec.mjs keeps the two alike.
 import { boxMin, guided } from './local.js';
 import { COLOURS, ZONES, hueRgb } from './colour.js';
+import { BRADFORD, KELVIN, balance, cleanKelvin } from './kelvin.js';
 import { LIGHT_OF, lightOf } from '../raw/light.js';
 import { CHANNELS, LINE, LUT_SIZE, cleanCurves, interpolator } from './curves.js';
 
@@ -29,6 +30,7 @@ const whole = (m) => m.map((r) => r.map((v) => v / (r[0] + r[1] + r[2]))); // wh
 const LMS = whole(mul([[0.8189330101, 0.3618667424, -0.1288597137], [0.0329845436, 0.9293118715, 0.0361456387], [0.0482003018, 0.2643662691, 0.6338517070]], XYZ.wide));
 const LAB = [[0.2104542553, 0.7936177850, -0.0040720468], [1.9779984951, -2.4285922050, 0.4505937099], [0.0259040371, 0.7827717662, -0.8086757660]];
 const CONES = whole(mul([[0.401288, 0.650173, -0.051461], [-0.250268, 1.204414, 0.045854], [-0.002079, 0.048952, 0.953127]], XYZ.wide));
+const LAMP = whole(mul(BRADFORD, XYZ.wide)); // for white balance in Kelvin
 const between = (from, to) => mul(inverse(XYZ[to]), XYZ[from]);
 const LUMA = [0.2627002, 0.6779981, 0.0593017];
 const WARM = [0.063, -0.053, -0.92], PINK = [0.078, -0.042, 0.375];
@@ -74,11 +76,13 @@ export function cleanMaskLook(v) {
   for (const [z] of ZONES) if (!out[`grade${z}Sat`]) delete out[`grade${z}Hue`];
   const curves = cleanCurves(v?.curves);
   if (curves) out.curves = curves;
+  const kelvin = cleanKelvin(v?.kelvin);
+  if (kelvin) out.kelvin = kelvin;
   if (v?.process === 2) out.process = 2; // it comes from a file for process 2
   return out;
 }
 /** The same with everything it leaves alone, for writing it into a file. */
-export const wholeMaskLook = (look) => ({ ...Object.fromEntries(MASK_KEYS.map((k) => [k, 0])), ...look, curves: look.curves ?? Object.fromEntries(CHANNELS.map(([k]) => [k, LINE()])) });
+export const wholeMaskLook = (look) => ({ ...Object.fromEntries(MASK_KEYS.map((k) => [k, 0])), kelvin: KELVIN.rest, ...look, curves: look.curves ?? Object.fromEntries(CHANNELS.map(([k]) => [k, LINE()])) });
 
 export const WIDTH = 20; // texels per look: 18 of settings, 2 for the shape of a mask
 const num = (v, lo, hi) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : 0);
@@ -90,6 +94,7 @@ function settingsOf(look, out, at) {
     const s = num(look[`grade${z}Sat`], 0, 100) / 100, t = s ? tintOf(num(look[`grade${z}Hue`], 0, 360) % 360) : [0, 0];
     out.set([t[0] * s, t[1] * s, num(look[`grade${z}Lum`], -100, 100) / 400], at + 56 + i * 4);
   });
+  balance(look.kelvin).forEach((v, i) => (out[at + 59 + i * 4] = v)); // beside the grading, where there is room
 }
 const bent = (p) => p && !(p.length === 2 && String(p) === String(LINE()));
 
@@ -181,8 +186,8 @@ in vec2 v_uv;
 out vec4 o;
 
 const vec3 LUMA = ${vec(LUMA)}, WARM = ${vec(WARM)}, PINK = ${vec(PINK)};
-const mat3 LMS = ${glsl(LMS)}, LAB = ${glsl(LAB)}, CONES = ${glsl(CONES)};
-const mat3 LMS_BACK = ${glsl(inverse(LMS))}, LAB_BACK = ${glsl(inverse(LAB))}, CONES_BACK = ${glsl(inverse(CONES))};
+const mat3 LMS = ${glsl(LMS)}, LAB = ${glsl(LAB)}, CONES = ${glsl(CONES)}, LAMP = ${glsl(LAMP)};
+const mat3 LMS_BACK = ${glsl(inverse(LMS))}, LAB_BACK = ${glsl(inverse(LAB))}, CONES_BACK = ${glsl(inverse(CONES))}, LAMP_BACK = ${glsl(inverse(LAMP))};
 const mat3 TO_SRGB = ${glsl(between('wide', 'srgb'))}, FROM_SRGB = ${glsl(between('srgb', 'wide'))};
 const mat3 TO_RAW = ${glsl(between('wide', RAW))}, FROM_RAW = ${glsl(between(RAW, 'wide'))};
 const float PI = 3.14159265, GREY = 0.18, PIVOT = 0.461356;
@@ -211,6 +216,7 @@ vec4 S[18];
 #define noise S[4].z
 #define noiseColour S[4].w
 #define balance S[5].x
+#define kelvin vec3(S[14].w, S[15].w, S[16].w) // as stops for LAMP, see kelvin.js
 int curveOf[33];
 float curveShare[33];
 int curveCount = 0;
@@ -267,6 +273,7 @@ float gather(vec2 uv) {
   }
   if (u_masks > 0) {
     for (int k = 0; k < 14; k++) S[k] = clamp(S[k], -1.0, 1.0);
+    for (int k = 14; k < 17; k++) S[k].w = clamp(S[k].w, -4.0, 4.0);
     fade = max(fade, 0.0); S[4] = max(S[4], 0.0);
   }
   return shown;
@@ -488,6 +495,7 @@ void main() {
     vec2 q = (at - 0.5) * (u_size / max(u_size.x, u_size.y)) * 2.0;
     ev -= u_vignette * smoothstep(0.25, 1.35, length(q)) * (u_vignette > 0.0 ? 3.0 : 2.0);
   }
+  if (kelvin != vec3(0.0)) c = LAMP_BACK * (LAMP * c * exp2(kelvin));
   if (temperature != 0.0 || tint != 0.0) c = CONES_BACK * (CONES * c * exp2(temperature * WARM + tint * PINK));
   c *= exp2(ev);
 

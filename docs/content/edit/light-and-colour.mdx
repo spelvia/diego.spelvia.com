@@ -37,6 +37,7 @@ Click a number to type a value. Double-click a slider to reset it. The arrow key
 
 | Slider | What it does |
 | --- | --- |
+| Kelvin | The colour of the light that has to become white, see below. |
 | Temperature | From blue to yellow. |
 | Tint | From green to pink. |
 | Saturation | The strength of every colour. |
@@ -54,6 +55,12 @@ Click a number to type a value. Double-click a slider to reset it. The arrow key
   ]} />
 
 **Pick white balance** (`W`) sets temperature and tint for you: click something in the photo that should be grey.
+
+**Kelvin** works like the white balance of a camera. Set it to the light that still colours the photo: about 3000 for a lamp, 4000 for a white tube, 7500 for shade. That light then becomes white. A lower number makes the photo bluer, a higher one warmer.
+
+- 6500 is the photo as it opened, and changes nothing. It is not a number from your camera: a JPEG already got its white there, and a RAW photo starts with the white balance the camera chose.
+- It adds to Temperature and Tint. The white balance picker sets those two, and puts Kelvin back to 6500.
+- Photos you edited with the old processing do not have this slider, until you press **Use the new processing**.
 
 ## Effects
 

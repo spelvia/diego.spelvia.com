@@ -66,7 +66,7 @@ With `2`, 40 files and 32 masks fit on one photo.
 
 ## look
 
-Everything is optional. A setting you leave out is 0, or what the extended
+Everything is optional. A setting you leave out changes nothing, or is what the extended
 preset gives it.
 
 | Setting | Range |
@@ -81,6 +81,7 @@ preset gives it.
 | `fade` | 0 to 100 |
 | `temperature` | -100 to 100 |
 | `tint` | -100 to 100 |
+| `kelvin` | 2000 to 12000, 6500 when left out, see [white balance](#white-balance-in-kelvin) |
 | `saturation` | -100 to 100 |
 | `vibrance` | -100 to 100 |
 | `hue` | -100 to 100 |
@@ -114,6 +115,62 @@ look:
 ```
 
 A curve has 2 to 16 points, from left to right and at least 0.01 apart.
+
+### White balance in Kelvin
+
+`kelvin` is the colour of the light in the photo that has to become white, as on a
+camera. It works only with [process](#process) 2.
+
+```yaml
+process: 2
+look:
+  kelvin: 4000        # white under a lamp: the photo gets bluer
+```
+
+- 6500 is daylight, the white of a finished photo, and changes nothing. A lower number makes
+  the photo bluer, a higher one warmer.
+- The number is about the photo as it opens, not about the place where you took it. The
+  camera already made a white in a JPEG, and nobody can read from the picture which light
+  that was. So 4000 means: what still looks like light of 4000 K becomes white.
+- For a RAW photo it is the same: it starts with the white balance of the camera, and 6500
+  keeps that. What the camera chose is not shown as a number, because cameras store it in ways
+  that do not give one sure number of Kelvin.
+- It adds to `temperature` and `tint`, which work as before. `temperature` moves along nearly
+  the same colours: -100 is about 3650 K.
+- In a mask it adds to what the photo has, and 6500 leaves the area as it is.
+- From 5000 K it follows daylight (CIE), up to 4000 K a glowing body like a lamp, and between
+  them it goes from one to the other. The change is made to light, in the way of ICC
+  profiles (Bradford).
+
+### Film looks
+
+In `examples/film` are eight finished looks that feel like film. They are ordinary presets,
+so you can read them, change them and build on them:
+
+| File | What it looks like |
+| --- | --- |
+| `gentle.yaml` | Soft and light, with calm greens and warm skin. Good for people. |
+| `sunny.yaml` | Warm and full of colour, like prints of a summer holiday. |
+| `rich.yaml` | Deep colours, dark shadows and hardly any grain, like a slide on a screen. |
+| `overcast.yaml` | Cool greens in the shadows and quiet colours, for grey days and streets. |
+| `neon.yaml` | Blue shadows and glowing lights, for the city after dark. |
+| `old-print.yaml` | Faded and a little brown, like a print from an old album. |
+| `grey.yaml` | Black and white with many greys and fine grain. |
+| `grit.yaml` | Hard black and white with dark skies and strong grain. |
+
+```yaml
+extends: film/overcast.yaml
+values:
+  strength: 60        # 0 is nothing, 100 is all of it
+```
+
+- They bend the light at both ends with a curve, move some colours with `mixer`, colour dark
+  and bright places with `grading`, and add `grain`. All values are our own: no look is a
+  copy of a film you can buy.
+- They are made for [process](#process) 2.
+- `grain` is always the same for the same photo, and a part of the photo: a smaller copy has
+  the same grain, only smaller.
+- To use one in a part of the photo, copy its `values` and `look` into a mask.
 
 ## Masks
 
@@ -377,9 +434,10 @@ there. Pictures from last time are made again.
 
 | Key of a job | What it is |
 | --- | --- |
-| `use` | Presets, masks and geometries, by path, or as `file` with its `values`. Required. |
+| `use` | Presets, masks and geometries, by path, or as `file` with its `values`. Required, unless the job has a `blend`. |
 | `from` | The job it builds on. Without it: the photo. |
 | `when` | `true`, `false`, or a [formula](#formulas). When it is false the job does nothing, and the jobs on top of it get the picture it would have started from. |
+| `blend` | In place of `use`: [another picture on top](#two-pictures-in-one). |
 
 - `off: true` switches a job off by hand, and keeps its `when` for later.
 - `from` decides what comes first, not the place in the file. Jobs cannot go in a circle.
@@ -391,7 +449,8 @@ there. Pictures from last time are made again.
 - Masks are placed on the picture a job starts from.
 - Everything in a pipeline is drawn with [process 2](#process), also files that do not ask for it.
   Between jobs the picture keeps 16 bits and the wide colours of Rec. 2020.
-- A pipeline has at most 20 jobs and 20 outputs, and cannot use another pipeline.
+- A pipeline has at most 20 jobs, 8 of them with a `blend`, and 20 outputs, and cannot use
+  another pipeline.
 
 | Key of an output | What it is |
 | --- | --- |
@@ -409,6 +468,39 @@ you which jobs are in no picture; `run` skips those.
 `--only base` shows the picture after that job in place of the outputs, and can be given
 several times. `--manifests` writes a [manifest](#manifests) beside each picture, with every job
 that made it.
+
+### Two pictures in one
+
+A job with `blend` puts the picture of a second job on the one it starts from. Here the sky
+of a dark version goes on the ground of a bright one:
+
+```
+spec:
+  jobs:
+    bright:
+      use: [{ file: lighter.yaml, values: { light: 30 } }]
+    dark:
+      use: [{ file: lighter.yaml, values: { light: -40 } }]
+    both:
+      from: bright
+      blend:
+        with: dark
+        amount: 80
+        mask: masks/darken-sky.yaml
+```
+
+| Key of `blend` | What it is |
+| --- | --- |
+| `with` | The job whose picture goes on top, or `null` for the photo. Required, and not the same as `from`. |
+| `amount` | How much of it, 0 to 100. 100 if you leave it out, but then there has to be a `mask`. |
+| `mask` | Where: a file of `kind: Mask`, by path, or as `file` with its `values`. Only its shape and `invert` count, not its look. Without it: everywhere. |
+
+- Light is what is mixed, not the numbers in a file: 50 of black on white is half the light. The
+  result is between the two pictures, so nothing gets too bright.
+- Both pictures have the same size, or `run` stops and names both sizes. Turn and crop in a
+  job before both, or after the blend.
+- When `when` or `off` switches the job off, the jobs on top of it get the picture of `from`.
+- To do more to the result, make a job on top of it.
 
 ## Manifests
 
@@ -459,6 +551,30 @@ pandorabox reproduce new.jpg photo.jpg      # the finished photo, then the origi
 The manifest of a picture from a [pipeline](#pipelines) has `jobs` in place of `geometry`,
 `look` and `masks`: a list, from the photo to the picture, with those three in each job. Jobs that were
 off are not in it.
+
+Each job is on top of the one before it in the list. If not, it has a `from`: the name of an
+earlier job, or `null` for the photo. A [blend](#two-pictures-in-one) has its finished numbers:
+
+```
+spec:
+  jobs:
+    - name: "bright"
+      look:
+        exposure: 30
+    - name: "dark"
+      from: null
+      look:
+        exposure: -40
+    - name: "both"
+      from: "bright"
+      blend:
+        with: "dark"
+        amount: 80
+        mask:
+          linear:
+            from: [50%, 0%]
+            to: [50%, 45%]
+```
 
 ### How a RAW photo starts
 

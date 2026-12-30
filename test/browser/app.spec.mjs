@@ -39,7 +39,7 @@ for (const PART of dir ? [0] : [1, 2]) test(`flows ${PART || 'with RAW files'}`,
     await page.click('Presets'); await page.click('B&W', '.tabs'); await shot('previews');
     // Previews are drawn, differ from each other, and black and white ones are grey.
     const cells = await page.eval("[...document.querySelectorAll('.preset canvas')].map((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let r = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; b += d[i + 2]; } return [r * 4 / d.length, b * 4 / d.length]; })");
-    assert.equal(cells.length, 6); assert.ok(cells[0][0] > cells[0][1] + 5, `none keeps colour: ${cells[0]}`);
+    assert.equal(cells.length, 8); assert.ok(cells[0][0] > cells[0][1] + 5, `none keeps colour: ${cells[0]}`);
     assert.ok(Math.abs(cells[2][0] - cells[2][1]) < 2 && cells[2][0] > 5, `Noir is grey: ${cells[2]}`);
     await page.click('Noir'); await sleep(200);
     const m = await mean();

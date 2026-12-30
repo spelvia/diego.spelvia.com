@@ -5,7 +5,7 @@
   // The first tabs are the files applied to the open photo, presets in order, then masks. Other tabs
   // change the photo when it extends them and they are saved, or when applied to it.
   import { tick } from 'svelte';
-  import { MASK_SETTINGS, SETTINGS, rename } from '../engine/index.js';
+  import { MASK_SETTINGS, MORE_SETTINGS, SETTINGS, rename } from '../engine/index.js';
   import { MAX_TEXT, UNTITLED, blank, cleanPath, freeName, isGeometry, isLook, isMask, isPipeline, kindOf, loadFiles, mark, runCode, storeFiles } from './code.js';
   import { download } from './exporter.js';
   import { GEOMETRY, pathAt } from './editor.js';
@@ -49,9 +49,9 @@
     return { errors: [...errors, ...skipped], files: [] };
   });
   const defs = $derived(said.files.find((f) => f.file === current)?.defs ?? []);
-  const sets = $derived([...SETTINGS.map((s) => [s.key, s.path.join('.')]), ...['rgb', 'r', 'g', 'b'].map((c, i) => [`curves.${c}`, `curves.${['rgb', 'red', 'green', 'blue'][i]}`])].filter(([id]) => Object.hasOwn(ran.from, id))
-    .map(([id, name]) => ({ name, value: id.startsWith('curves.') ? '' : ran.look?.[id] ?? '', file: applied[ran.from[id]].file }))
-    .concat((ran.masks ?? []).flatMap((m) => MASK_SETTINGS.filter(({ key }) => m.adj[key]).map(({ key }) => ({ name: `${m.name}: ${key}`, value: m.adj[key], file: m.file }))))
+  const sets = $derived([...[...SETTINGS, ...MORE_SETTINGS].map((s) => [s.key, s.path.join('.')]), ...['rgb', 'r', 'g', 'b'].map((c, i) => [`curves.${c}`, `curves.${['rgb', 'red', 'green', 'blue'][i]}`])].filter(([id]) => Object.hasOwn(ran.from, id))
+    .map(([id, name]) => ({ name, value: id.startsWith('curves.') ? '' : ran.look?.[id] ?? MORE_SETTINGS.find((s) => s.key === id)?.rest ?? '', file: applied[ran.from[id]].file }))
+    .concat((ran.masks ?? []).flatMap((m) => [...MASK_SETTINGS, ...MORE_SETTINGS].filter(({ key }) => m.adj[key]).map(({ key }) => ({ name: `${m.name}: ${key}`, value: m.adj[key], file: m.file }))))
     .concat(GEOMETRY.filter(([, id]) => Object.hasOwn(ran.from, `geometry.${id}`)).map(([path, id]) => ({ name: path.join('.'), value: ran.geometry[id] ?? '', file: applied[ran.from[`geometry.${id}`]].file }))));
   const tabs = $derived([...new Set([...own.keys(), ...work.open.filter(exists)])]);
   const shelf = $derived([...new Set([...Object.keys(files), ...Object.keys(work.drafts)])].sort());
@@ -124,14 +124,6 @@
   /** From the canvas: a change to the pipeline in front, or another file to show. */
   export const change = (v, how) => { if (piping) edit(v, how); };
   export const open = (path) => go(path);
-  /** A pipeline from outside: one of your files, not something for the photo. */
-  export function add(path, text) {
-    let p = path;
-    for (let i = 2; exists(p); i++) p = path.replace(/(\.ya?ml)$/i, `-${i}$1`);
-    if (!store({ [p]: text })) return;
-    go(p);
-    onnotice(`Added ${p} to your files.`);
-  }
   function turn(from, to) {
     const h = history(), v = h[from].pop();
     if (v === undefined) return;
@@ -232,9 +224,9 @@
   }
   const shift = (by) => { onmove(current, by); work = { ...work, active: null, layer: current }; };
   async function load(e) {
-    const f = e.currentTarget.files[0];
+    const list = [...e.currentTarget.files];
     e.currentTarget.value = '';
-    if (f) { work = { ...work, active: null, layer: null }; await onimport(f); }
+    if (list.length) { work = { ...work, active: null, layer: null }; await onimport(list); }
   }
   /** :w, :q and so on. */
   function vimAct(what) {
@@ -274,7 +266,7 @@
 </script>
 
 <svelte:window onkeydowncapture={key} />
-<input bind:this={fileInput} class="visually-hidden" type="file" accept=".yaml,.yml" onchange={load} tabindex="-1" aria-hidden="true" />
+<input bind:this={fileInput} class="visually-hidden" type="file" multiple accept=".yaml,.yml" onchange={load} tabindex="-1" aria-hidden="true" />
 
 {#snippet row(p, name, depth = 0, number = 0)}
   <button class={['file', { on: p === current }]} style:padding-left={`${0.9 + depth * 0.8}rem`} aria-current={p === current ? 'true' : undefined} data-path={p} title={p} onclick={() => go(p)}>

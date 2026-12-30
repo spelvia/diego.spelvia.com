@@ -7,7 +7,7 @@
 // saved texts of that file the photo has had, so a newer one is not replaced unasked.
 // look, masks, geometry: the settings, the masks and the geometry of files when both sides last agreed. While a file has mistakes
 // the photo keeps that look.
-import { CURVES, LIMITS, SETTINGS, SHAPES, apply, compile, resolvePath, shapeValue, toName, update, write, writeMask } from '../engine/index.js';
+import { CURVES, LIMITS, MORE_SETTINGS, SETTINGS, SHAPES, apply, compile, resolvePath, shapeValue, toName, update, write, writeMask } from '../engine/index.js';
 import { cleanFlat, followFlat } from './geometry.js';
 import { MAX_MASKS, cleanMasks, maskAdj, mostMasks } from './masks.js';
 import { wholeMaskLook } from './process2.js';
@@ -143,6 +143,15 @@ export function followSliders(code, adj, photo, shelf) {
     const own = files.findIndex((f) => f.file === UNTITLED && isLook(f)), home = own < 0 ? files.findLastIndex(isLook) : own, changes = new Map();
     const change = (id) => { const i = r.from[id] ?? home; if (!changes.has(i)) changes.set(i, {}); return [changes.get(i), r.files[i].look]; };
     for (const { key } of SETTINGS) if (want[key] !== r.look[key]) change(key)[0][key] = want[key];
+    for (const { key, rest } of MORE_SETTINGS) {
+      if ((want[key] ?? rest) === (r.look[key] ?? rest)) continue;
+      // Only a file that asks for process 2 can have it.
+      if (r.from[key] === undefined && r.files[home].look?.process !== 2) {
+        const other = files.findLastIndex((f, i) => isLook(f) && r.files[i].look?.process === 2);
+        if (other < 0) return files.length < MOST ? followSliders({ ...code, files: [...files, presetFile({ ...NEUTRAL_LOOK, process: 2 }, '', files)] }, adj, photo, shelf) : null;
+        changes.set(other, { ...changes.get(other), [key]: want[key] ?? rest });
+      } else change(key)[0][key] = want[key] ?? rest;
+    }
     for (const c of Object.values(CURVES)) {
       if (points(want.curves?.[c]) === points(r.look.curves?.[c])) continue;
       const [to, now] = change(`curves.${c}`);

@@ -5,7 +5,7 @@ description: One photo through several jobs, drawn as boxes and lines.
 
 # Pipelines
 
-A pipeline takes one photo through several jobs. Each job starts from the photo, or from the finished picture of another job. That way one file can make a square for your phone and a large one for print.
+A pipeline takes one photo through several jobs. Each job starts from the photo, or from the finished picture of another job, or [puts two of them together](#two-pictures-in-one). That way one file can make a square for your phone and a large one for print.
 
 Choose **New** in the Explorer, then **Pipeline**. The pipeline view takes the place of the photo, and the file stays beside it.
 
@@ -36,6 +36,7 @@ spec:
 | Change its sliders | They are beside the large picture, for files that have [values](/ide/first-preset) |
 | Start from another job | Drag the dot on the left of a box to that job, or use **From** |
 | Add a job | Click the box it should start from, then **Add a job** |
+| Put two pictures together | Click the first box, then **Blend with** and the second one |
 | Try without a job | **Switch off**. The jobs after it get the picture from before it |
 | Take a job away | **Remove**. What followed it starts from the job before it |
 | Save one more picture | Click a job, then **Export from here** |
@@ -45,9 +46,47 @@ Everything you do here is written in the file, except where the boxes are. Undo 
 
 On a phone the jobs are a list. Tap one to open it.
 
+## Two pictures in one
+
+A blend puts the picture of one job on the picture of another, such as the sky of a dark version on a bright one:
+
+```yaml
+  jobs:
+    bright: { use: [bright.yaml] }
+    dark: { use: [dark.yaml] }
+    both:
+      from: bright
+      blend: { with: dark, amount: 80, mask: sky.yaml }
+```
+
+Its box has two dots: the upper one is the picture on top, the lower one the picture below. Click the box to change them.
+
+- **Amount** is how much of the picture on top you see, from 0 to 100.
+- **Mask** says where. Choose one of your mask files. Only its shape counts, not its look. Without one the blend is everywhere.
+- To swap the two, choose for one of them what the other has.
+- Both pictures need the same size. If they do not have it, the box says so. Turn or crop the photo before both jobs, or after the blend.
+- A pipeline has at most 8 blends.
+
+## Open a pipeline again
+
+Choose **Open** or **Import**, or drop the file on the page. It goes with your files, and any photo will do.
+
+- **Bring the files it uses along.** Pick or drop the pipeline together with its presets, masks and geometries, and each goes where the pipeline looks for it.
+- **If some are missing**, the pipeline view lists them. **Choose** each one, or drop them all on the page.
+- **Nothing of yours is replaced.** A pipeline with the name of another one gets a number, such as `two-sizes-2.yaml`. When it comes with a file that is different from yours, all of them go in a folder of their own.
+
+### From a manifest or a finished photo
+
+[Pandorabox](https://github.com/spelvia/pandorabox) can write a [manifest](/ide/reference#manifests) for a picture made by a pipeline, beside the picture or stored in it. Open that manifest here, or open the photo, go to **Export** and choose **Use the manifest in this photo**.
+
+You get the pipeline back in a folder of its own, with a file for every step that led to that picture. Formulas and values are gone: the files have the numbers that were used. It needs the original photo, so open that first if it is not in your library. What you did to that photo with the sliders stays.
+
+A manifest with healed spots or painted masks cannot become a pipeline, and neither can one of a RAW photo without [`develop: 2`](/ide/reference#how-a-raw-photo-starts). Pandora says so.
+
 ## Good to know
 
 - Jobs start from the original photo. What you did with the sliders in Manual, healed spots and painted masks are not in it.
+- A RAW photo that you edited before version 0.11 keeps its look in Manual, but a pipeline starts it the new way, as for every RAW photo. So the brightness can differ.
 - Crops belong to a job of their own. A mask in a later job is placed on the cropped picture.
 - `when` switches a job on for some photos only, such as `when: = photo.iso > 3200`.
 - A pipeline has at most 20 jobs and 20 pictures.

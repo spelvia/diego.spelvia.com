@@ -9,6 +9,7 @@
 
   // Typed values: anything that is not a number puts the old one back.
   function typed() {
+    if (field.value === show(value)) return; // a number from a file can be between the steps
     const text = field.value.trim().replace(',', '.').replace('\u2212', '-');
     const n = text === '' ? NaN : Number(text);
     if (Number.isFinite(n)) {

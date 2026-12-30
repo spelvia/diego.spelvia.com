@@ -5,7 +5,7 @@ description: Every part of a Pandora file of the kind Pipeline, with examples.
 
 # Pipeline
 
-A pipeline makes one or more finished pictures from one photo. It has jobs that use your other files, and each job can start from the finished picture of another.
+A pipeline makes one or more finished pictures from one photo. It has jobs that use your other files, and each job can start from the finished picture of another, or put two of them together.
 
 ## The smallest example
 
@@ -79,7 +79,8 @@ Names have small letters, numbers and dashes, at most 40. The name of an output 
 
 | Field | What goes in | Default | What it does |
 | --- | --- | --- | --- |
-| `use` | A list of 1 to 40 files | **Required** | The presets, masks and geometries of this job. |
+| `use` | A list of 1 to 40 files | **Required**, unless there is a `blend` | The presets, masks and geometries of this job. |
+| `blend` | [A blend](#a-blend) | None | In place of `use`: puts a second picture on the one the job starts from. At most 8 jobs have one. |
 | `from` | The name of another job | The photo | What the job starts from. This decides the order, not the place in the file. |
 | `when` | `true`, `false` or a [formula](/ide/reference#formulas) | `true` | When it is false, the job does nothing, and the next one gets the picture from before it. |
 | `off` | `true` or `false` | `false` | `true` switches the job off by hand. |
@@ -92,6 +93,34 @@ A path such as `sky.yaml` is enough. It starts from the folder of the pipeline. 
 | --- | --- | --- | --- |
 | `file` | A path | **Required** | Which file. |
 | `values` | Names and what they are set to | Those of the file | Moves the sliders of that file, such as `{ mood: 60 }`. |
+
+### A blend
+
+| Field | What goes in | Default | What it does |
+| --- | --- | --- | --- |
+| `with` | The name of a job, or `null` for the photo | **Required** | The picture that goes on top. Not the same as `from`. |
+| `amount` | A whole number, 0 to 100 | 100, if there is a `mask` | How much of it, in %. |
+| `mask` | A [mask](/files/mask), as a path or [with values](#a-file-in-use) | Everywhere | Where. Only its shape and `invert` count, not its look. |
+
+Here the sky comes from a blue version, and the ground from a warm one:
+
+```yaml title="two-moods.yaml"
+apiVersion: pandora/v1
+kind: Pipeline
+metadata:
+  name: two-moods
+spec:
+  jobs:
+    warm:
+      use: [evening.yaml]
+    blue:
+      use: [blue-hour.yaml]
+    both:
+      from: warm
+      blend: { with: blue, amount: 80, mask: sky.yaml }
+```
+
+Light is what is mixed, so the result is always between the two pictures. They need the same size. Turn or crop the photo before both jobs, or after the blend.
 
 ### An output
 
@@ -117,6 +146,8 @@ A path such as `sky.yaml` is enough. It starts from the folder of the pipeline. 
 
 Choose **IDE**, then **New**, then **Pipeline**. Jobs are boxes and `from` is the line between them. The files it uses have to be under **Your files**. [Pipelines](/ide/pipelines) shows what you can do there.
 
+To open one from a file, choose **Open** or **Import**, or drop it on the page, together with the files it uses. What is missing is listed, with a button to choose each file. Nothing you have is replaced. [A manifest](/files/manifest) of a pipeline, or a finished photo that holds one, opens as a pipeline too.
+
 ## In the terminal
 
 ```sh
@@ -140,5 +171,8 @@ The folder has to be there first. `--only` saves the picture after one job, to s
 - `"bits" is 8, or 16 for a PNG.` For 16 bits, add `format: png`.
 - `blue-hour.yaml: "mood" goes from 0 to 100.` A value is outside the range that its file allows.
 - `A pipeline cannot use another pipeline.` Copy the jobs into this one.
+- `A blend needs two pictures, but "from" and "with" are the same one.` Without `from` a job starts from the photo.
+- `A blend needs an "amount" from 0 to 100, a "mask", or both.` Say how much of the picture on top you want.
+- `evening.yaml: the mask of a blend is a file of "kind: Mask".` To change the look too, make a job of it.
 
 [Mistakes in any file](/files#mistakes-in-any-file) has the ones about names and spaces.

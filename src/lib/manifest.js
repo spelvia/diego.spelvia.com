@@ -8,6 +8,7 @@ import { cleanSpots } from './heal.js';
 import { sniff } from './image.js';
 import { MASK_NAMES, MASK_SIDE, cleanMasks, maskAdj } from './masks.js';
 import { developOf } from './library.js';
+import { pipelineOf } from './opening.js';
 import { cleanLook } from './presets.js';
 
 export const isManifest = (text) => /^kind:\s*['"]?Edit\b/m.test(text);
@@ -85,13 +86,16 @@ function work(strokes) {
 const MOST_WORK = 2e9; // seconds, where a file made to do harm would freeze the page
 
 const where = (e) => (e.line ? `${e.file}, line ${e.line}: ` : '');
-/** The text of a manifest -> { photo: { file, sha256 }, edits(w, h), settings(w, h) }. It and edits() throw an Error with what is wrong. */
+/**
+ * The text of a manifest -> { photo: { file, sha256 }, edits(w, h), settings(w, h) }, or for the picture of a
+ * pipeline { photo, develop, pipeline }: its files, see pipelineOf(). It and edits() throw an Error with what is wrong.
+ */
 export function openManifest(text, file) {
   if (text.length > MAX_MANIFEST) throw new Error(`${file} is too large for a manifest.`);
   const { manifest: m, errors } = readManifest(text, { file });
   if (!m) throw new Error(`${where(errors[0])}${errors[0].message}`);
-  // One look and one crop on top of each other is all this app has: not what a pipeline did.
-  if (m.jobs?.length) throw new Error(`${file} is of a picture from a pipeline. This app cannot open those yet. Open the pipeline's own file here, or make the picture again in a terminal: pandorabox reproduce ${file} ${m.photo.file}`);
+  // One look and one crop on top of each other is all that sliders have: not what a pipeline did.
+  if (m.jobs?.length) return { photo: m.photo, develop: m.develop === 2 ? 2 : 1, pipeline: pipelineOf(m, file) };
   const g = m.geometry, geo = toGeo(g);
   return {
     photo: m.photo,

@@ -1,0 +1,23 @@
+apiVersion: pandora/v1
+kind: Pipeline
+metadata:
+  name: together
+  description: Kelvin, also in a mask, two film looks and two blends.
+spec:
+  jobs:
+    lamp:
+      use: [lamp.yaml, lamplight.yaml]
+    film:
+      from: lamp
+      use: [{ file: neon.yaml, values: { strength: 70 } }]
+    grey:
+      use: [grit.yaml]
+    both:
+      from: film
+      blend: { with: grey, amount: 60, mask: spot.yaml }
+    end:
+      from: both
+      blend: { with: null, amount: 25 }
+  outputs:
+    lamp: { from: lamp, format: png }
+    end: { from: end, format: png }
