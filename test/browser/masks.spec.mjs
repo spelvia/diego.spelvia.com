@@ -89,7 +89,7 @@ test('masks', async ({ app }) => {
   await step('masks stay on the subject when the photo is turned and cropped', async () => {
     // The radial mask is at the left middle. A turn to the right puts it at the top middle.
     const lit = async (pts) => { const on = await read(pts); await chip('Turn off'); const off = await read(pts); await chip('Turn off'); return on.map((p, i) => lum(p) - lum(off[i])); };
-    await page.click('Crop'); await page.click('Rotate right'); await page.click('Masks'); let d = await lit([[0.47, 0.04], [0.04, 0.47], [0.47, 0.96]]);
+    await page.click('Crop'); await page.click('Rotate right'); await page.click('Masks'); let d = await lit([[0.45, 0.04], [0.04, 0.47], [0.47, 0.96]]); // beside the handle, not on it
     assert.ok(d[0] > 25 && Math.abs(d[1]) < 2 && Math.abs(d[2]) < 2, `turned ${d}`);
     const g = await box('[aria-label="Move the ellipse"]'), f = await box(); assert.ok(Math.abs(g.x + g.width / 2 - f.x - f.width / 2) < 2 && Math.abs(g.y + g.height / 2 - f.y - f.height * 0.05) < 3, 'the handle too');
     await page.click('Undo');

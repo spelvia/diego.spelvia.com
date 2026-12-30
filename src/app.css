@@ -61,7 +61,7 @@ header {
   border-bottom: 2px solid var(--ink);
 }
 .top { min-width: 0; }
-.moved { display: flex; align-items: center; justify-content: center; gap: 0.75rem; padding: 0.3rem 0.9rem; border-bottom: 1px solid var(--ink); font-size: 0.82rem; line-height: 1.35; }
+.moved { display: flex; align-items: center; justify-content: center; gap: 0.75rem; padding: 4px 0.9rem; border-bottom: 1px solid var(--ink); font-size: 0.82rem; line-height: 1.35; }
 .moved p { margin: 0; }
 .moved a { color: inherit; }
 .moved button { flex: none; min-width: 2rem; min-height: 2rem; padding: 0; border: 0; background: none; font-size: 1.2rem; line-height: 1; cursor: pointer; }
