@@ -55,6 +55,13 @@ export const BUILT_IN = [
     ['Slide', { saturation: 18, contrast: 12, vignette: 12, grain: 8, curves: { rgb: S, b: [[0, 0.02], [0.5, 0.48], [1, 0.98]] } }],
     ['Cross', { saturation: 8, grain: 14, curves: { r: [[0, 0], [0.25, 0.18], [0.75, 0.84], [1, 1]], g: [[0, 0], [0.3, 0.27], [0.75, 0.8], [1, 1]], b: [[0, 0.12], [1, 0.86]] } }],
     ['Faded', { saturation: -22, temperature: 10, grain: 22, curves: { rgb: [[0, 0.14], [0.5, 0.5], [1, 0.9]], b: [[0, 0.05], [1, 0.94]] } }],
+    // These and the last two of B&W are examples/film of Pandorabox, made for process 2.
+    ['Gentle', { contrast: -6, highlights: -20, vibrance: 8, saturation: -8, grain: 14, satOrange: -6, lumOrange: 6, hueYellow: -8, satYellow: -14, hueGreen: 10, satGreen: -26, hueBlue: -8, satBlue: -10, gradeShadowsHue: 190, gradeShadowsSat: 8, gradeHighlightsHue: 45, gradeHighlightsSat: 8, curves: { rgb: [[0, 0.045], [0.12, 0.135], [0.5, 0.53], [0.85, 0.875], [1, 0.97]] } }],
+    ['Sunny', { temperature: 8, saturation: 2, vibrance: 8, grain: 18, satOrange: -8, lumOrange: 4, hueYellow: -10, satYellow: 6, hueGreen: -14, satGreen: -6, hueAqua: -10, hueBlue: -12, satBlue: -6, gradeHighlightsHue: 48, gradeHighlightsSat: 8, curves: { rgb: [[0, 0.03], [0.2, 0.18], [0.5, 0.52], [0.8, 0.835], [1, 0.98]], b: [[0, 0.02], [0.5, 0.49], [1, 0.98]] } }],
+    ['Rich', { contrast: 8, saturation: 7, vibrance: 10, grain: 6, satOrange: -14, hueGreen: 6, lumGreen: -10, satAqua: 6, lumAqua: -8, satBlue: 6, lumBlue: -14, gradeShadowsHue: 240, gradeShadowsSat: 3, curves: { rgb: [[0, 0], [0.08, 0.055], [0.25, 0.205], [0.5, 0.505], [0.75, 0.79], [0.92, 0.945], [1, 0.99]] } }],
+    ['Overcast', { temperature: -6, saturation: -14, contrast: 6, grain: 24, satRed: 8, satOrange: 4, hueYellow: 10, satYellow: -16, hueGreen: 16, satGreen: -20, hueBlue: -14, satBlue: -12, gradeShadowsHue: 165, gradeShadowsSat: 16, gradeHighlightsHue: 60, gradeHighlightsSat: 6, curves: { rgb: [[0, 0.035], [0.15, 0.13], [0.5, 0.5], [0.85, 0.87], [1, 0.965]] } }],
+    ['Neon', { temperature: -14, tint: 6, highlights: -15, vibrance: 8, grain: 30, hueRed: 6, satOrange: -6, hueYellow: -14, hueGreen: 20, satGreen: -10, satAqua: 10, gradeShadowsHue: 220, gradeShadowsSat: 22, gradeHighlightsHue: 35, gradeHighlightsSat: 11, curves: { rgb: [[0, 0.03], [0.2, 0.18], [0.5, 0.52], [0.8, 0.84], [1, 0.98]] } }],
+    ['Old print', { saturation: -24, contrast: -8, grain: 26, hueGreen: -16, satGreen: -16, hueBlue: -16, satBlue: -24, gradeShadowsHue: 25, gradeShadowsSat: 16, gradeHighlightsHue: 42, gradeHighlightsSat: 13, curves: { rgb: [[0, 0.11], [0.25, 0.29], [0.5, 0.52], [0.8, 0.79], [1, 0.925]], b: [[0, 0.03], [0.5, 0.48], [1, 0.955]] } }],
   ]],
   ['Cinema', [
     ['Teal', { contrast: 10, vibrance: 12, curves: { r: [[0, 0], [0.3, 0.24], [0.7, 0.75], [1, 1]], b: [[0, 0.06], [0.35, 0.38], [0.75, 0.7], [1, 0.95]] } }],
@@ -68,6 +75,8 @@ export const BUILT_IN = [
     ['Silver', { saturation: -100, contrast: 8, shadows: 18, highlights: -12, sharpen: 25, grain: 12 }],
     ['Paper', { saturation: -100, grain: 18, curves: rgb(...MATTE) }],
     ['Sepia', { saturation: -100, curves: { rgb: MATTE, r: [[0, 0], [0.5, 0.56], [1, 1]], b: [[0, 0], [0.5, 0.42], [1, 0.9]] } }],
+    ['Grey', { saturation: -100, highlights: -12, grain: 22, lumRed: 8, lumOrange: 10, lumYellow: 6, lumGreen: -4, lumBlue: -14, curves: { rgb: [[0, 0.025], [0.15, 0.13], [0.5, 0.51], [0.85, 0.875], [1, 0.975]] } }],
+    ['Grit', { saturation: -100, contrast: 22, highlights: -30, clarity: 12, grain: 44, lumRed: 14, lumOrange: 3, lumYellow: 4, lumGreen: -12, lumAqua: -24, lumBlue: -34, curves: { rgb: [[0, 0.015], [0.12, 0.07], [0.3, 0.24], [0.6, 0.66], [0.85, 0.92], [1, 0.985]] } }],
   ]],
 ].map(([group, items]) => [group, items.map(([name, look]) => ({ id: `${group}/${name}`, name, look: cleanLook(look) }))]);
 

@@ -142,6 +142,36 @@ look:
   them it goes from one to the other. The change is made to light, in the way of ICC
   profiles (Bradford).
 
+### Film looks
+
+In `examples/film` are eight finished looks that feel like film. They are ordinary presets,
+so you can read them, change them and build on them:
+
+| File | What it looks like |
+| --- | --- |
+| `gentle.yaml` | Soft and light, with calm greens and warm skin. Good for people. |
+| `sunny.yaml` | Warm and full of colour, like prints of a summer holiday. |
+| `rich.yaml` | Deep colours, dark shadows and hardly any grain, like a slide on a screen. |
+| `overcast.yaml` | Cool greens in the shadows and quiet colours, for grey days and streets. |
+| `neon.yaml` | Blue shadows and glowing lights, for the city after dark. |
+| `old-print.yaml` | Faded and a little brown, like a print from an old album. |
+| `grey.yaml` | Black and white with many greys and fine grain. |
+| `grit.yaml` | Hard black and white with dark skies and strong grain. |
+
+```yaml
+extends: film/overcast.yaml
+values:
+  strength: 60        # 0 is nothing, 100 is all of it
+```
+
+- They bend the light at both ends with a curve, move some colours with `mixer`, colour dark
+  and bright places with `grading`, and add `grain`. All values are our own: no look is a
+  copy of a film you can buy.
+- They are made for [process](#process) 2.
+- `grain` is always the same for the same photo, and a part of the photo: a smaller copy has
+  the same grain, only smaller.
+- To use one in a part of the photo, copy its `values` and `look` into a mask.
+
 ## Masks
 
 A mask changes a part of the photo. It has a shape, `linear` or `radial`, and its
