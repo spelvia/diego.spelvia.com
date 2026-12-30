@@ -434,9 +434,10 @@ there. Pictures from last time are made again.
 
 | Key of a job | What it is |
 | --- | --- |
-| `use` | Presets, masks and geometries, by path, or as `file` with its `values`. Required. |
+| `use` | Presets, masks and geometries, by path, or as `file` with its `values`. Required, unless the job has a `blend`. |
 | `from` | The job it builds on. Without it: the photo. |
 | `when` | `true`, `false`, or a [formula](#formulas). When it is false the job does nothing, and the jobs on top of it get the picture it would have started from. |
+| `blend` | In place of `use`: [another picture on top](#two-pictures-in-one). |
 
 - `off: true` switches a job off by hand, and keeps its `when` for later.
 - `from` decides what comes first, not the place in the file. Jobs cannot go in a circle.
@@ -448,7 +449,8 @@ there. Pictures from last time are made again.
 - Masks are placed on the picture a job starts from.
 - Everything in a pipeline is drawn with [process 2](#process), also files that do not ask for it.
   Between jobs the picture keeps 16 bits and the wide colours of Rec. 2020.
-- A pipeline has at most 20 jobs and 20 outputs, and cannot use another pipeline.
+- A pipeline has at most 20 jobs, 8 of them with a `blend`, and 20 outputs, and cannot use
+  another pipeline.
 
 | Key of an output | What it is |
 | --- | --- |
@@ -466,6 +468,39 @@ you which jobs are in no picture; `run` skips those.
 `--only base` shows the picture after that job in place of the outputs, and can be given
 several times. `--manifests` writes a [manifest](#manifests) beside each picture, with every job
 that made it.
+
+### Two pictures in one
+
+A job with `blend` puts the picture of a second job on the one it starts from. Here the sky
+of a dark version goes on the ground of a bright one:
+
+```
+spec:
+  jobs:
+    bright:
+      use: [{ file: lighter.yaml, values: { light: 30 } }]
+    dark:
+      use: [{ file: lighter.yaml, values: { light: -40 } }]
+    both:
+      from: bright
+      blend:
+        with: dark
+        amount: 80
+        mask: masks/darken-sky.yaml
+```
+
+| Key of `blend` | What it is |
+| --- | --- |
+| `with` | The job whose picture goes on top, or `null` for the photo. Required, and not the same as `from`. |
+| `amount` | How much of it, 0 to 100. 100 if you leave it out, but then there has to be a `mask`. |
+| `mask` | Where: a file of `kind: Mask`, by path, or as `file` with its `values`. Only its shape and `invert` count, not its look. Without it: everywhere. |
+
+- Light is what is mixed, not the numbers in a file: 50 of black on white is half the light. The
+  result is between the two pictures, so nothing gets too bright.
+- Both pictures have the same size, or `run` stops and names both sizes. Turn and crop in a
+  job before both, or after the blend.
+- When `when` or `off` switches the job off, the jobs on top of it get the picture of `from`.
+- To do more to the result, make a job on top of it.
 
 ## Manifests
 
@@ -516,6 +551,30 @@ pandorabox reproduce new.jpg photo.jpg      # the finished photo, then the origi
 The manifest of a picture from a [pipeline](#pipelines) has `jobs` in place of `geometry`,
 `look` and `masks`: a list, from the photo to the picture, with those three in each job. Jobs that were
 off are not in it.
+
+Each job is on top of the one before it in the list. If not, it has a `from`: the name of an
+earlier job, or `null` for the photo. A [blend](#two-pictures-in-one) has its finished numbers:
+
+```
+spec:
+  jobs:
+    - name: "bright"
+      look:
+        exposure: 30
+    - name: "dark"
+      from: null
+      look:
+        exposure: -40
+    - name: "both"
+      from: "bright"
+      blend:
+        with: "dark"
+        amount: 80
+        mask:
+          linear:
+            from: [50%, 0%]
+            to: [50%, 45%]
+```
 
 ### How a RAW photo starts
 

@@ -66,11 +66,12 @@ const PARTS = [
   ...['lens', 'flip', 'perspective', 'crop'].map((k) => ['geometry', 'Every field', file('Geometry', `${k}: { `, ' }'), `${k}.`]),
   ['pipeline', 'In spec', file('Pipeline')], ['pipeline', 'A job', file('Pipeline', 'jobs: { a: { ', ' } }')],
   ['pipeline', 'A file in use', file('Pipeline', 'jobs: { a: { use: [{ ', ' }] } }')],
+  ['pipeline', 'A blend', file('Pipeline', 'jobs: { a: { blend: { ', ' } } }')],
   ['pipeline', 'An output', (s) => head('Pipeline', `jobs: { a: { use: [x.yaml] } }, outputs: { b: { ${s.includes('from: ') ? '' : 'from: a, '}${s} } }`)],
   ['manifest', 'In spec', file('Edit')], ['manifest', 'The photo', file('Edit', 'process: 2, photo: { ', ' }')],
   ['manifest', 'A file it came from', file('Edit', 'process: 2, files: [{ ', ' }]')], ['manifest', 'A healed spot', file('Edit', 'process: 2, heal: [{ ', ' }]')],
   ['manifest', 'A mask', file('Edit', 'process: 2, masks: [{ ', ' }]')], ['manifest', 'A stroke of the brush', file('Edit', 'process: 2, masks: [{ brush: [{ ', ' }] }]')],
-  ['manifest', 'A job', file('Edit', 'process: 2, jobs: [{ ', ' }]')], ['manifest', 'The picture', file('Edit', 'process: 2, output: { ', ' }')],
+  ['manifest', 'A job', file('Edit', 'process: 2, jobs: [{ ', ' }]')], ['manifest', 'A blend', file('Edit', 'process: 2, jobs: [{ blend: { ', ' } }]')], ['manifest', 'The mask of a blend', file('Edit', 'process: 2, jobs: [{ blend: { with: null, amount: 5, mask: { ', ' } } }]')], ['manifest', 'The picture', file('Edit', 'process: 2, output: { ', ' }')],
 ];
 /** What is under a heading, up to the next one of any kind. */
 const section = (page, title) => { const all = pages[page].split(/^(?=#{2,3} )/m).filter((s) => s.slice(s.indexOf(' ') + 1, s.indexOf('\n')) === title); assert.equal(all.length, 1, `${page}: ${title}`); return all[0]; };
@@ -163,6 +164,7 @@ const MISTAKES = {
     ['one-picture', / {2}jobs:[\s\S]*$/, '  outputs: { a: { from: b } }\n'], ['one-picture', '[evening.yaml]', 'evening.yaml'], ['two-pictures', 'sky.yaml', 'skye.yaml'], ['two-pictures', 'from: base', 'from: bse'],
     ['two-pictures', 'from: base', 'from: square'], ['two-pictures', 'from: square, longSide', 'longSide'], ['two-pictures', 'format: png, bits: 16', 'format: png, quality: 90'], ['two-pictures', 'format: png, bits', 'bits'],
     ['two-pictures', 'mood: 60', 'mood: 160'], ['one-picture', 'evening.yaml', 'two-pictures.yaml'],
+    ['two-moods', '      from: warm\n      blend: { with: blue', '      blend: { with: null'], ['two-moods', ', amount: 80, mask: sky.yaml', ''], ['two-moods', 'mask: sky.yaml', 'mask: evening.yaml'],
   ],
   manifest: [
     ['small', 'kind: Edit', 'kind: Preset'], ['small', TWICE + TWICE, TWICE], ['small', '  process: 2\n', ''], ['harbour', 'process: 2', 'process: 1'], ['small', 'spec:', 'spec:\n  values: { mood: 40 }'],

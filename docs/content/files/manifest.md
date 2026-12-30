@@ -162,14 +162,34 @@ Masks here are written as in a [mask file](/files/mask#every-field), with two di
 
 ### A job
 
-The jobs are in order, and each starts from the picture of the one before. With `jobs`, the `look`, `geometry` and `masks` are inside them and not under `spec`.
+The jobs are in order, and each starts from the picture of the one before, unless it has a `from`. With `jobs`, the `look`, `geometry` and `masks` are inside them and not under `spec`.
 
 | Field | What goes in | Default | What it does |
 | --- | --- | --- | --- |
 | `name` | Text, at most 200 characters | Empty | The name it has in the pipeline. |
+| `from` | The name of an earlier job, or `null` for the photo | The job before it | What it starts from. |
+| `blend` | [A blend](#a-blend) | None | In place of `look`, `geometry` and `masks`: a second picture on top. At most 8 jobs have one. |
 | `look` | As under `spec` | Nothing changes | Light and colour of this job. |
 | `geometry` | As under `spec` | Nothing changes | Its turning and cropping. |
 | `masks` | As under `spec` | None | Its masks. |
+
+### A blend
+
+As in a [pipeline](/files/pipeline#a-blend), with finished numbers.
+
+| Field | What goes in | Default | What it does |
+| --- | --- | --- | --- |
+| `with` | The name of an earlier job, or `null` for the photo | **Required** | The picture that goes on top. |
+| `amount` | A whole number, 0 to 100 | **Required** | How much of it, in %. |
+| `mask` | [A shape](#the-mask-of-a-blend) | Everywhere | Where. |
+
+### The mask of a blend
+
+| Field | What goes in | Default | What it does |
+| --- | --- | --- | --- |
+| `linear` | As in a [mask file](/files/mask#linear) | **One shape is required** | A straight fade. |
+| `radial` | As in a [mask file](/files/mask#radial) | **One shape is required** | A circle or an ellipse. |
+| `invert` | `true` or `false` | `false` | `true` takes what is outside. |
 
 ### The picture
 

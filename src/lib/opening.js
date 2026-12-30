@@ -116,19 +116,30 @@ function geometry(name, g) {
 export function pipelineOf(m, file) {
   const no = (what) => new Error(`${file} has ${what}, which the files of a pipeline cannot hold. A terminal can make the picture again: pandorabox reproduce ${file} ${m.photo.file}`);
   if (m.heal.length) throw no('healed spots');
-  if (m.jobs.some((j) => j.masks.some((o) => o.shape.type === 'brush'))) throw no('painted masks');
+  if (m.jobs.some((j) => j.masks?.some((o) => o.shape.type === 'brush'))) throw no('painted masks');
   const names = new Set(), out = [];
   /** Free, as a name of a job and of a file. */
   const free = (like, set = names) => { const n = toName(like) || 'job'; for (let i = 1; ; i++) { const x = i > 1 ? `${n.slice(0, 36)}-${i}` : n; if (!set.has(x)) { set.add(x); return x; } } };
   const title = free(m.name || 'pipeline'), jobs = new Set();
   let before = null, body = '  jobs:\n';
+  const named = new Map(), at = (n) => (n === null ? 'null' : word(named.get(n))); // the last one with a name, as in the manifest
   for (const j of m.jobs) {
     const job = free(j.name, jobs), use = [], add = (like, make) => { const name = free(like); use.push(`${name}.yaml`); out.push({ name: `${name}.yaml`, text: make(name) }); };
-    if (Object.keys(j.geometry).length) add(`${job}-crop`, (n) => geometry(n, j.geometry));
-    if (Object.keys(lookOf(j.look)).length || !(use.length + j.masks.length)) add(job, (n) => preset(n, j.look));
-    for (const o of j.masks) add(`${job}-${o.name}`, (n) => mask(n, o.shape, o.look));
-    body += `    ${word(job)}:\n${before === null ? '' : `      from: ${word(before)}\n`}      use: [${use.join(', ')}]\n`;
-    before = job;
+    const from = j.from === undefined ? before : j.from === null ? null : named.get(j.from), start = `    ${word(job)}:\n${from === null ? '' : `      from: ${word(from)}\n`}`;
+    const lone = j.blend && from === (j.blend.with === null ? null : named.get(j.blend.with)); // a picture on itself, when jobs between were off: a pipeline refuses that
+    if (j.blend && !lone) {
+      const { amount, mask: shape } = j.blend, top = at(j.blend.with);
+      if (shape) add(`${job}-mask`, (n) => mask(n, shape, {}));
+      body += `${start}      blend: { with: ${top}, amount: ${amount}${shape ? `, mask: ${use[0]}` : ''} }\n`;
+      named.set(j.name, before = job);
+      continue;
+    }
+    const { geometry: g = {}, look = {}, masks = [] } = lone ? {} : j;
+    if (Object.keys(g).length) add(`${job}-crop`, (n) => geometry(n, g));
+    if (Object.keys(lookOf(look)).length || !(use.length + masks.length)) add(job, (n) => preset(n, look));
+    for (const o of masks) add(`${job}-${o.name}`, (n) => mask(n, o.shape, o.look));
+    body += `${start}      use: [${use.join(', ')}]\n`;
+    named.set(j.name, before = job);
   }
   const { format, quality, colours, bits, keep, longSide } = m.output;
   body += `  outputs:\n    picture: { from: ${word(before)}, format: ${format}${format === 'jpeg' ? `, quality: ${quality}` : ''}, colours: ${colours}${bits === 16 ? ', bits: 16' : ''}, keep: ${keep}${longSide ? `, longSide: ${longSide}` : ''} }\n`;

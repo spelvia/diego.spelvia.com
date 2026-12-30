@@ -5,7 +5,7 @@ description: One photo through several jobs, drawn as boxes and lines.
 
 # Pipelines
 
-A pipeline takes one photo through several jobs. Each job starts from the photo, or from the finished picture of another job. That way one file can make a square for your phone and a large one for print.
+A pipeline takes one photo through several jobs. Each job starts from the photo, or from the finished picture of another job, or [puts two of them together](#two-pictures-in-one). That way one file can make a square for your phone and a large one for print.
 
 Choose **New** in the Explorer, then **Pipeline**. The pipeline view takes the place of the photo, and the file stays beside it.
 
@@ -36,6 +36,7 @@ spec:
 | Change its sliders | They are beside the large picture, for files that have [values](/ide/first-preset) |
 | Start from another job | Drag the dot on the left of a box to that job, or use **From** |
 | Add a job | Click the box it should start from, then **Add a job** |
+| Put two pictures together | Click the first box, then **Blend with** and the second one |
 | Try without a job | **Switch off**. The jobs after it get the picture from before it |
 | Take a job away | **Remove**. What followed it starts from the job before it |
 | Save one more picture | Click a job, then **Export from here** |
@@ -44,6 +45,27 @@ spec:
 Everything you do here is written in the file, except where the boxes are. Undo works for all of it. If the file has a mistake, the pipeline view keeps the last good version until you fix it.
 
 On a phone the jobs are a list. Tap one to open it.
+
+## Two pictures in one
+
+A blend puts the picture of one job on the picture of another, such as the sky of a dark version on a bright one:
+
+```yaml
+  jobs:
+    bright: { use: [bright.yaml] }
+    dark: { use: [dark.yaml] }
+    both:
+      from: bright
+      blend: { with: dark, amount: 80, mask: sky.yaml }
+```
+
+Its box has two dots: the upper one is the picture on top, the lower one the picture below. Click the box to change them.
+
+- **Amount** is how much of the picture on top you see, from 0 to 100.
+- **Mask** says where. Choose one of your mask files. Only its shape counts, not its look. Without one the blend is everywhere.
+- To swap the two, choose for one of them what the other has.
+- Both pictures need the same size. If they do not have it, the box says so. Turn or crop the photo before both jobs, or after the blend.
+- A pipeline has at most 8 blends.
 
 ## Open a pipeline again
 
