@@ -1,5 +1,5 @@
 // Three small build steps:
-//  wasmEngine()    puts the engine for Pandora files into the app's script.
+//  wasmEngine()    puts the engine for Aureliano files into the app's script.
 //  rawDecoder()    serves LibRaw + our worker verbatim under /raw/<hash>/, so
 //                  public/_headers can give that path its own CSP.
 //  offlineWorker() writes /sw.js with the exact list of built files.
@@ -17,7 +17,7 @@ const sha = (...parts) => parts.reduce((h, p) => h.update(p), createHash('sha256
 // 'unsafe-eval'. These closures do the same work. Every replacement must match
 // exactly once, so a changed package fails the build instead of shipping eval.
 const HELPERS = `
-function pandoraInvoker(argTypes, isMethod, returns, needsStack) {
+function plainInvoker(argTypes, isMethod, returns, needsStack) {
   const n = argTypes.length - 2;
   return (humanName, bindingError, invoker, fn, runDestructors, fromRet, toThis, ...rest) => {
     const toWire = rest.slice(0, n), dtors = rest.slice(n);
@@ -34,7 +34,7 @@ function pandoraInvoker(argTypes, isMethod, returns, needsStack) {
     };
   };
 }
-function pandoraCaller(kind, c, readers, size, isVoid) {
+function plainCaller(kind, c, readers, size, isVoid) {
   return (handle, methodName, destructorsRef, args) => {
     const a = readers.map((read, i) => read(args + i * size));
     let v;
@@ -50,8 +50,8 @@ function pandoraCaller(kind, c, readers, size, isVoid) {
 export function patchLibraw(source) {
   let s = source.replace(/\n\/\/# sourceMappingURL=.*\s*$/, '\n');
   for (const [from, to] of [
-    ['new Function(_,d)}', 'pandoraInvoker(e,r,t,i)}'],
-    ['new Function(Object.keys(u),v)(...Object.values(u))', 'pandoraCaller(t,u,l,n,i.isVoid)'],
+    ['new Function(_,d)}', 'plainInvoker(e,r,t,i)}'],
+    ['new Function(Object.keys(u),v)(...Object.values(u))', 'plainCaller(t,u,l,n,i.isVoid)'],
   ]) {
     if (s.split(from).length !== 2) throw new Error(`libraw-wasm changed: expected exactly one "${from}"`);
     s = s.replace(from, () => to);
@@ -60,16 +60,16 @@ export function patchLibraw(source) {
   return s + HELPERS;
 }
 
-const EXPORTS = ['memory', 'pandora_alloc', 'pandora_ask', 'pandora_free'];
+const EXPORTS = ['aureliano_alloc', 'aureliano_ask', 'aureliano_free', 'memory'];
 
 export function wasmEngine() {
-  const id = 'virtual:pandora-engine';
+  const id = 'virtual:aureliano-engine';
   return {
-    name: 'pandora-engine',
+    name: 'aureliano-engine',
     resolveId: (v) => (v === id ? `\0${id}` : null),
     load(v) {
       if (v !== `\0${id}`) return null;
-      const bytes = readFileSync(require.resolve('pandorabox/pandora.wasm')), module = new WebAssembly.Module(bytes);
+      const bytes = readFileSync(require.resolve('aureliano/aureliano.wasm')), module = new WebAssembly.Module(bytes);
       const has = WebAssembly.Module.exports(module).map((e) => e.name).filter((n) => !n.startsWith('__')).sort();
       // It must not be able to reach anything of the page.
       if (WebAssembly.Module.imports(module).length || has.join() !== EXPORTS.join()) throw new Error(`the engine changed: exports ${has}`);
@@ -88,7 +88,7 @@ export function rawDecoder() {
   };
   const base = `raw/${sha(...Object.values(files))}`;
   return {
-    name: 'pandora-raw-decoder',
+    name: 'diego-raw-decoder',
     config: () => ({ define: { __RAW_WORKER__: JSON.stringify(`/${base}/worker.js`) } }),
     generateBundle() {
       for (const [name, source] of Object.entries(files)) this.emitFile({ type: 'asset', fileName: `${base}/${name}`, source });
@@ -108,7 +108,7 @@ export function rawDecoder() {
 export function offlineWorker() {
   let out;
   return {
-    name: 'pandora-offline',
+    name: 'diego-offline',
     apply: 'build',
     configResolved(c) { out = join(c.root, c.build.outDir); },
     closeBundle() {

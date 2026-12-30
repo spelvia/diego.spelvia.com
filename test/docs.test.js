@@ -43,9 +43,9 @@ test('every shortcut the app lists', () => {
 });
 
 test('the file reference is the one of the engine in use; every complete example works', () => {
-  assert.equal(page('ide/reference'), read('node_modules/pandorabox/docs/reference.md'), 'run "npm run reference" in docs/');
+  assert.equal(page('ide/reference'), read('node_modules/aureliano/docs/reference.md'), 'run "npm run reference" in docs/');
   let n = 0;
-  const starter = starterFiles().files, load = (p) => { const f = join(root, 'node_modules/pandorabox/examples', p); return starter[p] ?? (existsSync(f) ? readFileSync(f, 'utf8') : null); };
+  const starter = starterFiles().files, load = (p) => { const f = join(root, 'node_modules/aureliano/examples', p); return starter[p] ?? (existsSync(f) ? readFileSync(f, 'utf8') : null); };
   for (const p of pages.filter((p) => !p.startsWith('files/'))) for (const [, code] of page(p).matchAll(/```yaml\n(apiVersion: [\s\S]*?)```/g)) {
     if (isPipeline({ text: code })) { assert.deepEqual(readPipe(code, 'pipe.yaml', { 'film.yaml': load('film.yaml') ?? load('base/film.yaml'), 'square.yaml': load('square.yaml') }).errors, [], p); n++; continue; }
     const { preset, errors } = compile(code, { load });

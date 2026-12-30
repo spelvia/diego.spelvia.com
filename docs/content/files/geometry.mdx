@@ -1,6 +1,6 @@
 ---
 title: Geometry
-description: Every part of a Pandora file of the kind Geometry, with examples.
+description: Every part of an Aureliano file of the kind Geometry, with examples.
 ---
 import Try from '@site/src/components/Try';
 
@@ -11,7 +11,7 @@ A geometry says how the photo is turned, straightened, cropped and made smaller,
 ## The smallest example
 
 ```yaml title="level.yaml"
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Geometry
 metadata:
   name: level
@@ -30,7 +30,7 @@ This turns the photo 1.5 degrees clockwise. The first lines are [the same in eve
 The largest square from the middle of any photo, wide or tall, with a slider for its size:
 
 ```yaml title="square.yaml"
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Geometry
 metadata:
   name: square
@@ -55,7 +55,7 @@ spec:
 And one with a bit of everything, in plain numbers:
 
 ```yaml title="old-lens.yaml"
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Geometry
 metadata:
   name: old-lens
@@ -122,8 +122,8 @@ You can still crop by hand in the **Crop** tab. Your crop stays until you change
 ## In the terminal
 
 ```sh
-pandorabox check square.yaml
-pandorabox apply photo.jpg square.yaml -o square.jpg --set pixels=2048
+aureliano check square.yaml
+aureliano apply photo.jpg square.yaml -o square.jpg --set pixels=2048
 ```
 
 ## Common mistakes

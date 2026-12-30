@@ -5,7 +5,7 @@
 import { LIMITS } from '../engine/index.js';
 import { ascii, be, concat, crc32, u32, utf8, view } from './metadata.js';
 
-const NS = 'https://pandora.spelvia.com/ns/manifest/1.0/', NOTE = 'http://ns.adobe.com/xmp/note/';
+const NS = 'https://diego.spelvia.com/ns/manifest/1.0/', NOTE = 'http://ns.adobe.com/xmp/note/';
 const HEAD = 'http://ns.adobe.com/xap/1.0/\0', MORE = 'http://ns.adobe.com/xmp/extension/\0', KEY = 'XML:com.adobe.xmp\0\0\0\0\0'; // not compressed, no language
 const ONE = 65502, PIECE = 65400; // bytes in a JPEG segment
 const MOST = 2 * LIMITS.manifestSize; // of XMP: some letters take more room there
@@ -25,7 +25,7 @@ const packet = (s) => utf8(`<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9
 function xmpOf(text) {
   // XML has no way to write these. The engine never does.
   if (/[^\t\n\x20-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u.test(text)) throw new Error('This manifest has letters that a photo cannot store.');
-  const inner = tree(['pandora', NS], 'Manifest', escape(text)), all = packet(inner);
+  const inner = tree(['aureliano', NS], 'Manifest', escape(text)), all = packet(inner);
   if (all.length > MOST) throw new Error('This manifest is too large to store in a photo.');
   return { all, inner };
 }

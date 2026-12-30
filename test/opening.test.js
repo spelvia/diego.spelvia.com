@@ -8,7 +8,7 @@ import { cleanPath } from '../src/lib/code.js';
 import { openManifest } from '../src/lib/manifest.js';
 import { fillFiles, needsOf, pipelineOf, placeFiles, reproduce } from '../src/lib/opening.js';
 import { chainOf, readPipe } from '../src/lib/pipeline.js';
-import { file } from './pandora.js';
+import { file } from './aureliano.js';
 
 const film = file('process: 2\nlook:\n  contrast: 10\n', 'film'), other = film.replace('10', '20');
 const night = file('extends: base/film.yaml\nlook:\n  fade: 5\n', 'night'), pipe = (use, name = 'pipe') => file(`jobs:\n  base:\n    use: [${use}]\n`, name, 'Pipeline');
@@ -104,7 +104,7 @@ test('how a RAW photo starts comes with the pipeline, for the app to look at', (
 
 test('what the files of a pipeline cannot hold is refused, and names do no harm', () => {
   const { manifest: m } = readManifest(manifest), brush = { name: 'Face', look: {}, shape: { type: 'brush', invert: false, strokes: [] } };
-  assert.throws(() => pipelineOf({ ...m, heal: [{}] }, 'p.yaml'), /p\.yaml has healed spots.*pandorabox reproduce p\.yaml photo\.jpg/);
+  assert.throws(() => pipelineOf({ ...m, heal: [{}] }, 'p.yaml'), /p\.yaml has healed spots.*aureliano reproduce p\.yaml photo\.jpg/);
   assert.throws(() => pipelineOf({ ...m, jobs: [{ ...m.jobs[0], masks: [brush] }] }, 'p.yaml'), /painted masks/);
   const names = ['true', '12', '__proto__', '', '\n  x: [', 'a'.repeat(200), 'a'.repeat(200), 'photo'], files = pipelineOf({ ...m, name: '../"', jobs: names.map((name) => ({ name, look: {}, geometry: {}, masks: [] })) }, 'p.yaml');
   const shelf = Object.fromEntries(files.map((f) => [f.name, f.text])), { pipeline, errors } = readPipe(files[0].text, files[0].name, shelf);
@@ -112,7 +112,7 @@ test('what the files of a pipeline cannot hold is refused, and names do no harm'
 });
 
 test('nothing in a name runs in the command that people copy', () => {
-  assert.equal(reproduce('a.yaml', 'IMG_1.jpg'), 'pandorabox reproduce a.yaml IMG_1.jpg');
-  assert.equal(reproduce('-o', 'my photo.jpg'), "pandorabox reproduce ./-o 'my photo.jpg'");
-  assert.equal(reproduce('$(id).yaml', "a';id;'\n.jpg"), "pandorabox reproduce '$(id).yaml' 'a'\\'';id;'\\''?.jpg'");
+  assert.equal(reproduce('a.yaml', 'IMG_1.jpg'), 'aureliano reproduce a.yaml IMG_1.jpg');
+  assert.equal(reproduce('-o', 'my photo.jpg'), "aureliano reproduce ./-o 'my photo.jpg'");
+  assert.equal(reproduce('$(id).yaml', "a';id;'\n.jpg"), "aureliano reproduce '$(id).yaml' 'a'\\'';id;'\\''?.jpg'");
 });

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blank, isPipeline, kindOf } from '../src/lib/code.js';
 import { BOX, arrange, canFollow, chainOf, changeJob, inPlace, jobOn, loadPlaces, planOf, readPipe, sizeAfter, storePlaces, freeName, pathFrom, whyNot } from '../src/lib/pipeline.js';
-import { file } from './pandora.js';
+import { file } from './aureliano.js';
 
 const shelf = {
   'film.yaml': file('process: 2\nvalues:\n  strength: 10\nlook:\n  contrast: = values.strength\n', 'film'),

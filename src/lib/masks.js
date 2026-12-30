@@ -1,7 +1,7 @@
 // Masks: slider values that apply to a part of the photo.
 //   { id, type: 'brush' | 'linear' | 'radial', on, invert, adj: { slider: value }, ...shape }
 //   With process 2, adj can also have every other setting but the vignette, and curves.
-//   and file, name when it comes from a Pandora file on the photo, see code.js
+//   and file, name when it comes from an Aureliano file on the photo, see code.js
 //   linear: x0, y0 (full effect) to x1, y1 (none)
 //   radial: cx, cy, rx, ry, turn (radians), feather (0..100)
 //   brush:  strokes: [{ r, soft (0..100), erase, pts: [x, y, x, y, ...] }]

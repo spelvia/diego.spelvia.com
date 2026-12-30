@@ -1,10 +1,10 @@
-# Pandora file reference
+# Aureliano file reference
 
-A Pandora file is YAML 1.2, ends in `.yaml`, and holds one preset, one mask,
+An Aureliano file is YAML 1.2, ends in `.yaml`, and holds one preset, one mask,
 one geometry or one pipeline. Its shape is that of Kubernetes:
 
 ```yaml
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Preset
 metadata:
   name: night-street
@@ -18,7 +18,7 @@ spec:
 
 | Key | What it is |
 | --- | --- |
-| `apiVersion` | The version of the format: `pandora/v1`. Required. |
+| `apiVersion` | The version of the format: `aureliano/v1`. Required. |
 | `kind` | `Preset`, `Mask` for a [part of the photo](#masks), `Geometry` for [how it is turned and cropped](#geometry), or `Pipeline` for [several steps](#pipelines). Required. |
 | `metadata.name` | Required. Small letters, numbers and dashes, at most 40. |
 | `metadata.description` | Up to 500 characters. |
@@ -178,7 +178,7 @@ A mask changes a part of the photo. It has a shape, `linear` or `radial`, and it
 settings add to what the photo already has.
 
 ```yaml
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Mask
 metadata:
   name: darken-sky
@@ -191,7 +191,7 @@ spec:
 ```
 
 ```yaml
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Mask
 metadata:
   name: spotlight
@@ -224,7 +224,7 @@ The faults of the lens, and how the photo is turned, cropped and made smaller, f
 any look:
 
 ```yaml
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Geometry
 metadata:
   name: small-and-level
@@ -254,7 +254,7 @@ spec:
 - Every part can be a formula, also what is true or false:
 
 ```yaml
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Geometry
 metadata:
   name: upright
@@ -335,7 +335,7 @@ and more. `photo.raw` is true for them.
   there: less `highlights` brings out more of what is nearly white.
 - With process 1 every photo starts so bright that 1% of it is white. What is brighter than
   that is kept: less `highlights` or `exposure` brings it back.
-- Edits from before Pandora 0.11 started from light with a curve too many. Their
+- Edits from before Diego Studio 0.11 started from light with a curve too many. Their
   [manifests](#how-a-raw-photo-starts) still do, so they keep their look.
 - With `process: 2` they keep all 16 bits and the wide colours a camera sees.
 - The app reads RAW with another program than the command does. The colours and the light are
@@ -398,7 +398,7 @@ Files on one photo all start from that photo. In a pipeline, `kind: Pipeline`, a
 from the finished picture of another job, and one photo can become several pictures:
 
 ```
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Pipeline
 metadata:
   name: two-versions
@@ -425,8 +425,8 @@ spec:
 ```
 
 ```sh
-pandorabox check two-versions.yaml
-pandorabox run two-versions.yaml photo.jpg -o finished
+aureliano check two-versions.yaml
+aureliano run two-versions.yaml photo.jpg -o finished
 ```
 
 This makes `finished/photo-phone.jpg` and `finished/photo-print.png`. The folder has to be
@@ -509,14 +509,14 @@ picture: which photo, how it was turned and cropped, every setting as a plain
 number, every mask, how it was saved, and what came out. The command writes it, you do not:
 
 ```sh
-pandorabox apply photo.jpg film.yaml sky.yaml -o new.jpg --manifest new.yaml
-pandorabox reproduce new.yaml photo.jpg
+aureliano apply photo.jpg film.yaml sky.yaml -o new.jpg --manifest new.yaml
+aureliano reproduce new.yaml photo.jpg
 ```
 
 `reproduce` makes the picture again and says whether it is the same, to the last
-byte. It needs only the manifest and the photo, not the Pandora files.
+byte. It needs only the manifest and the photo, not the Aureliano files.
 
-- It works on any computer with the same version of Pandorabox. A newer version
+- It works on any computer with the same version of Aureliano. A newer version
   may give the same picture; `reproduce` tells you.
 - "The same" is about pictures made by the command. A browser or a phone draws with
   its graphics card, and those round a little differently.
@@ -526,13 +526,13 @@ byte. It needs only the manifest and the photo, not the Pandora files.
 ### Stored in the photo
 
 With `--store-manifest`, `apply`, `run` and `reproduce` store the manifest in the finished
-photo, so there is no second file to lose. It is left out unless you ask. Pandora in the
-browser can do the same when it exports.
+photo, so there is no second file to lose. It is left out unless you ask.
+[Diego Studio](https://diego.spelvia.com) can do the same when it exports.
 
 ```sh
-pandorabox apply photo.jpg film.yaml -o new.jpg --store-manifest
-pandorabox check new.jpg                    # is there one, and is it fine?
-pandorabox reproduce new.jpg photo.jpg      # the finished photo, then the original
+aureliano apply photo.jpg film.yaml -o new.jpg --store-manifest
+aureliano check new.jpg                    # is there one, and is it fine?
+aureliano reproduce new.jpg photo.jpg      # the finished photo, then the original
 ```
 
 - You still need the original photo. The manifest only says what was done to it.
@@ -543,7 +543,7 @@ pandorabox reproduce new.jpg photo.jpg      # the finished photo, then the origi
   file without it. With `-o` the new photo has no manifest, unless you ask with
   `--store-manifest`; then it is the same file, to the last byte.
 - For other programs: it is the property `Manifest` of
-  `https://pandora.spelvia.com/ns/manifest/1.0/` in the XMP. A JPEG with a long one
+  `https://diego.spelvia.com/ns/manifest/1.0/` in the XMP. A JPEG with a long one
   has it in pieces, as ExtendedXMP. Compressed XMP in a PNG is not read.
 
 ### Jobs
@@ -587,13 +587,12 @@ spec:
   develop: 2
 ```
 
-- Without it, the manifest is from before Pandora 0.11 and Pandorabox 0.16, when RAW photos
+- Without it, the manifest is from before Diego Studio 0.11 and version 0.16 of the command, when RAW photos
   started from light with a curve too many. Its picture is made as it was then. Taking the
   line away or adding it changes the picture.
 - The command writes it for every new picture of a RAW photo with process 2, from `apply` and
   from `run`. Presets and pipelines are for any photo, so they do not have it.
 - `2` is the only value. It says nothing about photos that are not RAW, or about process 1.
-- Pandorabox before 0.16 refuses a manifest that has it, and does not draw it wrong.
 
 ### Healed spots
 
@@ -646,12 +645,12 @@ spec:
 
 ### A manifest without a result
 
-Another program, such as Pandora in the browser, can write a manifest before the
+Another program, such as Diego Studio, can write a manifest before the
 picture is made: leave out both
 `sha256` and `pixels` under `output`. `reproduce` then needs to know where the picture
 goes, has nothing to compare it with, and says so. With `--manifest` it writes the
 manifest again, with what came out:
 
 ```sh
-pandorabox reproduce plan.yaml photo.jpg -o new.jpg --manifest new.yaml
+aureliano reproduce plan.yaml photo.jpg -o new.jpg --manifest new.yaml
 ```

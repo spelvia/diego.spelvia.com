@@ -73,9 +73,9 @@
   let spotSize = $state(20);
   let spotLive = $state(false); // one is being dragged
   let tried = []; // sources already offered for the selected spot
-  let code = $state.raw(null); // the Pandora files behind the sliders, see code.js; replaced, never changed in place
+  let code = $state.raw(null); // the Aureliano files behind the sliders, see code.js; replaced, never changed in place
   let facts = $state.raw({}); // what formulas can ask about this photo
-  let files = $state.raw({}); // your Pandora files: { path: text }
+  let files = $state.raw({}); // your Aureliano files: { path: text }
   let work = $state.raw({ open: [], drafts: {}, active: null, unkept: false }); // open tabs and unsaved text of IDE mode, see workspace.js
   let bar = $state.raw(null); // what IDE mode says in the status bar
   let previewW = $state(38); // width of the photo in IDE mode, in %
@@ -1107,10 +1107,10 @@
     setCode(all);
     commit();
   }
-  /** Pandora files from outside, maybe with photos: those open first. False when only the photos are left to open. */
+  /** Aureliano files from outside, maybe with photos: those open first. False when only the photos are left to open. */
   async function addCode(scripts, photos) {
     const front = pipe, given = []; // front: the pipeline on screen, before anything opens
-    if (scripts.length > MAX_GIVEN) { error = `Open at most ${MAX_GIVEN} Pandora files at a time.`; return true; }
+    if (scripts.length > MAX_GIVEN) { error = `Open at most ${MAX_GIVEN} Aureliano files at a time.`; return true; }
     let manifest = null;
     for (const f of scripts) {
       const text = f.size <= (manifest ? MAX_TEXT * 4 : MAX_MANIFEST) ? await f.text() : '';
@@ -1147,7 +1147,7 @@
   /** A pipeline from outside, first in `given`, with the files that came along, see placeFiles(). */
   async function openPipeline(given, said = '', inFolder = false) {
     const big = given.find((f) => !f.text || f.text.length > MAX_TEXT);
-    if (big) { error = `${big.name} is ${big.text || big.from?.size ? 'too large for a Pandora file' : 'empty'}.`; return; }
+    if (big) { error = `${big.name} is ${big.text || big.from?.size ? 'too large for an Aureliano file' : 'empty'}.`; return; }
     const stored = loadFiles(localStorage), drafts = { ...loadWork(localStorage).drafts, ...work.drafts }; // another browser tab may have added some
     const at = placeFiles(given, stored, (p) => Object.hasOwn(drafts, p) || codeFiles.some((f) => f.file === p), inFolder);
     if (!at) { error = `There is no place for ${given[0].name}. Give it a shorter name.`; return; }
@@ -1160,7 +1160,7 @@
       missing.length && `It needs ${missing.length === 1 ? 'a file' : `${missing.length} files`} you do not have here: ${some(missing)}.`, !img && 'Open a photo to see it. Any photo will do.'].filter(Boolean).join(' ');
   }
   async function fillPipeline(path, set) {
-    if (Object.values(set).some((t) => !t || t.length > MAX_TEXT)) { error = 'A Pandora file is text of at most 64 KB.'; return; }
+    if (Object.values(set).some((t) => !t || t.length > MAX_TEXT)) { error = 'An Aureliano file is text of at most 64 KB.'; return; }
     const stored = loadFiles(localStorage), fresh = Object.fromEntries(Object.entries(set).filter(([p]) => !Object.hasOwn(stored, p)));
     if (!keepFiles(fresh)) return;
     await showFile(path);
@@ -1175,11 +1175,11 @@
     const set = fillFiles(given, needsOf(text, file, files).missing, to);
     if (Object.keys(set).length) await fillPipeline(file, set); else error = 'None of these has the name of a file that the pipeline needs. Choose them one by one.';
   }
-  /** A Pandora file from outside goes on the open photo. */
+  /** An Aureliano file from outside goes on the open photo. */
   async function openCode(from) {
     const long = from.size > MAX_TEXT * 4;
     if (from.size <= MAX_MANIFEST) { const text = await from.text(); if (isManifest(text)) return useManifest(from.name, text); }
-    if (long) { error = `${from.name} is too large for a Pandora file.`; return; }
+    if (long) { error = `${from.name} is too large for an Aureliano file.`; return; }
     const path = cleanPath(from.name) ?? UNTITLED, text = await from.text();
     if (isPipeline({ text })) await openPipeline([{ name: from.name, text }]); else useCode(path, text);
   }
@@ -1238,7 +1238,7 @@
     } catch (e) { error = e?.message || 'The manifest could not be written.'; } finally { busy = false; }
   }
   function useCode(path, text, known = []) {
-    if (text.length > MAX_TEXT) { error = `${path} is too large for a Pandora file.`; return false; }
+    if (text.length > MAX_TEXT) { error = `${path} is too large for an Aureliano file.`; return false; }
     if (!img) { notice = 'Open a photo first, then its code.'; return false; }
     commit();
     setIde(true);
@@ -1580,7 +1580,7 @@
       ]],
       ['Help', [
         { label: 'Settings…', run: () => (options = true) }, { label: 'Shortcuts', note: '?', run: () => (help = true) }, { label: 'Show the tour', run: () => startTour(false), off: busy || !!task || !!glError }, null,
-        { label: 'How to use Pandora', href: 'https://docs.pandora.spelvia.com/' }, { label: 'Pandora file reference', href: 'https://docs.pandora.spelvia.com/ide/reference' }, { label: 'Open-source licences', href: '/licenses.txt' },
+        { label: 'How to use Pandora', href: 'https://docs.pandora.spelvia.com/' }, { label: 'Aureliano file reference', href: 'https://docs.pandora.spelvia.com/ide/reference' }, { label: 'Open-source licences', href: '/licenses.txt' },
       ]],
     ];
   });
@@ -2036,7 +2036,7 @@
           <div class="field">
             <span>Manifest</span>
             <button class="pill wide" onclick={saveManifest} disabled={busy}>Save manifest</button>
-            <p class="fine">A small text file with everything you did to this photo. Open it here to get your edits back, or make the picture in a terminal with Pandorabox. It needs the original photo.</p>
+            <p class="fine">A small text file with everything you did to this photo. Open it here to get your edits back, or make the picture in a terminal with Aureliano. It needs the original photo.</p>
             {#if img.manifest}
               <button class="pill wide" onclick={useStored} disabled={busy}>Use the manifest in this photo</button>
               <p class="fine">This photo says how it was made. This opens the original from your library, with those edits on it. The original has to be in the library.</p>
@@ -2055,7 +2055,7 @@
       {#if img}{img.name}.{img.ext ?? img.format} &middot; {img.bitmap.width}×{img.bitmap.height}{:else}No image{/if}
     </span>
     <span role="status" aria-live="polite" class={{ err: error }}>{error || notice || (adding ? `Adding ${Math.min(adding.done + 1, adding.total)} of ${adding.total}…` : '')}</span>
-    {#if ide && img && !grid && bar}<span class="wide-only marks">{#if bar.vim}<span class="vim" aria-live="polite">{bar.vim.mode === 'lines' ? 'visual line' : bar.vim.mode}</span><span class="keys" aria-hidden="true">{bar.vim.keys}</span>{/if}<span>{bar.problems} {bar.problems === 1 ? 'problem' : 'problems'}</span><span>Ln {bar.line}, Col {bar.column}</span><span>pandora/v1</span></span>{/if}
+    {#if ide && img && !grid && bar}<span class="wide-only marks">{#if bar.vim}<span class="vim" aria-live="polite">{bar.vim.mode === 'lines' ? 'visual line' : bar.vim.mode}</span><span class="keys" aria-hidden="true">{bar.vim.keys}</span>{/if}<span>{bar.problems} {bar.problems === 1 ? 'problem' : 'problems'}</span><span>Ln {bar.line}, Col {bar.column}</span><span>aureliano/v1</span></span>{/if}
     {#if error}<button class="link" onclick={() => (error = '')}>Dismiss</button>{/if}
     <button class="link wide-only" onclick={() => (help = true)}>Shortcuts</button>
     <span class="fine">{offline ? 'Ready offline. ' : ''}No uploads, no tracking.</span>

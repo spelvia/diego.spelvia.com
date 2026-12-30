@@ -5,9 +5,9 @@ import { LIMITS, compile } from '../src/engine/index.js';
 import { blank, cleanPath, freeName, nameFor, runCode } from '../src/lib/code.js';
 import { NEUTRAL_LOOK, sameLook } from '../src/lib/presets.js';
 import { starterFiles, usedExamples } from '../src/lib/starter.js';
-import { file as whole } from './pandora.js';
+import { file as whole } from './aureliano.js';
 
-const EXAMPLES = Object.fromEntries(['base/film.yaml', 'night-street.yaml', 'two-tone.yaml', 'masks/spotlight.yaml'].map((p) => [p, readFileSync(new URL(`../node_modules/pandorabox/examples/${p}`, import.meta.url), 'utf8')]));
+const EXAMPLES = Object.fromEntries(['base/film.yaml', 'night-street.yaml', 'two-tone.yaml', 'masks/spotlight.yaml'].map((p) => [p, readFileSync(new URL(`../node_modules/aureliano/examples/${p}`, import.meta.url), 'utf8')]));
 const on = (file, text) => ({ file, text, values: {}, known: [] });
 
 test('starter files: the photo stays as it is, every value has a slider, and each slider works', () => {

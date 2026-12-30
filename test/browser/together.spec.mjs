@@ -64,7 +64,7 @@ test('a pipeline on a RAW photo', async ({ app }) => {
 
   await step('and when it cannot, the app says so and adds nothing', async () => {
     const { text } = await edit({ name: 'before' }), before = await page.eval("localStorage.getItem('pandora.files')");
-    await pick('old.yaml', text); await soon(async () => assert.match(await status(), /old\.yaml is from when RAW photos started with another brightness.*pandorabox reproduce old\.yaml p\.dng/));
+    await pick('old.yaml', text); await soon(async () => assert.match(await status(), /old\.yaml is from when RAW photos started with another brightness.*aureliano reproduce old\.yaml p\.dng/));
     assert.equal(await page.eval("localStorage.getItem('pandora.files')"), before);
   });
   await sleep(100); noErrors();

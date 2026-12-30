@@ -1,5 +1,5 @@
 // RAW as each process gets it: a DNG made in code, whose light is known. The numbers
-// here are what Pandorabox has to find too. And edits from before 0.11, which keep their look.
+// here are what Aureliano has to find too. And edits from before 0.11, which keep their look.
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
@@ -124,7 +124,7 @@ inApp('RAW edits from before', async ({ app }) => {
     await page.click('Export'); await store();
     for (const name of ['now', 'old']) { await use(name); held[name] = await png(); }
     assert.match(manifestIn(held.now), /\n {2}develop: 2\n/); assert.doesNotMatch(manifestIn(held.old), /develop/);
-    // For the command: pandorabox reproduce held-now.png before.dng -o new.png
+    // For the command: aureliano reproduce held-now.png before.dng -o new.png
     if (process.env.KEEP_FILES) { copyFileSync(raw, join(process.env.KEEP_FILES, 'before.dng')); for (const k of ['now', 'old']) writeFileSync(join(process.env.KEEP_FILES, `held-${k}.png`), held[k]); }
   });
   noErrors();

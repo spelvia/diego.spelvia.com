@@ -11,7 +11,7 @@ const photos = (process.env.PHOTOS ?? '').split(' ').filter(Boolean).map((p) => 
 if (!photos.length) throw new Error('Give at least one photo.');
 
 // The mask of the recipes.
-const MASK = /```yaml\n(apiVersion: pandora\/v1\nkind: Mask[\s\S]*?)```/.exec(readFileSync(new URL('../content/ide/recipes.mdx', import.meta.url), 'utf8'))[1];
+const MASK = /```yaml\n(apiVersion: aureliano\/v1\nkind: Mask[\s\S]*?)```/.exec(readFileSync(new URL('../content/ide/recipes.mdx', import.meta.url), 'utf8'))[1];
 
 test('pictures of the docs', async ({ app }) => {
   const { page, slide, seed, has } = app;

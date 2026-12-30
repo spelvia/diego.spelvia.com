@@ -5,7 +5,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { embedManifest } from '../../src/lib/embed.js';
 import { sha256 } from '../../src/lib/manifest.js';
-import { file as whole } from '../pandora.js';
+import { file as whole } from '../aureliano.js';
 import { sleep, test } from './kit.mjs';
 
 const film = whole('process: 2\nvalues:\n  strength:\n    default: 10\n    label: Strength\nlook:\n  contrast: = values.strength\n', 'film');

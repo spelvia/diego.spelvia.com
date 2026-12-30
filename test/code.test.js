@@ -7,14 +7,14 @@ import { RANGES } from '../src/lib/renderer.js';
 import { cleanEdits, isEdited } from '../src/lib/library.js';
 import { buildExif, embedExif, parseTiff, readMetadata } from '../src/lib/metadata.js';
 import { LIMITS, SETTINGS, compile } from '../src/engine/index.js';
-import { file as whole } from './pandora.js';
+import { file as whole } from './aureliano.js';
 
 const one = (path, spec, more) => ({ file: path, text: whole(spec, path.replace(/\W/g, '-')), values: {}, known: [], ...more });
 const code = (spec, more) => ({ files: [one('photo.yaml', spec, more)], look: NEUTRAL_LOOK });
 const having = (c, values) => c.files.map((f) => ({ ...f, values }));
 const NIGHT = code('values:\n  mood: 40\nlook:\n  contrast: = values.mood   # mine\n  noise: = if(photo.iso > 3200, 50, 10)\n');
 
-test('Pandora files and the sliders have the same settings and ranges', () => {
+test('Aureliano files and the sliders have the same settings and ranges', () => {
   assert.deepEqual(Object.fromEntries(SETTINGS.map((s) => [s.key, [s.min, s.max]])), { ...RANGES });
 });
 

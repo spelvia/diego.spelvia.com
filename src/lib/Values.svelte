@@ -1,5 +1,5 @@
 <script>
-  // The sliders that the photo's Pandora files define under `values`.
+  // The sliders that the photo's Aureliano files define under `values`.
   import Slider from './Slider.svelte';
   let { files, onvalue, oncommit } = $props();
   const some = $derived(files.filter((f) => f.defs.length));

@@ -1,5 +1,5 @@
 // Process 2, for the graphics card: everything happens to light, in colours wider
-// than any screen has. The reference is process2.rs in Pandorabox, which the
+// than any screen has. The reference is process2.rs in Aureliano, which the
 // command draws with; test/browser/process2.spec.mjs keeps the two alike.
 import { boxMin, guided } from './local.js';
 import { COLOURS, ZONES, hueRgb } from './colour.js';

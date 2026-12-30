@@ -1,4 +1,4 @@
-// Pandora files to play with, on the built manual with its production headers.
+// Aureliano files to play with, on the built manual with its production headers.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from '@playwright/test';
@@ -33,7 +33,7 @@ for (const [path, count] of PAGES) for (const width of [1280, 375]) test(`${path
   assert.equal(await all.count(), count); assert.ok(count > 0 || NONE.includes(path));
   for (let i = 0; i < count; i++) {
     const d = await part(page, await all.nth(i).getAttribute('aria-label')), first = await d.code.inputValue(), plain = await picture(page, d);
-    assert.match(first, /^apiVersion: pandora\/v1\nkind: /); assert.match(await d.say(), /^The photo gets \w/);
+    assert.match(first, /^apiVersion: aureliano\/v1\nkind: /); assert.match(await d.say(), /^The photo gets \w/);
     // What is typed lies exactly on what is coloured.
     assert.equal((await d.locator('pre').textContent()).trimEnd(), first.trimEnd());
     const fit = await d.evaluate((el) => { const a = el.querySelector('pre').getBoundingClientRect(), b = el.querySelector('textarea'); return [Math.abs(a.height - b.clientHeight), b.scrollHeight - b.clientHeight, b.scrollWidth - b.clientWidth]; });

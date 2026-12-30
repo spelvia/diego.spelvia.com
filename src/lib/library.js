@@ -83,7 +83,7 @@ export function cleanPhoto(p) {
   };
 }
 
-/** The Pandora files on all stored photos: [{ file, text }]. */
+/** The Aureliano files on all stored photos: [{ file, text }]. */
 export async function storedCode() {
   const all = await transact('readonly', ({ photos }, done) => { const r = photos.getAll(); r.onsuccess = () => done(r.result); });
   return all.flatMap((p) => cleanEdits(p?.edits).code?.files ?? []);

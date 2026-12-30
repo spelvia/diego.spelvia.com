@@ -27,9 +27,9 @@ Large RAW files need a lot of it. Close other tabs and try again. On phones and 
 
 Look at **Problems**. While there is a mistake, the photo keeps its last good look. A file changes the photo only after **Apply to this photo**. If it is on the photo and a setting still does nothing, a later file has the same setting: look in **Settings**.
 
-## My old Pandora files do not work
+## My old Aureliano files do not work
 
-The format changed on 28 December 2026. A file now starts with `apiVersion: pandora/v1`, and the old settings go under `spec`. See [Write your first preset](/ide/first-preset).
+The format changed on 28 December 2026. A file now starts with `apiVersion: aureliano/v1`, and the old settings go under `spec`. See [Write your first preset](/ide/first-preset).
 
 ## Where are the examples?
 

@@ -1,4 +1,4 @@
-// A Pandora file to play with. The code is an ordinary block inside it:
+// An Aureliano file to play with. The code is an ordinary block inside it:
 //   <Play title="..." ideas={[['Colder', ['temperature: 15', 'temperature: -30']]]}>
 //   (a ```yaml block)
 //   </Play>

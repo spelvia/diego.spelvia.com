@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildExif, embedExif, readMetadata } from '../../src/lib/metadata.js';
-import { file as whole } from '../pandora.js';
+import { file as whole } from '../aureliano.js';
 import { SOME_FILES, sleep, test } from './kit.mjs';
 
 test('ide', async ({ app }) => {
@@ -32,7 +32,7 @@ test('ide', async ({ app }) => {
   const plain = await mean();
   await step('switch to IDE; typing changes the photo and the sliders', async () => {
     await page.click('IDE');
-    assert.match(await text(), /^apiVersion: pandora\/v1\nkind: Preset\nmetadata:\n {2}name: my-look\n/);
+    assert.match(await text(), /^apiVersion: aureliano\/v1\nkind: Preset\nmetadata:\n {2}name: my-look\n/);
     await type(whole(`look:\n  brightness: 60\n`));
     await soon(async () => assert.ok((await mean())[0] > plain[0] + 15));
     assert.match(await problems(), /No problems/);

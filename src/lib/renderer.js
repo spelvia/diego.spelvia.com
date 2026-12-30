@@ -723,7 +723,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
      * edges: leave the area outside the photo empty.
      * before: draw the left share (0..1) without adjustments.
      * plain: leave out the lens's corners and fringes too.
-     * sharp: for a file, only for process 2: as Pandorabox draws it, slower. map: of the whole
+     * sharp: for a file, only for process 2: as Aureliano draws it, slower. map: of the whole
      *   photo or a part, at full size. The photo and adj stay the same for all parts.
      * only: [y, n] draws just those rows, on a canvas that is large enough already.
      * colours: 'srgb', 'p3', or 'wide' for drawDeep, only for process 2. Those of the photo when left out.

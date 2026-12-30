@@ -1,4 +1,4 @@
-// Which files go on which photo. `node test/browser/process2/cases.mjs path/to/pandorabox`
+// Which files go on which photo. `node test/browser/process2/cases.mjs path/to/aureliano`
 // has the command draw them again, into the pictures beside this file.
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { makeDng } from '../../fixtures.mjs';
 
 export const at = (name) => fileURLToPath(new URL(name, import.meta.url));
-/** A file beside this one, or a film look of Pandorabox. */
-const fileOf = (name) => [`${name}.yaml`, `../../../node_modules/pandorabox/examples/film/${name}.yaml`].map(at).find(existsSync);
+/** A file beside this one, or a film look of Aureliano. */
+const fileOf = (name) => [`${name}.yaml`, `../../../node_modules/aureliano/examples/film/${name}.yaml`].map(at).find(existsSync);
 export const text = (name) => readFileSync(fileOf(name), 'utf8');
 export const CASES = [
   ['phone', 'nothing'], ['picture', 'light'], ['phone', 'light'], ['picture', 'dark'], ['phone', 'white'], ['picture', 'detail'], ['phone', 'soft'],

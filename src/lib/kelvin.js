@@ -2,7 +2,7 @@
 // white. A finished photo has the white of daylight, 6500 K, so with that nothing changes,
 // and every other number is about the photo as it opened. What a camera chose for a RAW
 // photo is not a number that can be read from every file, so it is not shown.
-// The reference is balance() in Pandorabox (crates/colour); only for process 2.
+// The reference is balance() in Aureliano (crates/colour); only for process 2.
 
 /** As in the engine. rest changes nothing: a look only has `kelvin` when it does something. */
 export const KELVIN = { min: 2000, max: 12000, rest: 6500 };

@@ -12,7 +12,7 @@ Choose **New** in the Explorer, then **Pipeline**. The pipeline view takes the p
 ![The pipeline view, with its file beside it](/img/pipeline.webp)
 
 ```yaml
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Pipeline
 metadata:
   name: two-sizes
@@ -77,7 +77,7 @@ Choose **Open** or **Import**, or drop the file on the page. It goes with your f
 
 ### From a manifest or a finished photo
 
-[Pandorabox](https://github.com/spelvia/pandorabox) can write a [manifest](/ide/reference#manifests) for a picture made by a pipeline, beside the picture or stored in it. Open that manifest here, or open the photo, go to **Export** and choose **Use the manifest in this photo**.
+[Aureliano](https://github.com/spelvia/aureliano) can write a [manifest](/ide/reference#manifests) for a picture made by a pipeline, beside the picture or stored in it. Open that manifest here, or open the photo, go to **Export** and choose **Use the manifest in this photo**.
 
 You get the pipeline back in a folder of its own, with a file for every step that led to that picture. Formulas and values are gone: the files have the numbers that were used. It needs the original photo, so open that first if it is not in your library. What you did to that photo with the sliders stays.
 
@@ -90,6 +90,6 @@ A manifest with healed spots or painted masks cannot become a pipeline, and neit
 - Crops belong to a job of their own. A mask in a later job is placed on the cropped picture.
 - `when` switches a job on for some photos only, such as `when: = photo.iso > 3200`.
 - A pipeline has at most 20 jobs and 20 pictures.
-- Browsers save PNG with 8 bits per colour. For 16 bits, use the same files with [Pandorabox](https://github.com/spelvia/pandorabox) in the terminal: `pandorabox run two-sizes.yaml photo.jpg -o out`.
+- Browsers save PNG with 8 bits per colour. For 16 bits, use the same files with [Aureliano](https://github.com/spelvia/aureliano) in the terminal: `aureliano run two-sizes.yaml photo.jpg -o out`.
 
 [Pipeline](/files/pipeline) has every setting of the file.

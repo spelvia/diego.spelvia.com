@@ -1,5 +1,5 @@
-// IDE mode: the Pandora files behind a photo's look. The format and its engine
-// are the package pandorabox; this is the glue between it and the editor.
+// IDE mode: the Aureliano files behind a photo's look. The format and its engine
+// are the package aureliano; this is the glue between it and the editor.
 //
 // code: { files: [{ file, text, values, known }], look, masks } or null. files: what is
 // applied to the photo, in order; a later one wins. The photo has its own copy of
@@ -213,10 +213,10 @@ export function mixCode(to, from, what) {
 const says = (process) => (process === 2 ? '  process: 2\n' : '');
 /** A new file, with the name of its path. use: a path from its folder, for a pipeline. */
 export const blank = (path, kind = 'Preset', process = 1, use = 'look.yaml') => (kind === 'Pipeline'
-  ? `apiVersion: pandora/v1\nkind: Pipeline\nmetadata:\n  name: ${nameFor(path)}\nspec:\n  jobs:\n    base:\n      use: [${JSON.stringify(use)}]\n  outputs:\n    web: { from: base, quality: 85, longSide: 2048 }\n` : kind === 'Geometry'
-  ? `apiVersion: pandora/v1\nkind: Geometry\nmetadata:\n  name: ${nameFor(path)}\nspec:\n  straighten: 0\n  crop:\n    from: [0%, 0%]\n    to: [100%, 100%]\n` : kind === 'Mask'
-  ? `apiVersion: pandora/v1\nkind: Mask\nmetadata:\n  name: ${nameFor(path)}\nspec:\n${says(process)}  linear:\n    from: [50%, 0%]\n    to: [50%, 40%]\n  look:\n    exposure: -20\n`
-  : `apiVersion: pandora/v1\nkind: Preset\nmetadata:\n  name: ${nameFor(path)}\nspec:\n${says(process)}  look:\n    contrast: 0\n`);
+  ? `apiVersion: aureliano/v1\nkind: Pipeline\nmetadata:\n  name: ${nameFor(path)}\nspec:\n  jobs:\n    base:\n      use: [${JSON.stringify(use)}]\n  outputs:\n    web: { from: base, quality: 85, longSide: 2048 }\n` : kind === 'Geometry'
+  ? `apiVersion: aureliano/v1\nkind: Geometry\nmetadata:\n  name: ${nameFor(path)}\nspec:\n  straighten: 0\n  crop:\n    from: [0%, 0%]\n    to: [100%, 100%]\n` : kind === 'Mask'
+  ? `apiVersion: aureliano/v1\nkind: Mask\nmetadata:\n  name: ${nameFor(path)}\nspec:\n${says(process)}  linear:\n    from: [50%, 0%]\n    to: [50%, 40%]\n  look:\n    exposure: -20\n`
+  : `apiVersion: aureliano/v1\nkind: Preset\nmetadata:\n  name: ${nameFor(path)}\nspec:\n${says(process)}  look:\n    contrast: 0\n`);
 /** looks/Evening 2.yaml -> looks-evening-2. The folder too, as a photo can have each name once. */
 export function nameFor(path) {
   const name = path.replace(/\.ya?ml$/i, '').split('/').filter((p) => /[a-z0-9]/i.test(p.normalize('NFKD'))).map((p) => toName(p)).join('-'); // 晴 leaves nothing for a name

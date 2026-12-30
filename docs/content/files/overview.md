@@ -1,18 +1,18 @@
 ---
 slug: /files
-title: What a Pandora file is
-sidebar_label: What a Pandora file is
-description: The parts every Pandora file has, which kind to use when, and how files work together.
+title: What an Aureliano file is
+sidebar_label: What an Aureliano file is
+description: The parts every Aureliano file has, which kind to use when, and how files work together.
 ---
 
-# What a Pandora file is
+# What an Aureliano file is
 
-A Pandora file is a small text file that says what to do with a photo. Its name ends in `.yaml`. There are five kinds, and each has a page of its own.
+An Aureliano file is a small text file that says what to do with a photo. Its name ends in `.yaml`. There are five kinds, and each has a page of its own.
 
 This is a whole file. It makes a photo a little warmer:
 
 ```yaml title="warmer.yaml"
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Preset
 metadata:
   name: warmer
@@ -35,7 +35,7 @@ spec:
 
 | Part | What goes in | What it is |
 | --- | --- | --- |
-| `apiVersion` | Always `pandora/v1`. Required | The version of the format. |
+| `apiVersion` | Always `aureliano/v1`. Required | The version of the format. |
 | `kind` | `Preset`, `Mask`, `Geometry`, `Pipeline` or `Edit`. Required | What the rest of the file is about. |
 | `metadata` | Two settings, below. Required | About the file itself. |
 | `spec` | Depends on the kind | What to do. This is the part you work on. |
@@ -74,7 +74,7 @@ Keep files small and put the ones a photo needs together. These three are the fi
 In the app, open each file and choose **Apply to this photo**. In a terminal, name them one after the other:
 
 ```sh
-pandorabox apply photo.jpg evening.yaml sky.yaml level.yaml -o finished.jpg
+aureliano apply photo.jpg evening.yaml sky.yaml level.yaml -o finished.jpg
 ```
 
 What happens then:
@@ -99,17 +99,17 @@ These work the same in more than one kind, so they are explained once:
 | [extends](/ide/reference#extends) | Building on another file of the same kind | Preset, Mask, Geometry |
 | [process](/ide/reference#process) | Which way of drawing the file was made for | Preset, Mask, Edit |
 
-[Everything on one page](/ide/reference) is the full text that comes with [Pandorabox](https://github.com/spelvia/pandorabox), the command for the terminal. It is good for searching, and it has the topics above.
+[Everything on one page](/ide/reference) is the full text that comes with [Aureliano](https://github.com/spelvia/aureliano), the command for the terminal. It is good for searching, and it has the topics above.
 
 ## Mistakes in any file
 
 The app shows a mistake under **Problems**, with its line. The terminal shows the same words after the name of the file, the line and the place in the line: `warmer.yaml:7:18`. To look for mistakes without touching a photo:
 
 ```sh
-pandorabox check warmer.yaml
+aureliano check warmer.yaml
 ```
 
-- `Start the file with "apiVersion: pandora/v1".` The first line is missing or different.
+- `Start the file with "apiVersion: aureliano/v1".` The first line is missing or different.
 - `The second line is "kind: Preset", "kind: Mask" or "kind: Geometry".` The kind has a typing mistake. Kinds start with a capital.
 - `Give it a name under "metadata", like "name: night-street".` The name is missing.
 - `A name has small letters, numbers and dashes, at most 40, like "warm-evening".` The name had a capital or a space. The message says what would be fine.

@@ -5,7 +5,7 @@ import Play from '@site/src/components/Play.jsx';
 
 # A tour of IDE mode
 
-In IDE mode a look is a text file, called a [Pandora file](/files). Choose **IDE** at the top, or press `I`.
+In IDE mode a look is a text file, called an [Aureliano file](/files). Choose **IDE** at the top, or press `I`.
 
 ![IDE mode: files on the left, code in the middle, the photo on the right](/img/ide.webp)
 
@@ -25,7 +25,7 @@ Here is a small one to try. Drag a handle and watch the code, or change the code
 <Play title="Code and photo together">
 
 ```yaml
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Mask
 metadata:
   name: low-sun
@@ -102,7 +102,7 @@ Masks from the brush cannot be files. They stay in Manual.
 A file with `kind: Geometry` turns, crops, straightens and shrinks the photo, and corrects the lens. Choose **New**, then **Geometry**, and apply it. This one makes a square of the middle of a wide photo, 1080 pixels large:
 
 ```yaml
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Geometry
 metadata:
   name: square
@@ -143,7 +143,7 @@ If your fingers know Vim, choose **View**, then **Vim keys**. The setting is off
 | Commands | `:w` saves, `:q` closes the tab, `:q!` closes it without asking, `:wq` does both, `:12` goes to line 12 |
 
 - What you type until `Esc` is one step for undo.
-- Text you cut or copy with these keys stays in Pandora and goes from one file to another. For the clipboard of your computer, use `Cmd/Ctrl + C` and `Cmd/Ctrl + V`.
+- Text you cut or copy with these keys stays in Diego Studio and goes from one file to another. For the clipboard of your computer, use `Cmd/Ctrl + C` and `Cmd/Ctrl + V`.
 - Searching is for plain text. Small letters also find capitals.
 - Files on the photo keep their tab, so `:q` leaves them open.
 - `Esc`, then `Tab` leaves the editor.

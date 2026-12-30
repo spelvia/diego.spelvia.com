@@ -14,7 +14,7 @@ const SLOW = +(process.env.SLOW ?? 1);
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms * SLOW));
 
 /** Files to work with, as the person's own: { path: text }. */
-export const SOME_FILES = Object.fromEntries(['base/film.yaml', 'night-street.yaml', 'two-tone.yaml', 'clean-raw.yaml'].map((p) => [p, readFileSync(new URL(`../../node_modules/pandorabox/examples/${p}`, import.meta.url), 'utf8')]));
+export const SOME_FILES = Object.fromEntries(['base/film.yaml', 'night-street.yaml', 'two-tone.yaml', 'clean-raw.yaml'].map((p) => [p, readFileSync(new URL(`../../node_modules/aureliano/examples/${p}`, import.meta.url), 'utf8')]));
 
 /** What the suites use to drive a page: short names on top of Playwright's page. */
 export async function driver(pw) {

@@ -1,12 +1,12 @@
-// The pages about Pandora files, docs/content/files/, against the engine in use: every
+// The pages about Aureliano files, docs/content/files/, against the engine in use: every
 // example works, every kind has a page, and every field is on it with its range.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import * as engine from 'pandorabox';
+import * as engine from 'aureliano';
 
 const { KINDS, SETTINGS, SHAPES, compile, readManifest, readPipeline } = engine;
-const dir = new URL('../docs/content/files/', import.meta.url), wasm = readFileSync(new URL('../node_modules/pandorabox/rust/pandora.wasm', import.meta.url), 'latin1');
+const dir = new URL('../docs/content/files/', import.meta.url), wasm = readFileSync(new URL('../node_modules/aureliano/rust/aureliano.wasm', import.meta.url), 'latin1');
 const pages = Object.fromEntries(readdirSync(dir).map((f) => [f.replace(/\.mdx?$/, ''), readFileSync(new URL(f, dir), 'utf8')]));
 const PAGE = { Preset: 'preset', Mask: 'mask', Geometry: 'geometry', Pipeline: 'pipeline', Edit: 'manifest' };
 
@@ -46,13 +46,13 @@ test('every kind has a page, with an example, in the same order', () => {
 
 // ---- fields: the engine does not list them all, but it does say which names it does not know ----
 
-const head = (kind, spec) => `apiVersion: pandora/v1\nkind: ${kind}\nmetadata: { name: a }\nspec: { ${spec} }`;
+const head = (kind, spec) => `apiVersion: aureliano/v1\nkind: ${kind}\nmetadata: { name: a }\nspec: { ${spec} }`;
 const file = (kind, before = '', after = '') => (inside) => head(kind, `${before}${inside}${after}`);
 const [FILM, LINE] = [head('Preset', ''), 'linear: { from: [0%, 0%], to: [1%, 1%] }'];
 const read = (text) => (kindOf(text) === 'Pipeline' ? readPipeline(text, { load: () => FILM }) : kindOf(text) === 'Edit' ? readManifest(text) : compile(text)).errors.map((e) => e.message);
 /** [page, heading, a file with those names in the place that the part is about, what comes before a name in the table] */
 const PARTS = [
-  ['overview', 'The parts every file has', (s) => `apiVersion: pandora/v1\nkind: Preset\nmetadata: { ${s} }`],
+  ['overview', 'The parts every file has', (s) => `apiVersion: aureliano/v1\nkind: Preset\nmetadata: { ${s} }`],
   ['preset', 'In spec', file('Preset')],
   ['preset', 'One of your values', file('Preset', 'values: { a: { ', ' } }')],
   ['preset', 'Light, colour, effects and detail', file('Preset', 'look: { ', ' }'), '', ['mixer', 'grading', 'curves']],
@@ -145,7 +145,7 @@ test('every default is the one of the engine', () => {
 const TWICE = '3f1c9a52d07be8646a1f0c7d95e2b843';
 const MISTAKES = {
   overview: [
-    ['warmer', 'apiVersion: pandora/v1\n', ''], ['warmer', 'kind: Preset', 'kind: preset'], ['warmer', 'name: warmer', 'description: a'], ['warmer', 'name: warmer', 'name: Warm Evening'],
+    ['warmer', 'apiVersion: aureliano/v1\n', ''], ['warmer', 'kind: Preset', 'kind: preset'], ['warmer', 'name: warmer', 'description: a'], ['warmer', 'name: warmer', 'name: Warm Evening'],
     ['warmer', '  look:', '  lok:'], ['warmer', '    temperature', '  temperature'], ['warmer', '    temperature: 15', '    temperature: 15\n    temperature: 20'], ['warmer', '    temperature', '\ttemperature'],
   ],
   preset: [

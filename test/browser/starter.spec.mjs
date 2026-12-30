@@ -1,7 +1,7 @@
 // The first files of IDE mode, names that clash, and people who used the examples
 // the app once had. See kit.mjs.
 import assert from 'node:assert/strict';
-import { file as whole } from '../pandora.js';
+import { file as whole } from '../aureliano.js';
 import { SOME_FILES, sleep, test } from './kit.mjs';
 
 test('starter', async ({ app }) => {

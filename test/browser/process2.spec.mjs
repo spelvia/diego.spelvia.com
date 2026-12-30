@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { test } from '@playwright/test';
-import { file } from '../pandora.js';
+import { file } from '../aureliano.js';
 import { driver } from './kit.mjs';
 import { apply } from '../../src/engine/index.js';
 import { runCode, toMask } from '../../src/lib/code.js';

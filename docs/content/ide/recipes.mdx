@@ -9,7 +9,7 @@ Copy one into the editor and change it. Each is a complete file. Those with a ph
 <Play title="Noise reduction by ISO" iso>
 
 ```yaml
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Preset
 metadata:
   name: clean-by-iso
@@ -28,7 +28,7 @@ spec:
 <Play title="An old print">
 
 ```yaml
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Preset
 metadata:
   name: old-print
@@ -54,7 +54,7 @@ spec:
 <Play title="Black and white">
 
 ```yaml
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Preset
 metadata:
   name: black-and-white
@@ -74,7 +74,7 @@ spec:
 ## Different for RAW
 
 ```yaml
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Preset
 metadata:
   name: finish
@@ -87,7 +87,7 @@ spec:
 ## Portrait or landscape shape
 
 ```yaml
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Preset
 metadata:
   name: frame
@@ -101,7 +101,7 @@ spec:
 Save a base once, then change only what differs. This uses the [starter files](/ide/tour#starter-files):
 
 ```yaml
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Preset
 metadata:
   name: soft-film
@@ -121,7 +121,7 @@ spec:
 Keep files small and apply the ones a photo needs. This one only takes the edge off bright skies, so it goes on top of any look:
 
 ```yaml
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Preset
 metadata:
   name: calm-sky
@@ -142,7 +142,7 @@ Drag the lower handle to the horizon, and the numbers in the file follow. It wor
 <Play title="A softer sky" ideas={[['Stronger', ['amount: 25', 'amount: 70']], ['Up to the hills only', ['[50%, 45%]', '[50%, 25%]']]]}>
 
 ```yaml
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Mask
 metadata:
   name: soft-sky
@@ -167,7 +167,7 @@ spec:
 <Play title="Light on the subject" ideas={[['A hard edge', ['feather: 80', 'feather: 5']], ['The other way round', ['invert: true', 'invert: false']]]}>
 
 ```yaml
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Mask
 metadata:
   name: light-on-subject

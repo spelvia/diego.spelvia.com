@@ -1,6 +1,6 @@
 ---
 title: Preset
-description: Every part of a Pandora file of the kind Preset, with examples.
+description: Every part of an Aureliano file of the kind Preset, with examples.
 ---
 import Play from '@site/src/components/Play.jsx';
 
@@ -13,7 +13,7 @@ New to this? [Write your first preset](/ide/first-preset) goes step by step.
 ## The smallest example
 
 ```yaml title="evening.yaml"
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Preset
 metadata:
   name: evening
@@ -31,7 +31,7 @@ This one has a slider of its own, formulas, and a rule for photos with a high IS
 <Play title="Blue hour" iso ideas={[['Stronger', ['default: 40', 'default: 90']], ['Green shadows', ['hue: 215', 'hue: 130']], ['Make a mistake', ['highlights: -25', 'highlights: -250']]]}>
 
 ```yaml
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Preset
 metadata:
   name: blue-hour
@@ -170,9 +170,9 @@ The sliders in Manual write in the file too. [A tour of IDE mode](/ide/tour) sho
 ## In the terminal
 
 ```sh
-pandorabox check blue-hour.yaml
-pandorabox values blue-hour.yaml
-pandorabox apply photo.jpg blue-hour.yaml -o new.jpg --set mood=80
+aureliano check blue-hour.yaml
+aureliano values blue-hour.yaml
+aureliano apply photo.jpg blue-hour.yaml -o new.jpg --set mood=80
 ```
 
 `values` lists the sliders. `--set` moves one. With several files, say whose it is: `--set blue-hour.mood=80`.

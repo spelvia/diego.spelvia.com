@@ -46,7 +46,7 @@ export function drawStrip(r, { map, size, adj, colours, sharp }, y, n, rows) {
 
 /**
  * The finished picture in strips from the top: calls take(rows, y, count) with 16-bit
- * RGBA, which the next strip overwrites. With process 2 it is made at full size and then smaller, as Pandorabox does.
+ * RGBA, which the next strip overwrites. With process 2 it is made at full size and then smaller, as Aureliano does.
  * from: the picture it is drawn from, if that comes in strips, see exportPhoto().
  */
 export async function strips(r, { map, size, adj, colours, from }, { w, h }, take) {

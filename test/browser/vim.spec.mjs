@@ -1,6 +1,6 @@
 // Vim keys in the editor, with real key presses. What each key does is in test/vim.test.js. See kit.mjs.
 import assert from 'node:assert/strict';
-import { file as whole } from '../pandora.js';
+import { file as whole } from '../aureliano.js';
 import { sleep, test } from './kit.mjs';
 
 test('vim', async ({ app }) => {

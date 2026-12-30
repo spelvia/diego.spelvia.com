@@ -40,16 +40,16 @@ Other photos are sRGB to begin with, so there is nothing to choose. A photo that
 **Save manifest** writes a small text file with everything you did to the photo: sliders, curves, masks, healed spots, crop, lens fixes, and how it is exported. The photo itself is not in it.
 
 - **Get your edits back:** choose **Open** and pick the manifest, or drop it on the page. It goes on the photo it was made for. If that photo is not in your library yet, open it first, or drop both together. **Undo** takes it back. The manifest of a picture made by a pipeline [opens as a pipeline](/ide/pipelines#from-a-manifest-or-a-finished-photo).
-- **Make the picture in a terminal:** [Pandorabox](https://github.com/spelvia/pandorabox) makes it from the manifest and the original photo, on any computer:
+- **Make the picture in a terminal:** [Aureliano](https://github.com/spelvia/aureliano) makes it from the manifest and the original photo, on any computer:
 
 ```sh
-pandorabox reproduce photo-pandora.yaml photo.jpg -o photo-pandora.jpg
+aureliano reproduce photo-pandora.yaml photo.jpg -o photo-pandora.jpg
 ```
 
 Good to know:
 
 - It needs the original file. A copy that was saved again by another program is a different file.
-- Pandorabox opens JPEG, PNG and RAW photos, and saves JPEG and PNG. Pandora tells you when something is different.
+- Aureliano opens JPEG, PNG and RAW photos, and saves JPEG and PNG. Pandora tells you when something is different.
 - For a RAW photo it has to be version 0.16 or newer. It reads RAW with another program than the browser, so fine detail and noise differ a little.
 - The browser draws with your graphics card, so a few pixels can differ by a step or two.
 - Photos drawn [the earlier way](/edit/light-and-colour#how-the-photo-is-drawn) can have only sliders and linear or radial masks in a manifest.
@@ -65,7 +65,7 @@ Turn on **Store the manifest in the photo** and every export carries its own man
 - **You still need the original.** The manifest says what was done, not what the photo looked like before.
 - **Others can read it.** It has your sliders, masks, crop and healed spots, the names of your masks and preset files, the size and the name of the original photo, and a code that tells whether somebody has that exact file. With **Remove** below, the ISO, aperture, shutter speed and focal length stay out of it too. The camera, date and place are never in it.
 - Many apps and websites remove it when they save the photo again. If another program changed the picture, the manifest does not know about that.
-- **Make the picture again in a terminal:** [Pandorabox](https://github.com/spelvia/pandorabox) 0.15.0 or newer reads the manifest from the photo: `pandorabox reproduce finished.jpg original.jpg -o again.jpg`.
+- **Make the picture again in a terminal:** [Aureliano](https://github.com/spelvia/aureliano) 0.15.0 or newer reads the manifest from the photo: `aureliano reproduce finished.jpg original.jpg -o again.jpg`.
 
 ## Camera details and location
 

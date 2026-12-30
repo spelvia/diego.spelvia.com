@@ -1,5 +1,5 @@
 // A manifest (kind: Edit) holds everything done to one photo, so that the same
-// picture can be made again: here, or in a terminal with `pandorabox reproduce`.
+// picture can be made again: here, or in a terminal with `aureliano reproduce`.
 // The engine writes and reads the file; this is the way to and from the app's edits.
 import { LIMITS, readManifest, writeManifest } from '../engine/index.js';
 import { toMask, toShape } from './code.js';
@@ -41,10 +41,10 @@ export async function manifestOf({ adj, develop, geo, masks, spots, code }, phot
   }
   if (masks.length > on.length) left.push(masks.length - on.length === 1 ? 'The mask that is turned off is not in it.' : 'The masks that are turned off are not in it.');
   const deep = settings.format === 'tiff', format = deep || settings.format === 'png' ? 'png' : 'jpeg';
-  if (deep) left.push(process === 2 ? 'It asks for a 16-bit PNG, as Pandorabox makes no TIFF.' : 'It asks for a PNG, as Pandorabox makes no TIFF.');
-  if (settings.format === 'webp') left.push('It asks for a JPEG, as Pandorabox makes no WebP.');
+  if (deep) left.push(process === 2 ? 'It asks for a 16-bit PNG, as Aureliano makes no TIFF.' : 'It asks for a PNG, as Aureliano makes no TIFF.');
+  if (settings.format === 'webp') left.push('It asks for a JPEG, as Aureliano makes no WebP.');
   const raw = sniff(new Uint8Array(photo.bytes)) === 'raw'; // also when only the JPEG in it could be opened here
-  if (!raw && !['jpeg', 'png'].includes(photo.format)) left.push('Pandorabox cannot open this kind of photo yet, so for now only this app can use it.');
+  if (!raw && !['jpeg', 'png'].includes(photo.format)) left.push('Aureliano cannot open this kind of photo yet, so for now only this app can use it.');
   const count = {}, nameOf = (m) => m.name || (count[m.type] = (count[m.type] ?? 0) + 1, count[m.type] > 1 ? `${MASK_NAMES[m.type]} ${count[m.type]}` : MASK_NAMES[m.type]);
   const pathOf = (pts) => { const out = []; for (let i = 0; i < pts.length; i += 2) out.push(...at.to(pts[i], pts[i + 1])); return out; };
   const shapeOf = (m) => (m.type === 'brush' ? { type: 'brush', invert: m.invert, strokes: m.strokes.map((s) => ({ size: s.r * 100, soft: s.soft, erase: s.erase, path: pathOf(s.pts) })) } : toShape(m, { width: w, height: h }));

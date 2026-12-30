@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { file as whole } from '../pandora.js';
+import { file as whole } from '../aureliano.js';
 import { sleep, test } from './kit.mjs';
 
 const FILES = {

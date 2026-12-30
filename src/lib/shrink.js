@@ -1,4 +1,4 @@
-// Making a finished picture smaller for a file, as Pandorabox does it (process2.rs):
+// Making a finished picture smaller for a file, as Aureliano does it (process2.rs):
 // Lanczos, 3 wide, with light and not with the numbers of the file, or fine bright
 // lines would get darker. The rows come in one after the other, so that a large
 // photo is never in memory as a whole.

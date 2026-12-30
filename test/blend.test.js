@@ -4,7 +4,7 @@ import { blend, decode, sizesDiffer } from '../src/lib/blend.js';
 import { LIMITS, readManifest, readPipeline, writeManifest } from '../src/engine/index.js';
 import { pipelineOf, needsOf } from '../src/lib/opening.js';
 import { BOX, arrange, canFollow, chainOf, changeJob, inputsOf, jobOn, readPipe } from '../src/lib/pipeline.js';
-import { file } from './pandora.js';
+import { file } from './aureliano.js';
 
 const shelf = {
   'light.yaml': file('process: 2\nvalues:\n  light: { default: 40, min: -100 }\nlook:\n  exposure: = values.light\n', 'light'),
