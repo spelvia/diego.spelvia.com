@@ -1,7 +1,7 @@
 // Reading a photo's pixels at a small size, for ImageBitmaps and decoded RAW alike.
 
 /** Average 10-bit RAW pixels down to w×h, in the same packed format. */
-export function shrinkRaw({ width, height, data, base, space }, w, h) {
+export function shrinkRaw({ width, height, data, base, space, develop }, w, h) {
   const out = new Uint32Array(w * h);
   // At most 8×8 samples per output pixel: plenty for a thumbnail.
   const sx = Math.max(1, Math.floor(width / w / 8)), sy = Math.max(1, Math.floor(height / h / 8));
@@ -17,7 +17,7 @@ export function shrinkRaw({ width, height, data, base, space }, w, h) {
       out[y * w + x] = (Math.round(r / n) | (Math.round(g / n) << 10) | (Math.round(b / n) << 20) | (3 << 30)) >>> 0;
     }
   }
-  return { width: w, height: h, data: out, base, space, close() {} };
+  return { width: w, height: h, data: out, base, space, develop, close() {} };
 }
 
 /** Pixels at w×h as Float32 RGB, 0..1 as stored (gamma-coded). space: 'srgb' or 'p3', the colours to give them in; RAW stays as it is. */

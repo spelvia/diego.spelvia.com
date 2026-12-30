@@ -5,7 +5,9 @@ import { LIMITS, readManifest, writeManifest } from '../engine/index.js';
 import { toMask, toShape } from './code.js';
 import { geometryOf, isWarped, outputSize, readyGeo, scaleOf, scaleWith, toGeo } from './geometry.js';
 import { cleanSpots } from './heal.js';
+import { sniff } from './image.js';
 import { MASK_NAMES, MASK_SIDE, cleanMasks, maskAdj } from './masks.js';
+import { developOf } from './library.js';
 import { cleanLook } from './presets.js';
 
 export const isManifest = (text) => /^kind:\s*['"]?Edit\b/m.test(text);
@@ -29,7 +31,7 @@ const lies = (g) => !!(g.rot || g.fh || g.fv || g.angle || isWarped(g) || Object
  * photo: { name, bytes, format, w, h, wide, facts }: the original, wide: more colours than sRGB.
  * settings: { format, quality 0..1, scale, metaMode, colours }; file: the name for the picture.
  */
-export async function manifestOf({ adj, geo, masks, spots, code }, photo, settings, file) {
+export async function manifestOf({ adj, develop, geo, masks, spots, code }, photo, settings, file) {
   const process = adj.process === 2 ? 2 : 1, on = masks.filter((m) => m.on), left = [], { w, h } = photo, at = places(w, h);
   const scale = scaleWith({ geo, code }, settings.scale, w, h), smaller = scale < 1, moved = lies(geo) || smaller;
   if (process === 1) {
@@ -40,13 +42,14 @@ export async function manifestOf({ adj, geo, masks, spots, code }, photo, settin
   const deep = settings.format === 'tiff', format = deep || settings.format === 'png' ? 'png' : 'jpeg';
   if (deep) left.push(process === 2 ? 'It asks for a 16-bit PNG, as Pandorabox makes no TIFF.' : 'It asks for a PNG, as Pandorabox makes no TIFF.');
   if (settings.format === 'webp') left.push('It asks for a JPEG, as Pandorabox makes no WebP.');
-  if (!['jpeg', 'png'].includes(photo.format)) left.push(`Pandorabox cannot open ${photo.format === 'raw' ? 'RAW photos' : 'this kind of photo'} yet, so for now only this app can use it.`);
+  const raw = sniff(new Uint8Array(photo.bytes)) === 'raw'; // also when only the JPEG in it could be opened here
+  if (!raw && !['jpeg', 'png'].includes(photo.format)) left.push('Pandorabox cannot open this kind of photo yet, so for now only this app can use it.');
   const count = {}, nameOf = (m) => m.name || (count[m.type] = (count[m.type] ?? 0) + 1, count[m.type] > 1 ? `${MASK_NAMES[m.type]} ${count[m.type]}` : MASK_NAMES[m.type]);
   const pathOf = (pts) => { const out = []; for (let i = 0; i < pts.length; i += 2) out.push(...at.to(pts[i], pts[i + 1])); return out; };
   const shapeOf = (m) => (m.type === 'brush' ? { type: 'brush', invert: m.invert, strokes: m.strokes.map((s) => ({ size: s.r * 100, soft: s.soft, erase: s.erase, path: pathOf(s.pts) })) } : toShape(m, { width: w, height: h }));
   const full = outputSize(readyGeo(geo, w, h), w, h);
   const { text, errors } = writeManifest({
-    name: photo.name.replace(/\.[^.]*$/, ''), process,
+    name: photo.name.replace(/\.[^.]*$/, ''), process, ...(raw && process === 2 && develop === 2 && { develop }),
     photo: { file: photo.name, sha256: await sha256(photo.bytes), width: w, height: h, facts: photo.facts },
     files: await Promise.all((code?.files ?? []).map(async (f) => ({ file: f.file, sha256: await sha256(new TextEncoder().encode(f.text)) }))),
     heal: spots.map((s) => ({ at: at.to(s.x, s.y), size: s.r * 100, from: at.to(s.sx, s.sy), method: s.clone ? 'clone' : 'heal' })),
@@ -103,7 +106,7 @@ export function openManifest(text, file) {
       });
       if (work(masks.flatMap((o) => o.strokes ?? [])) > MOST_WORK) throw new Error(`The brushes in ${file} have too many big strokes for this app.`);
       const spots = m.heal.map((s) => { const [x, y] = at.from(s.at), [sx, sy] = at.from(s.from); return { x, y, r: s.size / 100, sx, sy, clone: s.method === 'clone' }; });
-      return { adj: cleanLook({ ...m.look, process: m.process }), geo, masks: cleanMasks(masks), spots: cleanSpots(spots) };
+      return { adj: cleanLook({ ...m.look, process: m.process }), develop: developOf({ adj: { process: m.process }, develop: m.develop }), geo, masks: cleanMasks(masks), spots: cleanSpots(spots) };
     },
     /** How the picture is saved. */
     settings(w, h) {

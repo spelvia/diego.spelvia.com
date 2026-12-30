@@ -58,6 +58,7 @@
   let proxy = $state.raw(null); // small copy for previews, see proxy.js
   let adj = $state({ ...NEUTRAL_LOOK }); // sliders and curves, and process: how the photo is drawn, see process2.js
   const mine = (look) => drawnWith(adj.process, look); // a look for this photo
+  let develop = $state(2); // how a RAW photo starts, see light.js; it stays when the look is replaced
   let applied = $state.raw(null); // { id, look, amount } of the preset in use
   let hovered = $state.raw(null); // preset look under the mouse
   let geo = $state(freshGeo());
@@ -193,11 +194,12 @@
   // ---- history -------------------------------------------------------------
 
   function snapshot() {
-    return JSON.stringify({ adj: $state.snapshot(adj), geo: $state.snapshot(geo), masks, spots, applied, code });
+    return JSON.stringify({ adj: $state.snapshot(adj), develop, geo: $state.snapshot(geo), masks, spots, applied, code });
   }
   function restore(s) {
     const v = JSON.parse(s);
     adj = v.adj;
+    develop = v.develop;
     geo = v.geo;
     masks = v.masks;
     spots = v.spots;
@@ -270,7 +272,8 @@
     if (picture) {
       try {
         thumb = await proxy?.thumb(finished, { ...adj, masks, spots });
-        if (!mine.based) { base = await proxy?.thumb(freshGeo(), drawnWith(adj.process, NEUTRAL_LOOK)); mine.based = true; }
+        const from = proxy; // another one when RAW was decoded in another way
+        if (mine.based !== from) { base = await from?.thumb(freshGeo(), drawnWith(adj.process, NEUTRAL_LOOK)); mine.based = from; }
       } catch { /* keeps the ones it had */ }
     }
     if (!findPhoto(mine.id)) return; // removed meanwhile
@@ -478,6 +481,7 @@
     picking = false;
     split = false;
     adj = !edits || (loaded.format !== 'raw' && !isEdited(edits)) ? drawnWith(2, NEUTRAL_LOOK) : edits.adj; // an old photo that nothing was done to looks the same, or has more colours
+    develop = edits?.develop ?? 2;
     geo = edits?.geo ?? freshGeo();
     masks = edits?.masks ?? [];
     spots = edits?.spots ?? [];
@@ -510,7 +514,7 @@
         markRestoring(p.id);
         const saved = p.kept ? await readPhoto(p.id) : { file: p.file, edits: cleanEdits(p.edits) };
         if (!saved) throw new ImageError(`${p.name} is no longer in this browser's storage.`);
-        const loaded = await loadImage(saved.file, maxTex, { process: saved.edits.adj.process });
+        const loaded = await loadImage(saved.file, maxTex, { process: saved.edits.adj.process, develop: saved.edits.develop });
         if (wanted !== p.id) { loaded.bitmap.close(); continue; }
         await settle(loaded, p.id, saved.file, saved.edits);
         if (!p.thumb) queueSave();
@@ -544,7 +548,7 @@
   let undone = $state.raw(null); // what the last copying replaced: [{ id, before, after, thumb }]
   let readyFiles = $state.raw(null); // exported Files waiting for a second tap on Share
 
-  const now = (e) => { const { adj, geo, masks, spots, applied, code } = cleanEdits(e); return JSON.stringify({ adj, geo, masks, spots, applied, code }); };
+  const now = (e) => { const { outName: _, ...rest } = cleanEdits(e); return JSON.stringify(rest); };
   const openEdits = () => ({ ...JSON.parse(committed), outName });
   const readAny = async (p) => (p.id === current && session ? { file: session.file, edits: cleanEdits(openEdits()) }
     : p.kept ? readPhoto(p.id) : { file: p.file, edits: cleanEdits(p.edits) });
@@ -704,7 +708,7 @@
     notice = `Opening ${file.name}…`;
     busy = true;
     try {
-      const loaded = await loadImage(file, maxTex, { process: 2 }), p = { ...entry(file), taken: takenAt(loaded.meta), file, edits: null };
+      const loaded = await loadImage(file, maxTex, { process: 2, develop: 2 }), p = { ...entry(file), taken: takenAt(loaded.meta), file, edits: null };
       await settle(loaded, p.id, file, null);
       wanted = p.id;
       photos = [...photos, p];
@@ -957,7 +961,7 @@
 
   /** Decode the open photo again. False if it did not work or another one is open by then. */
   async function reopen(of, from) {
-    const loaded = await loadImage(from.file, maxTex, { process: adj.process }).catch(() => null);
+    const loaded = await loadImage(from.file, maxTex, { process: adj.process, develop }).catch(() => null);
     const next = loaded && await createProxy(loaded.bitmap).catch(() => null);
     if (!loaded || img !== of) { loaded?.bitmap.close(); next?.destroy(); return false; }
     img = loaded;
@@ -966,21 +970,23 @@
     proxy = next;
     return true;
   }
-  // RAW is decoded to other colours for each process.
+  // RAW is decoded in another way for each process, and for each way to start.
   $effect(() => {
-    const of = img, wide = adj.process === 2;
-    if (!of?.bitmap.data || (of.bitmap.space === 'wide') === wide || busy) return;
+    const of = img, wide = adj.process === 2, how = wide ? develop : 1;
+    if (!of?.bitmap.data || ((of.bitmap.space === 'wide') === wide && of.bitmap.develop === how) || busy) return;
     untrack(async () => {
+      const said = notice; // why it has to be, such as that a manifest is on the photo now
       busy = true;
       notice = 'Opening the RAW file again…';
       const done = await reopen(of, session);
       busy = false;
-      notice = '';
+      notice = done ? said : '';
       if (!done && img === of) error = 'The RAW file could not be opened again.';
     });
   });
   function useNewProcess() {
     adj = drawnWith(2, $state.snapshot(adj));
+    develop = 2;
     commit();
     notice = 'This photo now uses the new processing. Undo takes it back.';
   }
@@ -1119,7 +1125,7 @@
     let next;
     try { next = m.edits(w, h); } catch (e) { error = e.message; return; }
     applied = code = maskId = spotId = zoom = null;
-    ({ adj, geo, masks, spots } = next);
+    ({ adj, develop, geo, masks, spots } = next);
     ({ scale, colours } = how);
     format = how.format === 'tiff' && !deep ? 'png' : how.format;
     quality = how.quality ?? quality;
@@ -1136,7 +1142,7 @@
     try {
       const { file } = session, { w, h } = img.original, stem = outputName(outName) || `${img.name}-pandora`;
       const photo = { name: file.name || 'photo', bytes: await file.arrayBuffer(), format: img.format, w, h, wide: (img.bitmap.space ?? 'srgb') !== 'srgb', facts };
-      const { text, left } = await manifestOf({ adj: $state.snapshot(adj), geo: $state.snapshot(geo), masks, spots, code }, photo, settings(), stem);
+      const { text, left } = await manifestOf({ adj: $state.snapshot(adj), develop, geo: $state.snapshot(geo), masks, spots, code }, photo, settings(), stem);
       download(new Blob([text], { type: 'application/yaml' }), `${stem}.yaml`);
       notice = `Saved ${stem}.yaml.${left.map((l) => ` ${l}`).join('')}`;
     } catch (e) { error = e?.message || 'The manifest could not be written.'; } finally { busy = false; }
@@ -1233,6 +1239,7 @@
   function resetAll() {
     applied = code = null;
     adj = mine(NEUTRAL_LOOK);
+    develop = 2; // nothing is left to keep the look of
     geo = freshGeo();
     masks = [];
     spots = [];
@@ -1362,7 +1369,7 @@
     busy = true;
     error = notice = '';
     try {
-      const edits = { adj: $state.snapshot(adj), geo: $state.snapshot(geo), masks, spots, code }, how = settings(), stem = outputName(outName) || `${img.name}-pandora`;
+      const edits = { adj: $state.snapshot(adj), develop, geo: $state.snapshot(geo), masks, spots, code }, how = settings(), stem = outputName(outName) || `${img.name}-pandora`;
       const own = how.store ? await manifestFor(session.file, session.file.name, img, facts, edits, how, stem) : null;
       const { blob, ext, kept: held, smaller } = await exportPhoto(img, edits, { ...how, manifest: own?.text });
       const kept = ({ none: ' This photo had no metadata to keep.', location: ' It includes the location.' }[held] ?? '') + (own ? ` Its manifest is in it.${own.left.map((l) => ` ${l}`).join('')}` : '');

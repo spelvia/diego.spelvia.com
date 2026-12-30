@@ -96,6 +96,7 @@ spec:
 | Field | What goes in | Default | What it does |
 | --- | --- | --- | --- |
 | `process` | `1` or `2` | **Required** | Which way of drawing was used. See [process](/ide/reference#process). |
+| `develop` | `2` | The earlier way | How a RAW photo starts. Only for RAW, and needs process 2. A manifest without it is from before version 0.11, and keeps the look it had. See [How a RAW photo starts](/ide/reference#how-a-raw-photo-starts). |
 | `photo` | [The photo](#the-photo) | **Required** | Which photo it is for. |
 | `output` | [The picture](#the-picture) | **Required** | How the picture is saved, and what came out. |
 | `look` | The settings of a [preset](/files/preset#light-colour-effects-and-detail) | Nothing changes | Light and colour. |
