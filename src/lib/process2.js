@@ -121,6 +121,8 @@ export function pack(adj, masks) {
 }
 /** Whether what is around a pixel matters. */
 export const looksAround = (a) => !!(a.highlights || a.shadows || a.texture || a.clarity || a.dehaze);
+/** Whether it changes noise or sharpness, which are about the pixels next to each other. */
+export const hasDetail = (a) => !!(a.noise || a.noiseColour || a.sharpen);
 
 // ---- surroundings ----------------------------------------------------------------
 
@@ -180,6 +182,7 @@ uniform vec2 u_origin, u_ax, u_ay, u_texel, u_size, u_side;
 uniform vec3 u_w, u_bend, u_air, u_luma;
 uniform float u_corners, u_purple, u_green, u_vignette, u_lod;
 uniform vec4 u_part;
+uniform int u_first; // the first row that u_img has, of a picture that comes in strips; -1: it has all
 uniform int u_masks, u_show, u_used; // used: 6 without a mixer and grading, else 18
 uniform mat3 u_from, u_out;
 in vec2 v_uv;
@@ -455,7 +458,7 @@ void main() {
     vec2 d = (uv - 0.5) * u_bend.yz;
     uv = 0.5 + (uv - 0.5) * (1.0 + u_bend.x * min(1.0, dot(d, d)));
   }
-  vec4 s = u_sharp ? between(u_img, uv) : texture(u_img, uv);
+  vec4 s = u_first >= 0 ? texelFetch(u_img, ivec2(uv / u_texel) - ivec2(0, u_first), 0) : u_sharp ? between(u_img, uv) : texture(u_img, uv);
   if (u_ready) s.rgb = between(u_detailed, uv).rgb;
   if (u_edges && any(greaterThan(abs(uv - 0.5), vec2(0.5)))) { o = vec4(0.0); return; }
   vec2 at = u_part.xy + v_uv * u_part.zw; // position in the whole photo

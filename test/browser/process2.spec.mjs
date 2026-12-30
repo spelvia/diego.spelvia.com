@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { test } from '@playwright/test';
+import { file } from '../pandora.js';
 import { driver } from './kit.mjs';
 import { apply } from '../../src/engine/index.js';
 import { runCode, toMask } from '../../src/lib/code.js';
@@ -43,6 +44,11 @@ test('process 2', async ({ page: pw }) => {
     console.table(pipes);
     assert.equal(pipes.length, 4);
     for (const r of pipes) assert.ok(r.mean < 0.3 && r.p99 <= 1 && r.most <= 3, `${r.name}: ${JSON.stringify(r)}`);
+    // A picture that two blends share, and one that is as a whole on the way: never overwritten too early.
+    const whole = (kind, name, spec) => file(spec, name, kind), shelf = { 'up.yaml': whole('Preset', 'up', 'process: 2\nlook:\n  exposure: 20\n  grain: 20\n'), 'down.yaml': whole('Preset', 'down', 'process: 2\nlook:\n  exposure: -20\n'),
+      'clear.yaml': whole('Preset', 'clear', 'process: 2\nlook:\n  clarity: 30\n'), 'sky.yaml': whole('Mask', 'sky', 'process: 2\nlinear: { from: [50%, 0%], to: [50%, 100%] }\nlook: {}\n'),
+      'share.yaml': whole('Pipeline', 'share', 'jobs:\n  a: { use: [up.yaml] }\n  b: { from: a, use: [down.yaml] }\n  x: { from: a, blend: { with: b, amount: 40, mask: sky.yaml } }\n  y: { from: b, blend: { with: a, amount: 70 } }\n  c: { from: a, use: [clear.yaml] }\n  z: { from: c, blend: { with: x, amount: 50 } }\n  end: { from: z, blend: { with: y, amount: 50 } }\noutputs:\n  x: { from: x }\n  y: { from: y }\n  z: { from: z }\n  c: { from: c }\n  end: { from: end }\n') };
+    assert.deepEqual(await page.eval(`compareAlone('share.yaml', ${JSON.stringify(shelf)})`), { x: true, y: true, z: true, c: true, end: true });
     // Never drawn from the light of older edits: that would be another picture.
     await assert.rejects(page.eval(`comparePipe('raw.dng', '${Buffer.from(PHOTOS['raw.dng']()).toString('base64')}', 'together.yaml', ${JSON.stringify(TOGETHER)}, 1)`), /old processing/);
   } finally { await server.close(); }

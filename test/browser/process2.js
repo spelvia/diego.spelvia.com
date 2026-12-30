@@ -46,4 +46,18 @@ window.comparePipe = async (name, data, file, shelf, develop = 2) => {
   for (const [o, blob] of made) out[o] = await compareBlob(blob, `process2/${name.split('.')[0]}-${file.replace('.yaml', '')}-${o}.png`, 'p3');
   return out;
 };
+/** A pipeline of which all files are made at once, and each one alone: other pictures are then there as a whole, or go over each other. { output: whether it is the same }. */
+window.compareAlone = async (file, shelf) => {
+  const w = 300, h = 1300, bitmap = new ImageData(w, h), { pipeline, errors } = readPipe(shelf[file], file, shelf), all = {}, out = {}; // more than two strips
+  if (errors.length) throw new Error(errors[0].message);
+  for (let i = 0; i < w * h; i++) bitmap.data.set([(i * 7) % 256, i / w / h * 255, (i % w) / w * 255, 255], i * 4);
+  const photo = { bitmap: await createImageBitmap(bitmap), meta: null }, pixels = async (blob) => new Uint8Array(await blob.arrayBuffer());
+  const run = (outputs, take) => exportPipe(photo, { text: shelf[file], file, shelf, facts: {}, pipeline, outputs }, take), blobs = [];
+  // As TIFF, which has all 16 bits.
+  const deep = pipeline.outputs.map((o) => ({ ...o, format: 'tiff' }));
+  await run(deep, (o, { blob }) => { all[o.name] = blob; });
+  for (const o of deep) await run([o], (_, { blob }) => blobs.push([o.name, blob]));
+  for (const [name, blob] of blobs) { const a = await pixels(all[name]), b = await pixels(blob); out[name] = a.length > w * h * 6 && a.length === b.length && a.every((v, i) => v === b[i]); }
+  return out;
+};
 document.getElementById('result').textContent = 'ready';

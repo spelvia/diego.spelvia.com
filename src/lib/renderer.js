@@ -1,11 +1,11 @@
 import { buildLUT, LUT_SIZE } from './curves.js';
 import { localMaps } from './local.js';
 import { MASK_SLIDERS, MAX_MASKS, paint, isFlat, mostMasks } from './masks.js';
-import { shrinkRgb } from './pixels.js';
+import { letGo, shrinkRgb } from './pixels.js';
 import { NO_SPOTS, findSource, heal, windowOf } from './heal.js';
 import { isStraight, mapPoint } from './geometry.js';
 import { GRADING, MIXER, gradingValues, mixerValues } from './colour.js';
-import { FRAG2, WIDTH, around, looksAround, pack, spaces } from './process2.js';
+import { FRAG2, WIDTH, around, hasDetail, looksAround, pack, spaces } from './process2.js';
 
 // WebGL2 renderer: one fragment shader does geometry (via the map of geometry.js)
 // and every adjustment, so slider changes stay fast on large photos. There are two
@@ -408,6 +408,8 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     : gl.getExtension('EXT_color_buffer_float') ? { type: gl.FLOAT, make: (n) => new Float32Array(n * 4), top: 1, photo: gl.RGBA16F, target: gl.RGBA32F } : null;
   let store = BYTES;
   let baked = null; // see bake()
+  let spare = null; // see drawDeep()
+  let first = -1, room = 0; // see fill()
   let target = null, targetSize = ''; // where 16-bit results are drawn; the canvas has 8 bits
 
   // Curves are a 1-pixel-high half-float texture on unit 1.
@@ -431,7 +433,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
   const maps = [gl.createTexture(), gl.createTexture()];
   let photo = null, mapped = null;
   /** Process 1 only knows sRGB: the browser fits other colours to it. */
-  const spaceOf = (bitmap, process) => (process === 2 && (bitmap.data || bitmap.deep || 'unpackColorSpace' in gl) ? bitmap.space ?? 'srgb' : 'srgb');
+  const spaceOf = (bitmap, process) => (process === 2 && (bitmap.data || bitmap.deep || bitmap.rows || 'unpackColorSpace' in gl) ? bitmap.space ?? 'srgb' : 'srgb');
   let space = 'srgb', surround = null; // the colours of the texture; what process 2 knows of the photo's surroundings
   function setLocal(adj, live) {
     const on = [adj, ...activeMasks(adj).map((m) => m.adj)].some((a) => a.texture || a.clarity || a.dehaze);
@@ -623,6 +625,18 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     baked.adj = adj;
   }
 
+  let carry = null;
+  /** 16-bit RGB into the texture, from its first row on. In parts, so that no second copy of a whole photo is needed. */
+  function send(deep, w, h) {
+    const k = DEEP.top / 65535, ROWS = 256;
+    if (!(carry?.length >= w * Math.min(ROWS, h) * 4)) carry = DEEP.make(w * Math.min(ROWS, h));
+    for (let y = 0; y < h; y += ROWS) {
+      const n = Math.min(ROWS, h - y);
+      for (let i = 0, from = y * w * 3; i < w * n * 4; i += 4, from += 3) { carry[i] = deep[from] * k; carry[i + 1] = deep[from + 1] * k; carry[i + 2] = deep[from + 2] * k; carry[i + 3] = DEEP.top; }
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, w, n, gl.RGBA, DEEP.type, carry);
+    }
+  }
+
   function setLook(adj, show = null, live = false) {
     setSpots(adj.spots ?? NO_SPOTS);
     if (now === programs[2]) { setLook2(adj, show, live); return; }
@@ -648,6 +662,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     /**
      * An ImageBitmap, or decoded RAW: { width, height, base, develop } with data (Uint32Array,
      * 10-bit) or deep (Uint16Array, RGB). finished: deep is a picture that was drawn before.
+     * With `rows` in place of those the pixels come in strips, see fill().
      * ratio: the full photo's width / height, when this is a small copy.
      * process: the one it will be drawn with.
      */
@@ -661,16 +676,13 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-      store = bitmap.deep ? DEEP : bitmap.data ? TEN : BYTES;
-      if (bitmap.deep) {
-        // In rows, so that no second copy of the whole photo is needed.
-        const { width: w, height: h, deep } = bitmap, k = DEEP.top / 65535, ROWS = 256, rows = DEEP.make(w * Math.min(ROWS, h));
-        gl.texImage2D(gl.TEXTURE_2D, 0, DEEP.photo, w, h, 0, gl.RGBA, DEEP.type, null);
-        for (let y = 0; y < h; y += ROWS) {
-          const n = Math.min(ROWS, h - y);
-          for (let i = 0, from = y * w * 3; i < w * n * 4; i += 4, from += 3) { rows[i] = deep[from] * k; rows[i + 1] = deep[from + 1] * k; rows[i + 2] = deep[from + 2] * k; rows[i + 3] = DEEP.top; }
-          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, w, n, gl.RGBA, DEEP.type, rows);
-        }
+      store = bitmap.deep || bitmap.rows ? DEEP : bitmap.data ? TEN : BYTES;
+      first = -1; room = 0;
+      if (bitmap.rows) { /* nothing yet */
+      } else if (bitmap.deep) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, DEEP.photo, bitmap.width, bitmap.height, 0, gl.RGBA, DEEP.type, null);
+        send(bitmap.deep, bitmap.width, bitmap.height);
+        letGo(carry); carry = null;
       } else if (bitmap.data) {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB10_A2, bitmap.width, bitmap.height, 0, gl.RGBA, gl.UNSIGNED_INT_2_10_10_10_REV, bitmap.data);
       } else {
@@ -679,12 +691,22 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       base = bitmap.base ?? 1;
       raw = store !== BYTES && !bitmap.finished ? bitmap.develop ?? 1 : 0; // a finished picture is no longer light as a camera sees it
       healed = [];
-      gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      if (!bitmap.rows) gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, bitmap.rows ? gl.NEAREST : gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       texSize = [bitmap.width, bitmap.height];
+    },
+    /**
+     * The next n rows, from y on, of a picture that comes in strips: 16-bit RGB. Only these can be drawn then, with
+     * process 2 and with nothing that turns the picture or looks around a pixel.
+     */
+    fill(rows, y, n) {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      if (n > room) { gl.texImage2D(gl.TEXTURE_2D, 0, DEEP.photo, texSize[0], n, 0, gl.RGBA, DEEP.type, null); room = n; }
+      send(rows, texSize[0], n);
+      first = y;
     },
     /** Whether drawDeep() works here. */
     deep: !!DEEP,
@@ -703,9 +725,10 @@ export function createRenderer(canvas, { preserve = false } = {}) {
      * plain: leave out the lens's corners and fringes too.
      * sharp: for a file, only for process 2: as Pandorabox draws it, slower. map: of the whole
      *   photo or a part, at full size. The photo and adj stay the same for all parts.
+     * only: [y, n] draws just those rows, on a canvas that is large enough already.
      * colours: 'srgb', 'p3', or 'wide' for drawDeep, only for process 2. Those of the photo when left out.
      */
-    draw(width, height, map, adj, { part = null, size = null, before = 0, clip = false, edges = false, show = null, live = false, plain = false, sharp = false, colours = null } = {}) {
+    draw(width, height, map, adj, { part = null, size = null, before = 0, clip = false, edges = false, show = null, live = false, plain = false, sharp = false, only = null, colours = null } = {}) {
       const process = adj.process === 2 ? 2 : 1, want = photo ? spaceOf(photo, process) : space;
       if (want !== space) this.upload(photo, aspect, process);
       use(process);
@@ -718,10 +741,11 @@ export function createRenderer(canvas, { preserve = false } = {}) {
         gl.uniformMatrix3fv(u('u_out'), false, k.out);
         gl.uniform3fv(u('u_luma'), k.luma);
       }
-      if (!target && canvas.width !== width) canvas.width = width;
-      if (!target && canvas.height !== height) canvas.height = height;
+      if (!target && !only && canvas.width !== width) canvas.width = width;
+      if (!target && !only && canvas.height !== height) canvas.height = height;
       gl.viewport(0, 0, width, height);
       gl.uniform1i(u('u_img'), 0);
+      if (process === 2) gl.uniform1i(u('u_first'), first);
       gl.uniform1f(u('u_base'), base);
       gl.uniform1i(u('u_raw'), raw ? 1 : 0);
       if (process === 2) gl.uniform1i(u('u_plain'), raw === 2 ? 1 : 0);
@@ -741,11 +765,12 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       gl.uniform1f(u('u_lod'), Math.max(0, Math.log2(step)));
       gl.uniform2f(u('u_size'), size?.w ?? width, size?.h ?? height);
       gl.uniform4f(u('u_part'), part?.x ?? 0, part?.y ?? 0, part?.w ?? 1, part?.h ?? 1);
+      if (only) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, height - only[0] - only[1], width, only[1]); }
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform1i(u('u_edges'), edges || map.edges ? 1 : 0);
       gl.uniform1i(u('u_clipping'), clip ? 1 : 0);
-      const detail = [adj, ...activeMasks(adj).map((m) => m.adj)].some((a) => a.noise || a.noiseColour || a.sharpen) || map.lens?.purple || map.lens?.green;
+      const detail = [adj, ...activeMasks(adj).map((m) => m.adj)].some(hasDetail) || map.lens?.purple || map.lens?.green;
       if (process === 2) {
         gl.uniform1i(u('u_sharp'), sharp ? 1 : 0);
         gl.uniform1i(u('u_detailed'), 0);
@@ -763,6 +788,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
         for (let y = 0; y < height; y += 512) { gl.scissor(0, y, width, 512); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.flush(); }
         gl.disable(gl.SCISSOR_TEST);
       } else gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (only) gl.disable(gl.SCISSOR_TEST);
       if (before > 0) {
         gl.enable(gl.SCISSOR_TEST);
         gl.scissor(0, 0, Math.round(width * before), height);
@@ -772,8 +798,11 @@ export function createRenderer(canvas, { preserve = false } = {}) {
         gl.disable(gl.SCISSOR_TEST);
       }
     },
-    /** Like draw(), but returns the pixels: 16-bit RGBA, the bottom row first. Every later draw goes there too. */
-    drawDeep(width, height, ...rest) {
+    /**
+     * Like draw(), but returns the pixels: 16-bit RGBA, the bottom row first. Every later draw goes there too.
+     * again: in the same memory as the last time, when that is large enough.
+     */
+    drawDeep(width, height, map, adj, { again = false, ...rest } = {}) {
       if (!DEEP) throw new Error('This browser cannot draw 16 bits per colour.');
       target ??= { fbo: gl.createFramebuffer(), tex: gl.createTexture() };
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
@@ -785,8 +814,9 @@ export function createRenderer(canvas, { preserve = false } = {}) {
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.tex, 0);
         gl.activeTexture(gl.TEXTURE0);
       }
-      this.draw(width, height, ...rest);
-      const px = DEEP.make(width * height);
+      this.draw(width, height, map, adj, rest);
+      const n = width * height * 4, px = again && spare?.length >= n ? spare.subarray(0, n) : DEEP.make(width * height);
+      if (again && px.length > (spare?.length ?? 0)) spare = px;
       gl.readPixels(0, 0, width, height, gl.RGBA, DEEP.type, px);
       return DEEP.top === 65535 ? px : Uint16Array.from(px, (v) => Math.min(1, Math.max(0, v)) * 65535 + 0.5);
     },
@@ -814,6 +844,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       maps.forEach((t) => gl.deleteTexture(t));
       gl.deleteTexture(brushTex);
       photo = mapped = null;
+      letGo(spare); letGo(carry); spare = carry = null;
       gl.deleteBuffer(buf);
       looks.forEach((t) => gl.deleteTexture(t));
       Object.values(programs).forEach((p) => gl.deleteProgram(p.prog));

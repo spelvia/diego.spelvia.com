@@ -31,12 +31,30 @@ test('light is mixed, to the last of 16 bits', async () => {
   assert.deepEqual([...(await blend(a, a, { amount: 37, mask: null }))], [...a.deep]);
 });
 
+test('the result can go over either picture, and otherwise leaves both alone', async () => {
+  const make = () => [pic(60, 300, (i) => (i * 7919) % 65536), pic(60, 300, (i) => (i * 104729 + 11) % 65536)], mix = { amount: 35, mask: null };
+  const [a, b] = make(), want = await blend(a, b, mix), [a2, b2] = make();
+  assert.deepEqual([a.deep, b.deep], [a2.deep, b2.deep]);
+  assert.equal(await blend(a, b, mix, a.deep), a.deep); assert.deepEqual([a.deep, b.deep], [want, b2.deep]);
+  assert.equal(await blend(a2, b2, mix, b2.deep), b2.deep); assert.deepEqual([b2.deep, a2.deep], [want, make()[0].deep]);
+});
+
 test('a mask says where, whatever the shape of the picture', async () => {
   const { mix } = jobOn(text, 'pipe.yaml', shelf, job('both'), {}, { w: 400, h: 200 }), white = pic(40, 20, () => 65535), black = pic(40, 20, () => 0);
   assert.equal(mix.amount, 60);
   const out = await blend(black, white, { ...mix, amount: 100 }), at = (y) => out[y * 40 * 3];
   assert.ok(at(0) < 9000, `${at(0)} at the top, where an inverted mask is weakest`);
   assert.deepEqual([at(8), at(19)], [65535, 65535]);
+});
+
+test('strips give the same as the whole, also under a mask', async () => {
+  const { mix } = jobOn(text, 'pipe.yaml', shelf, job('both'), {}, { w: 400, h: 200 }), w = 70, h = 130;
+  const a = pic(w, h, (i) => (i * 7919) % 65536), b = pic(w, h, (i) => (i * 104729 + 11) % 65536), want = await blend(a, b, mix), got = new Uint16Array(want.length);
+  for (let y = 0; y < h; y += 50) {
+    const n = Math.min(50, h - y), part = (deep) => deep.subarray(y * w * 3, (y + n) * w * 3);
+    await blend({ width: w, height: n, deep: part(a.deep) }, { width: w, height: n, deep: part(b.deep) }, mix, part(got), { y, of: h });
+  }
+  assert.deepEqual(got, want);
 });
 
 test('pictures of two sizes are refused with both sizes', async () => {
