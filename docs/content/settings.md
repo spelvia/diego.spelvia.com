@@ -6,7 +6,7 @@ Choose the sliders icon at the top of the window. On a computer it is also in th
 
 | Theme | What it is like |
 | --- | --- |
-| Paper | Warm off-white. This is how Pandora starts. |
+| Paper | Warm off-white. This is how Diego Studio starts. |
 | Grey | Plain grey with no tint, which makes colours easier to judge. |
 | Ink | Dark, with light text. |
 | Same as device | Paper or Ink, whichever your phone or computer uses now. |

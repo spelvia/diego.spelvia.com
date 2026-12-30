@@ -1,6 +1,8 @@
-# pandora.spelvia.com
+# Diego Studio
 
-A photo editor that runs entirely in the browser. Images never leave the device.
+A photo editor that runs entirely in the browser, at [diego.spelvia.com](https://diego.spelvia.com). Images never leave the device.
+
+Until 0.12.1 it was called Pandora, at pandora.spelvia.com. See [The old address](#the-old-address).
 
 Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (no server code).
 
@@ -17,7 +19,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 - Camera RAW (LibRaw): decoded at 16 bits, edited at 10 bits per channel with the sensor's highlight headroom. On phones and computers with little memory, sensors over 40 MP are decoded at half size. Unsupported formats open the JPEG preview inside the file.
 - Export as JPEG, PNG or WebP with your own file name, or on computers as TIFF with 16 bits per colour. For that, RAW files are decoded again at full depth, so opening a photo needs no more memory than before.
 - Library: open many photos at once and move between them in a filmstrip or grid. Each keeps its own edits, file name and, while the page is open, undo steps.
-- Two modes over the same edit, Manual (sliders) and IDE (code). In IDE mode the look is one or more [Pandora files](https://github.com/spelvia/pandorabox): YAML in the shape of Kubernetes, with values, formulas and rules that depend on the photo. Several can be applied to one photo; a later one wins, setting by setting. Moving a slider changes one line, in the file the setting comes from, and leaves comments and other formulas alone. Copied to other photos, the formulas are worked out again for each. The layout is that of a code editor, with the same menu bar as Manual: explorer, tabs, search, a palette (Cmd/Ctrl+P), problems, a status bar and the photo beside the code. The first tabs are the files on the photo; others open beside them without touching it, until they are applied or, when it extends them, saved. Files, open tabs and unsaved text are kept in this browser (`localStorage`); files can be imported and downloaded.
+- Two modes over the same edit, Manual (sliders) and IDE (code). In IDE mode the look is one or more [Aureliano files](https://github.com/spelvia/aureliano): YAML in the shape of Kubernetes, with values, formulas and rules that depend on the photo. Several can be applied to one photo; a later one wins, setting by setting. Moving a slider changes one line, in the file the setting comes from, and leaves comments and other formulas alone. Copied to other photos, the formulas are worked out again for each. The layout is that of a code editor, with the same menu bar as Manual: explorer, tabs, search, a palette (Cmd/Ctrl+P), problems, a status bar and the photo beside the code. The first tabs are the files on the photo; others open beside them without touching it, until they are applied or, when it extends them, saved. Files, open tabs and unsaved text are kept in this browser (`localStorage`); files can be imported and downloaded.
 - Pipelines: one photo through several jobs, each on the finished picture of another or on two of them blended, drawn as boxes and lines over a `kind: Pipeline` file. They open from a file, alone or with the files they use, from a manifest, and from a photo that holds one. Opening never replaces a file: what does not fit goes in a folder of its own.
 - Stars, picks and rejects, with Lightroom's keys; filter by them, and sort by date taken or name.
 - Lens and perspective: distortion, dark corners, colour fringes, and leaning buildings; masks and spots stay on their subject.
@@ -29,7 +31,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 ## Security model
 
 - **The page has no network.** CSP `default-src 'none'; connect-src 'none'`: the page's code cannot make requests. This is a second line of defence, not proof against hostile code in a dependency: such code could still open an address with something in it. Scripts, styles and fonts are `'self'` only; no inline code, no `eval`.
-- **WebAssembly for Pandora files.** `'wasm-unsafe-eval'` lets the page start WebAssembly and nothing else. The engine is written in Rust, imports nothing, may use 64 MB and is replaced after a crash. It is part of the app's script, so the page needs no way to load it. CI of [Pandorabox](https://github.com/spelvia/pandorabox) builds it, and `package-lock.json` pins its checksum.
+- **WebAssembly for Aureliano files.** `'wasm-unsafe-eval'` lets the page start WebAssembly and nothing else. The engine is written in Rust, imports nothing, may use 64 MB and is replaced after a crash. It is part of the app's script, so the page needs no way to load it. CI of [Aureliano](https://github.com/spelvia/aureliano) builds it, and `package-lock.json` pins its checksum.
 - **Two workers have their own, narrower-purpose CSP** (`public/_headers`):
   - `/raw/*` decodes RAW. It can load files from this site only, and is terminated after each photo.
   - `/sw.js` saves the app's own files for offline use. It never sees photos.
@@ -38,18 +40,18 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 - **No third parties.** No analytics, CDNs or remote fonts.
 - **Isolation.** COOP/COEP/CORP same-origin, `frame-ancestors 'none'`, a deny-all Permissions-Policy, HSTS, `Referrer-Policy: no-referrer`.
 - **Untrusted input.** Files are identified by magic bytes, capped at 200 MB, and scaled to at most 64 MP, or ~16.7 MP on phones, tablets and computers with little memory. SVG is rejected. Preset files are validated field by field. File names are cleaned.
-- **Code is data.** Pandora files are read by [Pandorabox](https://github.com/spelvia/pandorabox), which has its own small formula parser and never runs them as JavaScript. The editor is a plain text field; code is shown as text, never as HTML.
+- **Code is data.** Aureliano files are read by [Aureliano](https://github.com/spelvia/aureliano), which has its own small formula parser and never runs them as JavaScript. The editor is a plain text field; code is shown as text, never as HTML.
 - **The library stays on the device**, as the original files with their metadata, readable by anyone using that browser profile. Saved edits are validated when read back.
 - **Metadata is removed on export by default.** Keeping it is a choice, with or without location. It is rebuilt from an allow-list of EXIF tags, never copied: maker notes, thumbnails, XMP and IPTC are always dropped.
 - **Supply chain.** Exact versions, `ignore-scripts`, `npm audit` in CI, GitHub Actions pinned by commit SHA, Dependabot.
 
 ## Docs
 
-[docs.pandora.spelvia.com](https://docs.pandora.spelvia.com) is a Docusaurus site in `docs/`, with its own packages and its own address, so its inline scripts stay away from the photos the app keeps. `pandora.spelvia.com/docs` forwards there. `test/docs.test.js` fails when it no longer matches the app.
+[docs.diego.spelvia.com](https://docs.diego.spelvia.com) is a Docusaurus site in `docs/`, with its own packages and its own address, so its inline scripts stay away from the photos the app keeps. `diego.spelvia.com/docs` forwards there. `test/docs.test.js` fails when it no longer matches the app.
 
 ```sh
 cd docs && npm ci --ignore-scripts && npm start
-npm run reference  # after updating Pandorabox: copy its file reference
+npm run reference  # after updating Aureliano: copy its file reference
 npm run build && PHOTOS=photo.arw npx playwright test -c docs/scripts   # from the root: take the pictures again
 ```
 
@@ -73,6 +75,14 @@ CI runs the unit and browser tests on every pull request (in Chrome), and again 
 
 Push to `main` deploys (needs the `CLOUDFLARE_API_TOKEN` secret).
 
+## The old address
+
+A browser keeps the data of every address apart, so photos and edits from before stay at pandora.spelvia.com. That address keeps version 0.12.1, with a notice about the new one. It comes from the branch `pandora-old`. The manual at docs.pandora.spelvia.com only forwards, see `old/docs`.
+
+`.github/workflows/old-address.yml` puts both online. It is only ever started by hand, and only builds the one commit that is written in it.
+
+Files that start with `apiVersion: pandora/v1` are not read any more. The app says which word to change. Exports never take over a manifest that is stored in the photo they start from, also not one of Pandora.
+
 ## Versions
 
 [Semantic versioning](https://semver.org). Before 1.0:
@@ -82,7 +92,7 @@ Push to `main` deploys (needs the `CLOUDFLARE_API_TOKEN` secret).
 
 To release, change `version` in `package.json` and `package-lock.json` (a test checks that they agree) and merge.
 Once it is live, CI makes the tag and the release. The app shows its version in the Shortcuts window and on the start page.
-The version of the file format, `pandora/v1`, is separate.
+The version of the file format, `aureliano/v1`, is separate.
 
 ## License
 

@@ -1,18 +1,18 @@
 ---
 title: Edit (the manifest)
-description: Every part of a manifest, the Pandora file of the kind Edit, with examples.
+description: Every part of a manifest, the Aureliano file of the kind Edit, with examples.
 ---
 
 # Edit, called a manifest
 
-A manifest holds everything that was done to one photo, so the same picture can be made again. Pandora writes it, and you seldom need to change it.
+A manifest holds everything that was done to one photo, so the same picture can be made again. Diego Studio writes it, and you seldom need to change it.
 
 In the file the kind is `Edit`. Everywhere else in this manual it is called a manifest. A [preset](/files/preset) is a recipe for any photo, and a manifest is about one finished picture. So it has plain numbers and no `values`.
 
 ## The smallest example
 
 ```yaml title="small.yaml"
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Edit
 metadata:
   name: harbour
@@ -41,12 +41,12 @@ It says which photo, what to do, and how to save it. `sha256` is a code worked o
 With a healed spot, a crop, a mask that was painted, and what came out:
 
 ```yaml title="harbour.yaml"
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Edit
 metadata:
   name: harbour
 spec:
-  engine: "0.15.0"
+  engine: "0.18.0"
   process: 2
   photo:
     file: harbour.jpg
@@ -105,7 +105,7 @@ spec:
 | `heal` | A list of at most 100 [spots](#a-healed-spot) | None | What was healed. Needs process 2. |
 | `jobs` | A list of 1 to 20 [jobs](#a-job) | None | For a picture from a [pipeline](/files/pipeline). Needs process 2. |
 | `files` | A list of [files](#a-file-it-came-from) | None | Where the look came from. Only to know. |
-| `engine` | Text, at most 40 characters | Empty | The version of Pandorabox that made the picture. |
+| `engine` | Text, at most 40 characters | Empty | The version of Aureliano that made the picture. |
 
 ### The photo
 
@@ -226,16 +226,16 @@ It cannot be used in a [pipeline](/files/pipeline), or on another photo. To use 
 ## In the terminal
 
 ```sh
-pandorabox apply photo.jpg evening.yaml -o new.jpg --manifest new.yaml
-pandorabox reproduce new.yaml photo.jpg
-pandorabox reproduce new.yaml photo.jpg -o again.jpg
+aureliano apply photo.jpg evening.yaml -o new.jpg --manifest new.yaml
+aureliano reproduce new.yaml photo.jpg
+aureliano reproduce new.yaml photo.jpg -o again.jpg
 ```
 
 The first line writes a manifest. The second makes the picture again and says whether it is the same. The third saves it too. [Manifests](/ide/reference#manifests) explains when two pictures count as the same, and how a photo can carry its own manifest.
 
 ## Common mistakes
 
-- `A manifest starts with "apiVersion: pandora/v1" and "kind: Edit".` The file is of another kind, such as a preset.
+- `A manifest starts with "apiVersion: aureliano/v1" and "kind: Edit".` The file is of another kind, such as a preset.
 - `The sha256 of the photo is 64 letters and numbers.` It was cut off. Copy the whole line.
 - `A manifest says which "process" it is for.` The line `process: 2` is missing.
 - `"brush" needs "process: 2".` Painted masks, healed spots and geometry need the new way of drawing.
@@ -243,6 +243,6 @@ The first line writes a manifest. The second makes the picture again and says wh
 - `With "jobs", all looks, masks and geometry are in the jobs.` Move them into a job.
 - `The sha256 of the pixels is 64 letters and numbers.` You removed one of `sha256` and `pixels`. Remove both or none.
 
-`pandorabox check` is for the other kinds and for photos that hold a manifest, not for a manifest in a file of its own. `reproduce` checks that one.
+`aureliano check` is for the other kinds and for photos that hold a manifest, not for a manifest in a file of its own. `reproduce` checks that one.
 
 In the app it can say `This manifest is for harbour.jpg. Open that photo first.` It looks for the original by name and by its code. A copy that was saved again by another program is a different file.

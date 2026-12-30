@@ -55,7 +55,7 @@ export const BUILT_IN = [
     ['Slide', { saturation: 18, contrast: 12, vignette: 12, grain: 8, curves: { rgb: S, b: [[0, 0.02], [0.5, 0.48], [1, 0.98]] } }],
     ['Cross', { saturation: 8, grain: 14, curves: { r: [[0, 0], [0.25, 0.18], [0.75, 0.84], [1, 1]], g: [[0, 0], [0.3, 0.27], [0.75, 0.8], [1, 1]], b: [[0, 0.12], [1, 0.86]] } }],
     ['Faded', { saturation: -22, temperature: 10, grain: 22, curves: { rgb: [[0, 0.14], [0.5, 0.5], [1, 0.9]], b: [[0, 0.05], [1, 0.94]] } }],
-    // These and the last two of B&W are examples/film of Pandorabox, made for process 2.
+    // These and the last two of B&W are examples/film of Aureliano, made for process 2.
     ['Gentle', { contrast: -6, highlights: -20, vibrance: 8, saturation: -8, grain: 14, satOrange: -6, lumOrange: 6, hueYellow: -8, satYellow: -14, hueGreen: 10, satGreen: -26, hueBlue: -8, satBlue: -10, gradeShadowsHue: 190, gradeShadowsSat: 8, gradeHighlightsHue: 45, gradeHighlightsSat: 8, curves: { rgb: [[0, 0.045], [0.12, 0.135], [0.5, 0.53], [0.85, 0.875], [1, 0.97]] } }],
     ['Sunny', { temperature: 8, saturation: 2, vibrance: 8, grain: 18, satOrange: -8, lumOrange: 4, hueYellow: -10, satYellow: 6, hueGreen: -14, satGreen: -6, hueAqua: -10, hueBlue: -12, satBlue: -6, gradeHighlightsHue: 48, gradeHighlightsSat: 8, curves: { rgb: [[0, 0.03], [0.2, 0.18], [0.5, 0.52], [0.8, 0.835], [1, 0.98]], b: [[0, 0.02], [0.5, 0.49], [1, 0.98]] } }],
     ['Rich', { contrast: 8, saturation: 7, vibrance: 10, grain: 6, satOrange: -14, hueGreen: 6, lumGreen: -10, satAqua: 6, lumAqua: -8, satBlue: 6, lumBlue: -14, gradeShadowsHue: 240, gradeShadowsSat: 3, curves: { rgb: [[0, 0], [0.08, 0.055], [0.25, 0.205], [0.5, 0.505], [0.75, 0.79], [0.92, 0.945], [1, 0.99]] } }],
@@ -82,7 +82,7 @@ export const BUILT_IN = [
 
 // ---- your presets ---------------------------------------------------------
 
-const KEY = 'pandora.presets';
+const KEY = 'diego.presets';
 export const MAX_PRESETS = 200;
 export const cleanName = (v) => String(v ?? '').normalize('NFKC').replace(/[\p{C}]/gu, '').trim().slice(0, 40);
 
@@ -107,7 +107,7 @@ export function mergePresets(list, added) {
 }
 
 // Copied settings: a look without a name, for pasting onto another photo.
-const COPIED = 'pandora.copied';
+const COPIED = 'diego.copied';
 export function loadCopied(storage) {
   try { const v = JSON.parse(storage.getItem(COPIED)); return v ? cleanLook(v) : null; } catch { return null; }
 }
@@ -115,9 +115,10 @@ export function storeCopied(storage, look) {
   try { storage.setItem(COPIED, JSON.stringify(cleanLook(look))); } catch { /* still works on this page */ }
 }
 
-export const presetFile = (list) => JSON.stringify({ app: 'pandora', version: 1, presets: cleanList(list) }, null, 2);
+const APP = 'diego-studio';
+export const presetFile = (list) => JSON.stringify({ app: APP, version: 1, presets: cleanList(list) }, null, 2);
 
-// ---- import: Pandora .json and Lightroom .xmp -------------------------------
+// ---- import: our own .json and Lightroom .xmp -------------------------------
 
 // Lightroom setting -> our slider. The scales are close, not identical.
 const LIGHTROOM = {
@@ -191,8 +192,10 @@ export async function readPresetFile(file) {
   const text = await file.text();
   if (/\.xmp$/i.test(file.name)) return readXmp(text, file.name.replace(/\.[^.]*$/, ''));
   let data;
-  try { data = JSON.parse(text); } catch { throw new Error('Not a preset file. Use a Pandora .json or a Lightroom .xmp.'); }
-  const presets = data?.app === 'pandora' ? cleanList(data.presets) : [];
+  try { data = JSON.parse(text); } catch { throw new Error('Not a preset file. Use a Diego Studio .json or a Lightroom .xmp.'); }
+  // The app was called Pandora before. Like its other files, these are not read, and only the name has to change.
+  if (data?.app === 'pandora') throw new Error(`These presets are from Pandora, which is now Diego Studio. Change "app": "pandora" to "app": "${APP}" at the top of the file. The rest can stay as it is.`);
+  const presets = data?.app === APP ? cleanList(data.presets) : [];
   if (!presets.length) throw new Error('No presets found in that file.');
   return { presets, skipped: [] };
 }

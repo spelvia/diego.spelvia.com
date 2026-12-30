@@ -1,0 +1,2 @@
+# Every page has the same path at the new address. 302: not forever yet, so that browsers do not keep it.
+/* https://docs.diego.spelvia.com/:splat 302

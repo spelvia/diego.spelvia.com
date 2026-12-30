@@ -341,7 +341,7 @@ export function arrange({ jobs, outputs }, moved = {}) {
   return list.map((b) => { const m = moved[b.id]; return Array.isArray(m) && m.every((n) => Number.isFinite(n) && n >= 0 && n < 1e4) ? { ...b, x: m[0], y: m[1] } : b; });
 }
 
-const KEY = 'pandora.canvas';
+const KEY = 'diego.canvas';
 /** Where boxes were dragged to, by file. Only to look at: it is not in the file. */
 export function loadPlaces(storage, file) {
   try { const v = JSON.parse(storage.getItem(KEY)); return v && Object.hasOwn(v, file) && v[file] && typeof v[file] === 'object' ? v[file] : {}; } catch { return {}; }

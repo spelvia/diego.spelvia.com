@@ -2,7 +2,7 @@
 // saved yet, and helpers for the file tree and search.
 import { cleanFiles, cleanPath } from './code.js';
 
-export const TABS_KEY = 'pandora.tabs';
+export const TABS_KEY = 'diego.tabs';
 const KEY = TABS_KEY, MAX_TABS = 30, MAX_FOUND = 200;
 
 // While the page is open, by path: undo steps, and where the caret was.

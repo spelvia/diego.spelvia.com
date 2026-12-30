@@ -60,13 +60,13 @@ test('what it cannot hold is said', async () => {
 test('how a RAW photo starts goes along, and only for RAW with process 2', async () => {
   const raw = { ...photo, name: 'a.dng', format: 'raw', bytes: new TextEncoder().encode('II*\0 and light') }, make = (e, p = raw) => manifestOf(edits(e), p, how, 'a');
   let { text, left } = await make({ develop: 2 });
-  assert.deepEqual(left, [], 'Pandorabox opens RAW'); assert.match(text, /\n {2}process: 2\n {2}develop: 2\n/);
+  assert.deepEqual(left, [], 'Aureliano opens RAW'); assert.match(text, /\n {2}process: 2\n {2}develop: 2\n/);
   assert.equal(openManifest(text, 'a.yaml').edits(W, H).develop, 2);
   // From before, also as the app wrote it then: nothing is said, and it stays that way.
   ({ text } = await make({ develop: 1 })); assert.doesNotMatch(text, /develop/);
   const back = openManifest(text, 'a.yaml').edits(W, H); assert.equal(back.develop, 1);
   assert.equal((await manifestOf(back, raw, how, 'a')).text, text);
-  // Only the JPEG in it could be opened here: Pandorabox may do better.
+  // Only the JPEG in it could be opened here: Aureliano may do better.
   assert.match((await make({ develop: 2 }, { ...raw, format: 'jpeg' })).text, /develop: 2/);
   assert.doesNotMatch((await make({ develop: 2 }, photo)).text, /develop/);
   assert.doesNotMatch((await make({ develop: 2, adj: cleanLook({ exposure: 5 }) })).text, /develop/);

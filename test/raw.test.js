@@ -11,7 +11,7 @@ const near = (a, b, by) => assert.ok(Math.abs(a - b) <= by, `${a}, not ${b}`);
 
 test('RAW light is kept with a curve, and comes back', () => {
   for (let i = 0; i <= 65535; i += 7) near(lightOf(keep(i / 65535)), i / 65535, 1e-9);
-  // Pandorabox has to get the same.
+  // Aureliano has to get the same.
   for (const [light, kept] of [[0, 0], [0.001, 0.0857587], [0.018053968510807, 0.3194830], [0.02, 0.3342837], [0.18, 0.6659433], [0.5, 0.8533299], [1, 1]]) near(keep(light), kept, 1e-6);
   let last = -1;
   for (let i = 0; i <= 65535; i++) { const v = keep(i / 65535); assert.ok(v > last); last = v; }

@@ -143,7 +143,7 @@ export function wholePixels(g, w, h) {
   const o = orientedSize(g, w, h), size = outputSize(g, w, h), at = (v, all, len) => Math.min(Math.round(v * all), all - len) / all;
   return { ...g, crop: { x: at(g.crop.x, o.w, size.w), y: at(g.crop.y, o.h, size.h), w: size.w / o.w, h: size.h / o.h } };
 }
-/** The size of a file: as Pandorabox counts, from the long side. */
+/** The size of a file: as Aureliano counts, from the long side. */
 export function smallerSize({ w, h }, scale) {
   if (!(scale < 1)) return { w, h };
   const long = Math.max(w, h), k = Math.max(1, Math.round(long * scale)) / long;
@@ -194,7 +194,7 @@ export function cleanGeo(v) {
 /** The geometry as shown: with the crop shrunk to what the photo, of w×h, covers. */
 export const readyGeo = (geo, w, h) => (geo.fill !== false && (geo.angle || isWarped(geo)) ? { ...geo, crop: fitCrop(geo.crop, coverage(geo, w, h)) } : geo);
 
-// ---- Pandora files: the same with the names that the engine uses --------------------
+// ---- Aureliano files: the same with the names that the engine uses --------------------
 
 const LENS_KEYS = { bend: 'lensDistortion', corners: 'lensDarkCorners', purple: 'lensPurpleFringes', green: 'lensGreenFringes' };
 export function geometryOf(geo) {

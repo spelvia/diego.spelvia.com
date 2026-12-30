@@ -5,7 +5,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { embedManifest } from '../../src/lib/embed.js';
 import { sha256 } from '../../src/lib/manifest.js';
-import { file as whole } from '../pandora.js';
+import { file as whole } from '../aureliano.js';
 import { sleep, test } from './kit.mjs';
 
 const film = whole('process: 2\nvalues:\n  strength:\n    default: 10\n    label: Strength\nlook:\n  contrast: = values.strength\n', 'film');
@@ -18,7 +18,7 @@ test('a pipeline from a file', async ({ app }) => {
   const evening = put('evening.yaml', PIPE), films = [put('film.yaml', film), put('mono.yaml', mono)];
   const pick = (...paths) => page.files('input[accept*=".dng"]', paths);
   const says = (what) => soon(async () => assert.match(await status(), what));
-  const stored = () => page.eval("JSON.parse(localStorage.getItem('pandora.files') ?? '{}')");
+  const stored = () => page.eval("JSON.parse(localStorage.getItem('diego.files') ?? '{}')");
   const ready = (n) => page.wait(`document.querySelectorAll('.board .card canvas').length === ${n}`, `${n} pictures`);
   const text = () => page.eval("document.querySelector('.editor textarea').value");
   const front = () => page.eval("document.querySelector('.tab.on .open').title");

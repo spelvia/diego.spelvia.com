@@ -1,7 +1,7 @@
 // Geometry files: they turn, crop and shrink the photo, live; a crop by hand stays
 // while another file changes; undo, copies, reloads and exports follow. See kit.mjs.
 import assert from 'node:assert/strict';
-import { file as whole } from '../pandora.js';
+import { file as whole } from '../aureliano.js';
 import { sleep, test } from './kit.mjs';
 
 test('geometry files', async ({ app }) => {

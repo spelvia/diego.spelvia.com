@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { copyFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { file as whole } from '../pandora.js';
+import { file as whole } from '../aureliano.js';
 import { SOME_FILES, sleep, test } from './kit.mjs';
 
 test('workbench', async ({ app }) => {
@@ -79,11 +79,11 @@ test('workbench', async ({ app }) => {
     await page.eval("(() => { const i = document.getElementById('code-name'); i.value = 'a/look'; i.dispatchEvent(new Event('input', { bubbles: true })); })()"); await page.settle();
     await page.click('Create'); assert.match(await status(), /already a file/); await page.click('Cancel');
     await page.eval('window.confirm = () => false'); await go('a/look.yaml'); await page.click('Delete'); await page.settle();
-    assert.ok(Object.hasOwn(await stored('pandora.files'), 'a/look.yaml'));
+    assert.ok(Object.hasOwn(await stored('diego.files'), 'a/look.yaml'));
   });
 
   await step('files changed in another browser tab show up here', async () => {
-    await page.eval(`(() => { const f = JSON.parse(localStorage.getItem('pandora.files')); f['elsewhere.yaml'] = 'pandora: 1\\n'; localStorage.setItem('pandora.files', JSON.stringify(f)); dispatchEvent(new StorageEvent('storage', { key: 'pandora.files' })); })()`);
+    await page.eval(`(() => { const f = JSON.parse(localStorage.getItem('diego.files')); f['elsewhere.yaml'] = 'aureliano: 1\\n'; localStorage.setItem('diego.files', JSON.stringify(f)); dispatchEvent(new StorageEvent('storage', { key: 'diego.files' })); })()`);
     assert.ok(await has('[data-path="elsewhere.yaml"]'));
   });
 
@@ -97,7 +97,7 @@ test('workbench', async ({ app }) => {
     await key('Escape'); assert.ok(!await has('dialog[open]'));
     await go('a/look.yaml'); await type(whole(``, 'anywhere'));
     await page.eval('document.activeElement.blur()'); await key('s', MOD);
-    assert.match((await stored('pandora.files'))['a/look.yaml'], /anywhere/);
+    assert.match((await stored('diego.files'))['a/look.yaml'], /anywhere/);
     assert.ok(await has('.editor'), 'not the export settings');
   });
 
@@ -187,13 +187,13 @@ test('workbench', async ({ app }) => {
 
   await step('two browser tabs: neither throws away what the other stored', async () => {
     // The other window writes, and its news has not arrived here yet.
-    await page.eval(`(() => { const t = JSON.parse(localStorage.getItem('pandora.tabs')); t.drafts['theirs.yaml'] = 'pandora: 1'; localStorage.setItem('pandora.tabs', JSON.stringify(t)); const f = JSON.parse(localStorage.getItem('pandora.files')); f['theirs2.yaml'] = 'pandora: 1'; localStorage.setItem('pandora.files', JSON.stringify(f)); })()`);
+    await page.eval(`(() => { const t = JSON.parse(localStorage.getItem('diego.tabs')); t.drafts['theirs.yaml'] = 'aureliano: 1'; localStorage.setItem('diego.tabs', JSON.stringify(t)); const f = JSON.parse(localStorage.getItem('diego.files')); f['theirs2.yaml'] = 'aureliano: 1'; localStorage.setItem('diego.files', JSON.stringify(f)); })()`);
     await go('b/look.yaml'); await type(whole(``, 'b'));
-    assert.ok(Object.hasOwn((await stored('pandora.tabs')).drafts, 'theirs.yaml'));
-    await key('s', MOD); assert.ok(Object.hasOwn(await stored('pandora.files'), 'theirs2.yaml'));
+    assert.ok(Object.hasOwn((await stored('diego.tabs')).drafts, 'theirs.yaml'));
+    await key('s', MOD); assert.ok(Object.hasOwn(await stored('diego.files'), 'theirs2.yaml'));
     assert.ok(await has('[data-path="theirs2.yaml"]'));
     await page.click('Manual');
-    await page.eval(`(() => { const f = JSON.parse(localStorage.getItem('pandora.files')); f['late.yaml'] = 'pandora: 1'; localStorage.setItem('pandora.files', JSON.stringify(f)); dispatchEvent(new StorageEvent('storage', { key: 'pandora.files' })); })()`);
+    await page.eval(`(() => { const f = JSON.parse(localStorage.getItem('diego.files')); f['late.yaml'] = 'aureliano: 1'; localStorage.setItem('diego.files', JSON.stringify(f)); dispatchEvent(new StorageEvent('storage', { key: 'diego.files' })); })()`);
     await page.click('IDE'); await page.settle(); assert.ok(await has('[data-path="late.yaml"]'), 'heard in Manual too');
   });
 
@@ -208,8 +208,8 @@ test('workbench', async ({ app }) => {
     await go('late.yaml'); await type(whole(``, 'newer')); await key('s', MOD);
     await pic('one.jpg'); assert.equal(await front(), 'late.yaml, on this photo');
     await key('s', MOD);
-    assert.equal(await asked(), 1); assert.match((await stored('pandora.files'))['late.yaml'], /newer/);
-    await yes(true); await key('s', MOD); assert.doesNotMatch((await stored('pandora.files'))['late.yaml'], /newer/);
+    assert.equal(await asked(), 1); assert.match((await stored('diego.files'))['late.yaml'], /newer/);
+    await yes(true); await key('s', MOD); assert.doesNotMatch((await stored('diego.files'))['late.yaml'], /newer/);
   });
 
   await step('saving over an unsaved draft clears it; a new parent changes the photo', async () => {
@@ -222,12 +222,12 @@ test('workbench', async ({ app }) => {
     await soon(async () => assert.ok((await mean())[0] < before[0] - 10));
     await go('late.yaml'); await key('s', MOD | 8); await nameIt('two-tone');
     assert.equal(await front(), 'two-tone.yaml, on this photo');
-    assert.ok(!Object.hasOwn((await stored('pandora.tabs')).drafts, 'two-tone.yaml'));
+    assert.ok(!Object.hasOwn((await stored('diego.tabs')).drafts, 'two-tone.yaml'));
   });
 
   await step('a very long name is still there after a reload', async () => {
     await key('s', MOD | 8); await nameIt('n'.repeat(98));
-    const long = Object.keys(await stored('pandora.files')).find((k) => k.startsWith('nnn'));
+    const long = Object.keys(await stored('diego.files')).find((k) => k.startsWith('nnn'));
     assert.equal(long.length, 100);
     await sleep(700); await reopen(); await page.wait("document.querySelector('.editor textarea')", 'IDE mode');
     assert.ok(await has(`[data-path="${long}"]`));
@@ -288,14 +288,14 @@ test('workbench', async ({ app }) => {
     assert.ok(await has('.tab.on .dot'), 'still marked as not saved');
     assert.ok(await page.eval("(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()"), 'asks before closing');
     await page.eval('Storage.prototype.setItem = window.__set'); await page.click('Dismiss');
-    await key('s', MOD); assert.match((await stored('pandora.files'))['two-tone.yaml'], /full/);
+    await key('s', MOD); assert.match((await stored('diego.files'))['two-tone.yaml'], /full/);
   });
 
   await step('damaged and hostile saved tabs do not break the page', async () => {
-    for (const bad of ['{', '[]', '{"open":7,"drafts":"x"}', JSON.stringify({ open: ['gone.yaml', '../../x.yaml', '__proto__.yaml', '<img src=x>.yaml'], drafts: { '__proto__.yaml': 'pandora: 1', '/etc/passwd': 'x', 'constructor.yaml': 'pandora: 1\nname: <img src=x onerror=alert(1)>' } })]) {
+    for (const bad of ['{', '[]', '{"open":7,"drafts":"x"}', JSON.stringify({ open: ['gone.yaml', '../../x.yaml', '__proto__.yaml', '<img src=x>.yaml'], drafts: { '__proto__.yaml': 'aureliano: 1', '/etc/passwd': 'x', 'constructor.yaml': 'aureliano: 1\nname: <img src=x onerror=alert(1)>' } })]) {
       await sleep(700); await reopen();
       await page.wait("document.querySelector('.editor textarea')", 'IDE mode');
-      await page.eval(`localStorage.setItem('pandora.tabs', ${JSON.stringify(bad)})`);
+      await page.eval(`localStorage.setItem('diego.tabs', ${JSON.stringify(bad)})`);
       await page.goto(URL_);
       await page.wait("document.querySelector('.editor textarea')", 'IDE mode');
     }

@@ -153,7 +153,7 @@ test('files', async ({ app }) => {
     await slide('quality', 40); await setText('.suffixed input', 'rough'); assert.ok((await save('rough.jpg')).length < fine.length * 0.7);
     await page.click('50%'); await setText('.suffixed input', 'half'); const half = await save('half.jpg');
     assert.equal(await page.eval(`createImageBitmap(new Blob([Uint8Array.from(atob('${Buffer.from(half).toString('base64')}'), (c) => c.charCodeAt(0))])).then((i) => i.width + 'x' + i.height)`), '600x400');
-    await setText('.suffixed input', '///'); await save('my-photo-pandora.jpg'); // an unusable name falls back
+    await setText('.suffixed input', '///'); await save('my-photo-diego.jpg'); // an unusable name falls back
   });
 
   await step('share: the edited file, a second tap when needed, cancel and failure', async () => {
@@ -171,8 +171,8 @@ test('files', async ({ app }) => {
   });
 
   await step('damaged saved data does not break the page', async () => {
-    await page.eval("new Promise((res) => { const r = indexedDB.open('pandora'); r.onsuccess = () => { const t = r.result.transaction(['photos', 'files'], 'readwrite'), p = t.objectStore('photos'), f = t.objectStore('files'); p.clear(); f.clear(); p.put({ id: 'a', name: 7, size: 'x', added: {}, thumb: 'no', edits: { adj: 5, geo: 'x' } }); f.put('not a file', 'a'); t.oncomplete = () => { r.result.close(); res(); }; }; })");
-    await page.eval("localStorage.setItem('pandora.presets', '{oops'); localStorage.setItem('pandora.copied', '[[')");
+    await page.eval("new Promise((res) => { const r = indexedDB.open('diego'); r.onsuccess = () => { const t = r.result.transaction(['photos', 'files'], 'readwrite'), p = t.objectStore('photos'), f = t.objectStore('files'); p.clear(); f.clear(); p.put({ id: 'a', name: 7, size: 'x', added: {}, thumb: 'no', edits: { adj: 5, geo: 'x' } }); f.put('not a file', 'a'); t.oncomplete = () => { r.result.close(); res(); }; }; })");
+    await page.eval("localStorage.setItem('diego.presets', '{oops'); localStorage.setItem('diego.copied', '[[')");
     await page.goto(URL_); await sleep(500); assert.equal(await has('.frame'), false); await soon(async () => assert.match(await status(), /no longer in this browser/));
     await open(photo); assert.equal(await value('exposure'), 0);
   });
@@ -185,7 +185,7 @@ test('files', async ({ app }) => {
     const before = await mean(); await slide('exposure', 40); await soon(async () => assert.ok((await mean())[1] > before[1] + 10));
     await page.click('Presets'); await page.click('Save as preset'); await sleep(100); await setText('.name input', 'Temp'); await page.click('Save'); await sleep(100);
     await soon(async () => assert.match(await status(), /would not save the preset/)); await page.click('Dismiss');
-    await page.files('input[accept*=".xmp"]', [file('p.json', JSON.stringify({ app: 'pandora', presets: [{ name: 'In', look: { exposure: 5 } }] }))]); await sleep(200);
+    await page.files('input[accept*=".xmp"]', [file('p.json', JSON.stringify({ app: 'diego-studio', presets: [{ name: 'In', look: { exposure: 5 } }] }))]); await sleep(200);
     await soon(async () => assert.match(await status(), /would not save the preset/)); assert.ok(await page.eval("[...document.querySelectorAll('.preset span')].some((s) => s.textContent === 'In')"));
     // Browsers ask only after a real click on the page.
     const { x, y } = await page.eval("(() => { const r = document.querySelector('.tabbar .on').getBoundingClientRect(); return { x: r.x + 5, y: r.y + 5 }; })()");

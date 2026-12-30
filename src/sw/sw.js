@@ -3,7 +3,7 @@
 // hashed files come from the saved copy.
 const VERSION = '__VERSION__';
 const FILES = ['__FILES__'];
-const PREFIX = 'pandora-';
+const PREFIX = 'diego-';
 const CACHE = PREFIX + VERSION;
 
 self.addEventListener('install', (e) => {

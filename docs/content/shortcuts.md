@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-Press `?` in Pandora to see this list there.
+Press `?` in Diego Studio to see this list there.
 
 ## File
 

@@ -1,6 +1,6 @@
 ---
 title: Pipeline
-description: Every part of a Pandora file of the kind Pipeline, with examples.
+description: Every part of an Aureliano file of the kind Pipeline, with examples.
 ---
 
 # Pipeline
@@ -10,7 +10,7 @@ A pipeline makes one or more finished pictures from one photo. It has jobs that 
 ## The smallest example
 
 ```yaml title="one-picture.yaml"
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Pipeline
 metadata:
   name: one-picture
@@ -27,7 +27,7 @@ One job, called `warm`, uses the preset [evening.yaml](/files/preset#the-smalles
 One photo, two pictures: a small square for a phone, and a large one for print. Photos with a high ISO get less noise first.
 
 ```yaml title="two-pictures.yaml"
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Pipeline
 metadata:
   name: two-pictures
@@ -54,7 +54,7 @@ spec:
 The files it uses are the examples of the other pages: [blue-hour](/files/preset#a-fuller-example), [sky](/files/mask#the-smallest-example) and [square](/files/geometry#a-fuller-example). This is the last one:
 
 ```yaml title="less-noise.yaml"
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Preset
 metadata:
   name: less-noise
@@ -105,7 +105,7 @@ A path such as `sky.yaml` is enough. It starts from the folder of the pipeline. 
 Here the sky comes from a blue version, and the ground from a warm one:
 
 ```yaml title="two-moods.yaml"
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Pipeline
 metadata:
   name: two-moods
@@ -152,17 +152,17 @@ To open one from a file, choose **Open** or **Import**, or drop it on the page, 
 
 ```sh
 mkdir finished
-pandorabox check two-pictures.yaml
-pandorabox run two-pictures.yaml photo.jpg -o finished
-pandorabox run two-pictures.yaml photo.jpg -o finished --only base
+aureliano check two-pictures.yaml
+aureliano run two-pictures.yaml photo.jpg -o finished
+aureliano run two-pictures.yaml photo.jpg -o finished --only base
 ```
 
 The folder has to be there first. `--only` saves the picture after one job, to see what it does.
 
 ## Common mistakes
 
-- `A pipeline needs "jobs": each has a name, and "use" with Pandora files.` There are no jobs under `spec`.
-- `A job needs "use": a list of 1 to 40 Pandora files, like [film.yaml].` Even one file goes in `[ ]`.
+- `A pipeline needs "jobs": each has a name, and "use" with Aureliano files.` There are no jobs under `spec`.
+- `A job needs "use": a list of 1 to 40 Aureliano files, like [film.yaml].` Even one file goes in `[ ]`.
 - `Cannot find "skye.yaml".` The path is wrong. In the app, the file has to be under **Your files**.
 - `There is no job "bse". Did you mean "base"?` `from` names a job that is not there.
 - `"clean" builds on itself, through the "from" of the jobs before it.` The jobs go in a circle. One has to start from the photo.

@@ -1,4 +1,4 @@
-// Two finished pictures into one, for a pipeline: the same sums as Pandorabox, on the
+// Two finished pictures into one, for a pipeline: the same sums as Aureliano, on the
 // processor, so that every device gets the same numbers.
 import { strength } from './masks.js';
 

@@ -12,7 +12,7 @@
 # No long-lived caching here: the rule would also apply to a 404 during a deploy.
 # Files are checked with the server (ETag), and the offline worker has its own copy.
 
-# The page runs WebAssembly for Pandora files, from its own script. It still cannot load anything.
+# The page runs WebAssembly for Aureliano files, from its own script. It still cannot load anything.
 # RAW decoder worker: may also load its own files.
 /raw/*
   ! Content-Security-Policy

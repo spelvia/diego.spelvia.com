@@ -86,11 +86,11 @@ export function fillFiles(given, missing, to = null) {
 /** A name for a command line. People copy it, and names come from files of others: nothing in it may run. */
 const quoted = (n) => { const s = n.replace(/\p{C}/gu, '?'), t = /^-/.test(s) ? `./${s}` : s; return /^[\w./-]+$/.test(t) ? t : `'${t.replaceAll("'", "'\\''")}'`; };
 /** The command that makes the picture of a manifest again. */
-export const reproduce = (file, photo) => `pandorabox reproduce ${quoted(file)} ${quoted(photo)}`;
+export const reproduce = (file, photo) => `aureliano reproduce ${quoted(file)} ${quoted(photo)}`;
 
 /** A clean name as YAML: 12 and true would be read as something else. */
 const word = (n) => (/^(?!(?:true|false|null|yes|no|on|off|y|n)$)[a-z][a-z0-9-]*$/.test(n) ? n : JSON.stringify(n));
-const head = (kind, name) => `apiVersion: pandora/v1\nkind: ${kind}\nmetadata:\n  name: ${word(name)}\nspec:\n`;
+const head = (kind, name) => `apiVersion: aureliano/v1\nkind: ${kind}\nmetadata:\n  name: ${word(name)}\nspec:\n`;
 /** YAML of plain objects, `depth` steps in. Lists stay on one line; nothing in it needs quotes. */
 const block = (o, depth) => Object.entries(o).map(([k, v]) => `${'  '.repeat(depth)}${k}:${Array.isArray(v) ? ` ${flat(v)}` : typeof v === 'object' ? `\n${block(v, depth + 1)}` : ` ${v}`}${typeof v === 'object' && !Array.isArray(v) ? '' : '\n'}`).join('');
 const flat = (v) => (Array.isArray(v) ? `[${v.map(flat).join(', ')}]` : String(v));

@@ -66,7 +66,7 @@ export default function Try({ photo = 'hills', title = 'Try it', sliders, ideas 
         <canvas ref={canvas} role="img" aria-label={`${src.alt}, with your changes`} hidden={!tools} />
         {tools && mask && !before && <Handles mask={{ type: mask, ...shape }} box={box} ratio={ratio} onChange={(s) => setShape((o) => ({ ...o, ...s }))} />}
       </div>
-      {failed ? <p className="try-note">This browser cannot draw the photo here. Pandora needs WebGL 2, which it does not have or has turned off.</p> : (
+      {failed ? <p className="try-note">This browser cannot draw the photo here. Diego Studio needs WebGL 2, which it does not have or has turned off.</p> : (
         <fieldset className="try-tools" disabled={!tools}>
           {ideas.length > 0 && <div className="try-row"><span className="try-kicker">Ideas</span>{ideas.map(([name, set]) => <button key={name} type="button" onClick={() => use(set)}>{name}</button>)}</div>}
           {tools && presets && tools.BUILT_IN.map(([group, list]) => (

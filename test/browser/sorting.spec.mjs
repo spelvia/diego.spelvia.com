@@ -14,7 +14,7 @@ test('sorting', async ({ app }) => {
   const key = async (k, code = '', shiftKey = false) => { await press(k, { code, shiftKey }); await idle(); };
   const digit = (n, shift) => key(shift ? '!@#$%'[n - 1] : String(n), `Digit${n}`, shift);
   const choose = async (label, v) => { await page.eval(`(() => { const s = document.querySelector('select[aria-label="${label}"]'); s.value = '${v}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`); await page.settle(); };
-  const stored = () => page.eval("new Promise((res) => { const r = indexedDB.open('pandora'); r.onsuccess = () => { const q = r.result.transaction('photos').objectStore('photos').getAll(); q.onsuccess = () => { r.result.close(); res(q.result.map((p) => [p.name, p.stars, p.flag, p.edits.adj.exposure ?? 0].join()).sort().join(' ')); }; }; })");
+  const stored = () => page.eval("new Promise((res) => { const r = indexedDB.open('diego'); r.onsuccess = () => { const q = r.result.transaction('photos').objectStore('photos').getAll(); q.onsuccess = () => { r.result.close(); res(q.result.map((p) => [p.name, p.stars, p.flag, p.edits.adj.exposure ?? 0].join()).sort().join(' ')); }; }; })");
   const go = async (n) => { await page.click(n); await idle(); };
   // Added as b, a10, a9, c. Taken in the order c, a9, b; a10 has no date of its own.
   const make = async (name, colour, date) => {
@@ -36,7 +36,7 @@ test('sorting', async ({ app }) => {
   await step('marks and edits are stored next to each other, and come back', async () => {
     await page.click('Edit'); await slide('exposure', 20); await digit(1); await sleep(800); await soon(async () => assert.equal(await stored(), 'a10.jpg,0,-1,0 a9.jpg,5,0,0 b.jpg,2,1,0 c.jpg,1,1,20'));
     // Another tab marks the open photo; an edit here must not undo that.
-    await page.eval("new Promise((res) => { const r = indexedDB.open('pandora'); r.onsuccess = () => { const t = r.result.transaction('photos', 'readwrite'), s = t.objectStore('photos'), q = s.getAll(); q.onsuccess = () => s.put({ ...q.result.find((p) => p.name === 'c.jpg'), stars: 3 }); t.oncomplete = () => { r.result.close(); res(); }; }; })");
+    await page.eval("new Promise((res) => { const r = indexedDB.open('diego'); r.onsuccess = () => { const t = r.result.transaction('photos', 'readwrite'), s = t.objectStore('photos'), q = s.getAll(); q.onsuccess = () => s.put({ ...q.result.find((p) => p.name === 'c.jpg'), stars: 3 }); t.oncomplete = () => { r.result.close(); res(); }; }; })");
     await slide('exposure', 25); await sleep(800); await soon(async () => assert.match(await stored(), /c\.jpg,3,1,25/)); await page.eval("document.dispatchEvent(new Event('visibilitychange'))"); await sleep(300); assert.equal(await said('c.jpg'), '3 stars, picked, edited');
     await page.goto(URL_); await page.wait("!!document.querySelector('.frame canvas')", 'the photo'); await idle(); assert.equal(await now(), 'c.jpg'); assert.equal(await value('exposure'), 25); assert.equal(await said('a10.jpg'), 'rejected'); assert.equal(await said('b.jpg'), '2 stars, picked');
   });
@@ -45,7 +45,7 @@ test('sorting', async ({ app }) => {
     assert.equal(await names(), 'b.jpg a10.jpg a9.jpg c.jpg'); await press('g'); await choose('Sort', 'name'); assert.equal(await names(), 'a9.jpg a10.jpg b.jpg c.jpg');
     await choose('Sort', 'taken'); assert.equal(await names(), 'c.jpg a9.jpg b.jpg a10.jpg');
     // Photos added before dates were noted: looked up when needed.
-    await page.eval("new Promise((res) => { const r = indexedDB.open('pandora'); r.onsuccess = () => { const t = r.result.transaction('photos', 'readwrite'), s = t.objectStore('photos'), q = s.getAll(); q.onsuccess = () => q.result.forEach((p) => { delete p.taken; s.put(p); }); t.oncomplete = () => { r.result.close(); res(); }; }; })");
+    await page.eval("new Promise((res) => { const r = indexedDB.open('diego'); r.onsuccess = () => { const t = r.result.transaction('photos', 'readwrite'), s = t.objectStore('photos'), q = s.getAll(); q.onsuccess = () => q.result.forEach((p) => { delete p.taken; s.put(p); }); t.oncomplete = () => { r.result.close(); res(); }; }; })");
     await page.goto(URL_); await page.wait("[...document.querySelectorAll('.pic')].map((b) => b.getAttribute('aria-label')).join(' ') === 'c.jpg a9.jpg b.jpg a10.jpg'", 'dates looked up'); await idle();
     await go('a9.jpg'); await key('ArrowRight'); assert.equal(await now(), 'b.jpg', 'arrows follow the order');
   });

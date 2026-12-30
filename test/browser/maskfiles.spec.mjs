@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { file as whole } from '../pandora.js';
+import { file as whole } from '../aureliano.js';
 import { test } from './kit.mjs';
 
 test('maskfiles', async ({ app }) => {
@@ -107,7 +107,7 @@ test('maskfiles', async ({ app }) => {
   });
 
   await step('the export has the mask', async () => {
-    const bytes = await save('wide-pandora.jpg'), got = await colours(Buffer.from(bytes).toString('base64'), SPOTS); const seen = await read(SPOTS);
+    const bytes = await save('wide-diego.jpg'), got = await colours(Buffer.from(bytes).toString('base64'), SPOTS); const seen = await read(SPOTS);
     got.forEach((p, i) => assert.ok(Math.abs(p[0] - seen[i][0]) < 5, `${got} ${seen}`));
   });
 

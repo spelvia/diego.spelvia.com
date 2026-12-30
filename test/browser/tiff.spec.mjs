@@ -64,7 +64,7 @@ test('tiff', async ({ app }) => {
 
   await step('several in one ZIP, RAW ones at full depth', async () => {
     await press('g'); await page.wait("document.querySelectorAll('.pic').length >= 4", 'the grid'); await press('a', { ctrlKey: true }); await page.click('TIFF'); assert.match(await note(), /Other photos hold only 8/);
-    await page.eval("[...document.querySelectorAll('button')].find((b) => /^Export \\d+ photos as ZIP$/.test(b.textContent.trim())).click()"); const path = join(tmp, 'pandora-photos.zip'); for (let i = 0; i < 300 && !existsSync(path); i++) await sleep(100); assert.ok(existsSync(path), `${readdirSync(tmp)}`); await sleep(300);
+    await page.eval("[...document.querySelectorAll('button')].find((b) => /^Export \\d+ photos as ZIP$/.test(b.textContent.trim())).click()"); const path = join(tmp, 'diego-photos.zip'); for (let i = 0; i < 300 && !existsSync(path); i++) await sleep(100); assert.ok(existsSync(path), `${readdirSync(tmp)}`); await sleep(300);
     const zip = readFileSync(path), v = new DataView(zip.buffer, zip.byteOffset, zip.length), found = {}; for (let at = 0; v.getUint32(at, true) === 0x04034b50;) { const n = v.getUint16(at + 26, true), size = v.getUint32(at + 18, true), name = zip.toString('utf8', at + 30, at + 30 + n); found[name] = new Uint8Array(zip.subarray(at + 30 + n, at + 30 + n + size)); at += 30 + n + size; }
     const raw = Object.keys(found).find((n) => /^out|ramp/.test(n) && shades(readTiff(found[n])) > many); assert.ok(raw, `${Object.keys(found)}`); assert.ok(Object.keys(found).every((n) => n.endsWith('.tif'))); await press('g');
   });

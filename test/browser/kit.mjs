@@ -14,7 +14,7 @@ const SLOW = +(process.env.SLOW ?? 1);
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms * SLOW));
 
 /** Files to work with, as the person's own: { path: text }. */
-export const SOME_FILES = Object.fromEntries(['base/film.yaml', 'night-street.yaml', 'two-tone.yaml', 'clean-raw.yaml'].map((p) => [p, readFileSync(new URL(`../../node_modules/pandorabox/examples/${p}`, import.meta.url), 'utf8')]));
+export const SOME_FILES = Object.fromEntries(['base/film.yaml', 'night-street.yaml', 'two-tone.yaml', 'clean-raw.yaml'].map((p) => [p, readFileSync(new URL(`../../node_modules/aureliano/examples/${p}`, import.meta.url), 'utf8')]));
 
 /** What the suites use to drive a page: short names on top of Playwright's page. */
 export async function driver(pw) {
@@ -53,7 +53,7 @@ export const test = base.extend({
   /** The app, open in a clean browser profile, with its own server. */
   app: async ({ page: pw, newcomer }, use, info) => {
     const PORT = 8831 + info.parallelIndex * 10, URL_ = `http://localhost:${PORT}/`;
-    const tmp = mkdtempSync(join(tmpdir(), 'pandora-app-')), shots = process.env.SHOTS;
+    const tmp = mkdtempSync(join(tmpdir(), 'diego-app-')), shots = process.env.SHOTS;
     const server = spawn('npx', ['wrangler', 'dev', '--port', String(PORT), '--inspector-port', '0',
       '--persist-to', join(tmp, 'wrangler')], // own state, so runs can overlap
     { stdio: 'ignore', detached: true });
@@ -69,7 +69,7 @@ export const test = base.extend({
         await sleep(300);
       }
       const page = await driver(pw);
-      if (!newcomer) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { for (const k of ['pandora.tour', 'pandora.tour-ide']) localStorage.setItem(k, 'done'); } catch {}" });
+      if (!newcomer) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { for (const k of ['diego.tour', 'diego.tour-ide']) localStorage.setItem(k, 'done'); } catch {}" });
       if (process.env.THROTTLE) await page.send('Emulation.setCPUThrottlingRate', { rate: +process.env.THROTTLE });
       // Under its own name only once it is complete.
       pw.on('download', async (d) => { const to = join(tmp, d.suggestedFilename()); await d.saveAs(`${to}.part`); renameSync(`${to}.part`, to); });
@@ -126,7 +126,7 @@ export const test = base.extend({
       const value = (id) => page.eval(`+document.getElementById(${JSON.stringify(id)}).value`);
 
       /** Puts files in Your files, as another browser tab would. */
-      const seed = (files) => page.eval(`(() => { const f = JSON.parse(localStorage.getItem('pandora.files') ?? '{}'); localStorage.setItem('pandora.files', JSON.stringify({ ...f, ...${JSON.stringify(files)} })); dispatchEvent(new StorageEvent('storage', { key: 'pandora.files' })); })()`);
+      const seed = (files) => page.eval(`(() => { const f = JSON.parse(localStorage.getItem('diego.files') ?? '{}'); localStorage.setItem('diego.files', JSON.stringify({ ...f, ...${JSON.stringify(files)} })); dispatchEvent(new StorageEvent('storage', { key: 'diego.files' })); })()`);
 
       /** Reload once the app no longer asks before closing: then it says everything is stored. */
       const reopen = async () => {

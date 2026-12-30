@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
-  "name": "pandora-docs",
+  "name": "diego-docs",
   "account_id": "91281a0ead04712425d78027b91e76b4",
   "compatibility_date": "2026-11-01",
   "assets": { "directory": "./build", "not_found_handling": "404-page", "html_handling": "auto-trailing-slash" },
@@ -8,7 +8,7 @@
   // and nothing here should be able to reach the photos kept by the app.
   // Wrangler creates the DNS record and certificate on deploy.
   "routes": [
-    { "pattern": "docs.pandora.spelvia.com", "custom_domain": true }
+    { "pattern": "docs.diego.spelvia.com", "custom_domain": true }
   ],
   "workers_dev": false
 }

@@ -22,7 +22,7 @@
         {#each list as [key, what] (key)}<dt class="mono">{key}</dt><dd>{what}</dd>{/each}
       </dl>
     {/each}
-    <form method="dialog"><button class="pill">Close</button><span class="fine">Pandora {__VERSION__}</span></form>
+    <form method="dialog"><button class="pill">Close</button><span class="fine">Diego Studio {__VERSION__}</span></form>
   </div>
 </dialog>
 

@@ -4,7 +4,7 @@
 // servers with the version before have it too. It has to work with the page and
 // the main.js of other versions: keep the names of the two events.
 (() => {
-  const KEY = 'pandora.reloaded', WAIT = 8000; // servers differ for about 10 s
+  const KEY = 'diego.reloaded', WAIT = 8000; // servers differ for about 10 s
   let failed = false;
 
   // Only what this page cannot start without, not what an extension adds.
@@ -15,7 +15,7 @@
   // The app has started: from here on nothing may reload the page, there can be edits.
   function onStarted() {
     removeEventListener('error', onError, true);
-    removeEventListener('pandora:failed', onFailed);
+    removeEventListener('diego:failed', onFailed);
     try { sessionStorage.removeItem(KEY); } catch { /* storage blocked */ }
   }
 
@@ -26,7 +26,7 @@
     let again = false;
     try { again = !sessionStorage.getItem(KEY); } catch { /* storage blocked */ }
     if (!again) { stop(); return; }
-    show('Pandora did not load completely. Trying again in a few seconds.');
+    show('Diego Studio did not load completely. Trying again in a few seconds.');
     setTimeout(() => {
       // Without a note that lasts, the next page would reload too, and so on.
       try {
@@ -37,7 +37,7 @@
     }, WAIT);
   }
 
-  const stop = () => show('Pandora could not load. It may be in the middle of an update. Wait a moment, then try again.', true);
+  const stop = () => show('Diego Studio could not load. It may be in the middle of an update. Wait a moment, then try again.', true);
 
   // The style sheet can be what is missing. The CSP allows styles set one by one.
   function show(text, button) {
@@ -62,6 +62,6 @@
   }
 
   addEventListener('error', onError, true); // for a file, this event does not bubble
-  addEventListener('pandora:failed', onFailed);
-  addEventListener('pandora:started', onStarted, { once: true });
+  addEventListener('diego:failed', onFailed);
+  addEventListener('diego:started', onStarted, { once: true });
 })();

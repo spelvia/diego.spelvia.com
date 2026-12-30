@@ -1,12 +1,12 @@
 {
-  "name": "docs.pandora.spelvia.com",
+  "name": "docs.diego.spelvia.com",
   "private": true,
   "license": "Apache-2.0",
-  "description": "How to use Pandora",
+  "description": "How to use Diego Studio",
   "scripts": {
     "start": "docusaurus start",
     "build": "docusaurus build",
-    "reference": "cp ../node_modules/pandorabox/docs/reference.md content/ide/reference.md"
+    "reference": "cp ../node_modules/aureliano/docs/reference.md content/ide/reference.md"
   },
   "dependencies": {
     "@docusaurus/core": "3.10.2",

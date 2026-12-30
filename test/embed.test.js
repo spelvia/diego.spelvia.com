@@ -48,11 +48,24 @@ test('in a TIFF, and in one of a big-endian program', () => {
 
 const xmp = (s) => { const body = join(enc('http://ns.adobe.com/xap/1.0/\0'), enc(s)); return join([0xff, 0xd8, 0xff, 0xe1, (body.length + 2) >> 8, (body.length + 2) & 255], body, scan); };
 test('written in another way by another program', () => {
-  const ns = 'https://pandora.spelvia.com/ns/manifest/1.0/';
+  const ns = 'https://diego.spelvia.com/ns/manifest/1.0/';
   assert.equal(manifestIn(xmp(`<r xmlns:ns1 = '${ns}'><ns1:Manifest>a&#10;b &#x41;&quot;&apos;&nope;</ns1:Manifest></r>`)), 'a\nb A"\'&nope;');
   assert.equal(manifestIn(xmp(`<r xmlns:q="${ns}" q:Manifest="a&#xA;b"/>`)), 'a\nb');
   for (const s of ['', `<r xmlns:q="${ns}">`, `<r xmlns:q="${ns}"><q:Manifest>no end`, `<r xmlns:q="other"><q:Manifest>x</q:Manifest>`, ns, `xmlns:${'a'.repeat(60000)}="${ns}"`, `<r xmlns:q="${ns}"><q:Manifest></q:Manifest></r>`]) assert.equal(manifestIn(xmp(s)), null, s.slice(0, 80));
   assert.equal(manifestIn(xmp(`<r xmlns:q="${ns}" q:Manifest="&#x110000;&#9999999;"/>`)), '&#x110000;&#9999999;');
+});
+
+// Before 0.13 the app was called Pandora, and so was the manifest in a photo. An export is made
+// anew from the pixels, so nothing of it stays: test/browser/embed.spec.mjs looks at that.
+test('one from Pandora is not read, and is still there to be removed', () => {
+  const old = `<r xmlns:pandora="https://pandora.spelvia.com/ns/manifest/1.0/"><pandora:Manifest>${small}</pandora:Manifest></r>`;
+  assert.equal(manifestIn(xmp(old)), null);
+  assert.equal(manifestIn(embedManifest(xmp(old), 'jpg', small, 4, 3)), small, 'a new one beside it is');
+});
+
+test('byte for byte as the engine writes it', () => {
+  const text = new TextDecoder().decode(tiffXmp('a & b'));
+  assert.equal(text, '<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:aureliano="https://diego.spelvia.com/ns/manifest/1.0/"><aureliano:Manifest>a &amp; b</aureliano:Manifest></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="r"?>');
 });
 
 test('broken files give nothing, and quickly', () => {

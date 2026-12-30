@@ -9,7 +9,7 @@ const VALUES = [
   ['Detail', [['sharpen', 'Sharpen', 0], ['noise', 'Noise reduction', 0], ['noiseColour', 'Colour noise', 0]]],
 ];
 const groups = (line) => VALUES.map(([title, list]) => `    # ${title}\n${list.map((v) => `    ${line(...v)}\n`).join('')}`).join('\n');
-const head = (path, description) => `apiVersion: pandora/v1\nkind: Preset\nmetadata:\n  name: ${nameFor(path)}\n  description: ${description}\nspec:\n`;
+const head = (path, description) => `apiVersion: aureliano/v1\nkind: Preset\nmetadata:\n  name: ${nameFor(path)}\n  description: ${description}\nspec:\n`;
 
 /**
  * { path: text } of three files that build on each other: values, look, main.
@@ -49,7 +49,7 @@ ${groups((key) => `${key}: = values.${key}`)}
 /** The paths a file extends, also while it has mistakes. */
 function parents(path, text) {
   const out = new Set();
-  try { compile(text, { file: path, load: (p) => { out.add(p); return null; } }); } catch { /* not a Pandora file */ }
+  try { compile(text, { file: path, load: (p) => { out.add(p); return null; } }); } catch { /* not an Aureliano file */ }
   const typed = /^\s*extends:\s*(?:"([^"\n]*)"|'([^'\n]*)'|([^\s#]+))/m.exec(text), p = typed && resolvePath(path, typed[1] ?? typed[2] ?? typed[3]);
   return p ? out.add(p) : out;
 }

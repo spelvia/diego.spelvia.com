@@ -11,10 +11,10 @@ const photos = (process.env.PHOTOS ?? '').split(' ').filter(Boolean).map((p) => 
 if (!photos.length) throw new Error('Give at least one photo.');
 
 // The mask of the recipes.
-const MASK = /```yaml\n(apiVersion: pandora\/v1\nkind: Mask[\s\S]*?)```/.exec(readFileSync(new URL('../content/ide/recipes.mdx', import.meta.url), 'utf8'))[1];
+const MASK = /```yaml\n(apiVersion: aureliano\/v1\nkind: Mask[\s\S]*?)```/.exec(readFileSync(new URL('../content/ide/recipes.mdx', import.meta.url), 'utf8'))[1];
 
-test('pictures of the docs', async ({ app }) => {
-  const { page, slide, seed, has } = app;
+/** What both tests need. */
+function camera({ page }) {
   const size = async (width, height, mobile = false) => { await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile }); await sleep(500); };
   const shot = async (name) => {
     await page.wait("!document.querySelector('.arriving')", 'the photo'); await page.settle(); await sleep(400);
@@ -22,6 +22,22 @@ test('pictures of the docs', async ({ app }) => {
     writeFileSync(`${out}${name}.webp`, Buffer.from(data, 'base64'));
     console.log(name);
   };
+  return { size, shot };
+}
+
+test('the picture of a pipeline', async ({ app }) => {
+  const { page, seed } = app, { size, shot } = camera(app);
+  await size(1280, 819);
+  await page.files('input[accept*=".dng"]', [new URL('../static/play/hills.webp', import.meta.url).pathname]);
+  await page.wait("document.querySelector('.frame canvas') && !document.querySelector('nav button').disabled", 'the photo', 90_000);
+  await seed(Object.fromEntries(['base/film.yaml', 'masks/darken-sky.yaml', 'clean-raw.yaml', 'night-street.yaml', 'square.yaml', 'two-tone.yaml', 'two-versions.yaml'].map((p) => [p, readFileSync(new URL(`../../node_modules/aureliano/examples/${p}`, import.meta.url), 'utf8')])));
+  await page.click('IDE'); await page.settle(); await page.eval(`document.querySelector('[data-path="two-versions.yaml"]').click()`);
+  await page.wait(`!!document.querySelector('[data-box="job-two-tone"]')`, 'the boxes'); await page.eval(`document.querySelector('[data-box="job-two-tone"]').click()`);
+  await sleep(2500); await page.eval('document.activeElement?.blur()'); await shot('pipeline');
+});
+
+test('pictures of the docs', async ({ app }) => {
+  const { page, slide, seed, has } = app, { size, shot } = camera(app);
   const quiet = () => page.eval("[...document.querySelectorAll('footer button')].find((b) => b.textContent === 'Dismiss')?.click(); document.activeElement?.blur()");
   const go = async (p) => { await page.eval(`document.querySelector('[data-path="${p}"]').click()`); await page.settle(); };
   await size(1280, 800);

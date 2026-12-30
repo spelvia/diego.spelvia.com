@@ -1,6 +1,6 @@
 ---
 title: Mask
-description: Every part of a Pandora file of the kind Mask, with examples.
+description: Every part of an Aureliano file of the kind Mask, with examples.
 ---
 import Play from '@site/src/components/Play.jsx';
 
@@ -11,7 +11,7 @@ A mask changes one part of the photo, such as the sky or a face, and leaves the 
 ## The smallest example
 
 ```yaml title="sky.yaml"
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Mask
 metadata:
   name: sky
@@ -32,7 +32,7 @@ Everything around the village gets darker and loses colour. Drag the handles, an
 <Play title="Spotlight" ideas={[['Stronger', ['default: 40', 'default: 80']], ['A hard edge', ['feather: 70', 'feather: 5']], ['Inside instead', ['invert: true', 'invert: false']]]}>
 
 ```yaml
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Mask
 metadata:
   name: spotlight
@@ -127,8 +127,8 @@ The mask is also in the **Masks** tab in Manual, and what you change there goes 
 ## In the terminal
 
 ```sh
-pandorabox check spotlight.yaml
-pandorabox apply photo.jpg evening.yaml spotlight.yaml -o new.jpg --set spotlight.amount=60
+aureliano check spotlight.yaml
+aureliano apply photo.jpg evening.yaml spotlight.yaml -o new.jpg --set spotlight.amount=60
 ```
 
 ## Common mistakes

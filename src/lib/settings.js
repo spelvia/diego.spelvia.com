@@ -1,8 +1,8 @@
-// How Pandora looks on this device: theme, text size and the dots around the
+// How Diego Studio looks on this device: theme, text size and the dots around the
 // photo. app.css does the rest, from attributes on <html>.
 export const THEMES = [['paper', 'Paper'], ['grey', 'Grey'], ['ink', 'Ink'], ['device', 'Same as device']];
 export const TEXTS = [['normal', 'Normal'], ['large', 'Large']];
-export const LOOK_KEYS = ['pandora.theme', 'pandora.text', 'pandora.dots'];
+export const LOOK_KEYS = ['diego.theme', 'diego.text', 'diego.dots'];
 export const FIRST = { theme: 'paper', text: 'normal', dots: true };
 
 const oneOf = (list, v, other) => (list.some(([k]) => k === v) ? v : other);

@@ -1,4 +1,4 @@
-// The film looks: the same in the Presets tab as in the files of Pandorabox.
+// The film looks: the same in the Presets tab as in the files of Aureliano.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -6,7 +6,7 @@ import { codeFor, runCode } from '../src/lib/code.js';
 import { BUILT_IN, sameLook, scaleLook } from '../src/lib/presets.js';
 import { NEUTRAL } from '../src/lib/renderer.js';
 
-const at = new URL('../node_modules/pandorabox/examples/film/', import.meta.url), nameOf = (f) => f.replace('.yaml', '').replace('-', ' ');
+const at = new URL('../node_modules/aureliano/examples/film/', import.meta.url), nameOf = (f) => f.replace('.yaml', '').replace('-', ' ');
 const LOOKS = readdirSync(at).map((f) => ({ f, text: readFileSync(new URL(f, at), 'utf8'), preset: BUILT_IN.flatMap(([, l]) => l).find((p) => p.name.toLowerCase() === nameOf(f)) }));
 const run = (text, values = {}) => { const r = runCode([{ file: 'a.yaml', text, values, known: [] }], {}, {}); assert.deepEqual(r.errors, []); return r.look; };
 

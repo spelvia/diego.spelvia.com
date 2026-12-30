@@ -6,7 +6,7 @@
 // a curve, because 10 bits are too few for light itself, and the shader takes the curve
 // off again. The curve is that of video (BT.709), then gamma 2.2: as process 1 has it, so
 // the detail tools, which work on the stored numbers, see noise as they always did.
-// Pandorabox has the same.
+// Aureliano has the same.
 const A = 1.09929682680944, TOE = 0.018053968510807;
 
 /** Light 0..1 -> the number that is kept, 0..1. */

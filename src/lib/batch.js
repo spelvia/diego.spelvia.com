@@ -48,7 +48,7 @@ export async function exportEach(photos, { get, keep, settings, maxTex, onprogre
       if (!saved) throw new Error('It is no longer in this browser\'s storage.');
       loaded = await loadImage(saved.file, maxTex, { deep: FORMATS[settings.format]?.deep, process: saved.edits.adj.process, develop: saved.edits.develop });
       if (stopped()) break;
-      const stem = outputName(saved.edits.outName) || `${safeBaseName(p.name)}-pandora`;
+      const stem = outputName(saved.edits.outName) || `${safeBaseName(p.name)}-diego`;
       const manifest = settings.store ? (await manifestFor(saved.file, p.name, loaded, await factsOf(saved.file, { loaded }), saved.edits, settings, stem)).text : undefined;
       const { blob, ext } = await exportPhoto(loaded, saved.edits, { ...settings, manifest });
       await keep(stem, ext, blob);

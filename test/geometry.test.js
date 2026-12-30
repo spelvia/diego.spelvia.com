@@ -6,7 +6,7 @@ import { cleanGeo, followFlat, freshGeo, outputSize, readyGeo, scaleWith, smalle
 import { shrinker, shares } from '../src/lib/shrink.js';
 import { NEUTRAL_LOOK } from '../src/lib/presets.js';
 
-const g = (name, spec) => ({ file: `${name}.yaml`, text: `apiVersion: pandora/v1\nkind: Geometry\nmetadata:\n  name: ${name}\nspec:\n${spec}`, values: {}, known: [] });
+const g = (name, spec) => ({ file: `${name}.yaml`, text: `apiVersion: aureliano/v1\nkind: Geometry\nmetadata:\n  name: ${name}\nspec:\n${spec}`, values: {}, known: [] });
 const photo = { width: 600, height: 400 };
 
 test('a geometry file goes on the photo, and only what it sets', () => {

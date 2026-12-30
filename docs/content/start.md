@@ -3,12 +3,12 @@ sidebar_label: Getting started
 ---
 # Getting started
 
-1. Go to [pandora.spelvia.com](https://pandora.spelvia.com).
+1. Go to [diego.spelvia.com](https://diego.spelvia.com).
 2. Choose photos, drop them on the page, or paste one.
 3. Move some sliders.
 4. Choose **Export**, then **Export image**. The new file goes to your downloads. Your original is not changed.
 
-The first time you open Pandora, a short tour shows you around. It has a sample photo, if you have none at hand. To see it again, choose **Settings**, then **Show the tour again**.
+The first time you open Diego Studio, a short tour shows you around. It has a sample photo, if you have none at hand. To see it again, choose **Settings**, then **Show the tour again**.
 
 ## Files you can open
 
@@ -17,7 +17,7 @@ The first time you open Pandora, a short tour shows you around. It has a sample 
 | Images | JPEG, PNG, WebP, AVIF, GIF, BMP. HEIC opens in Safari only. |
 | Camera RAW | dng, cr2, cr3, crw, nef, nrw, arw, sr2, srf, raf, orf, rw2, raw, pef, srw, x3f, iiq, 3fr, fff, erf, rwl, mos, kdc, dcr, mef, gpr |
 
-A file can be up to 200 MB. Very large photos are made smaller to fit your device, and Pandora says so when that happens. If a RAW file is of a kind it cannot decode, it opens the preview picture inside the file.
+A file can be up to 200 MB. Very large photos are made smaller to fit your device, and Diego Studio says so when that happens. If a RAW file is of a kind it cannot decode, it opens the preview picture inside the file.
 
 ## Around the window
 
@@ -30,7 +30,7 @@ A file can be up to 200 MB. Very large photos are made smaller to fit your devic
 
 On a phone the photo is at the top and the tools are at the bottom. IDE mode is the **Code** tab.
 
-![Pandora on a phone, with the photo on top and the tools below](/img/phone.webp)
+![Diego Studio on a phone, with the photo on top and the tools below](/img/phone.webp)
 
 ## Looking at the photo
 

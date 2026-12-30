@@ -1,4 +1,4 @@
-apiVersion: pandora/v1
+apiVersion: aureliano/v1
 kind: Mask
 metadata:
   name: lamplight

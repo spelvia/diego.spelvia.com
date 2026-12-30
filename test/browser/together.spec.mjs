@@ -21,7 +21,7 @@ test('a pipeline on a RAW photo', async ({ app }) => {
   const manual = async () => { await page.click('Manual'); await settled(); };
   let count = 0;
   const png = async () => { const name = `raw-${++count}`; await settled(); await page.click('Export'); await page.click('PNG'); await setText('.suffixed input', name); const out = Buffer.from(await save(`${name}.png`)); await page.click('Edit'); return out; };
-  const stored = (change = '') => page.eval(`(async () => { const db = await new Promise((r) => { const q = indexedDB.open('pandora'); q.onsuccess = () => r(q.result); }), t = db.transaction('photos', 'readwrite'), s = t.objectStore('photos');
+  const stored = (change = '') => page.eval(`(async () => { const db = await new Promise((r) => { const q = indexedDB.open('diego'); q.onsuccess = () => r(q.result); }), t = db.transaction('photos', 'readwrite'), s = t.objectStore('photos');
     const [p] = await new Promise((r) => { const q = s.getAll(); q.onsuccess = () => r(q.result); }); const e = p.edits; ${change}; s.put(p); await new Promise((r) => { t.oncomplete = r; }); db.close(); return { develop: e.develop, process: e.adj.process, exposure: e.adj.exposure, kelvin: e.adj.kelvin }; })()`);
   const pick = (name, text) => { const p = join(tmp, name); writeFileSync(p, text); return page.files('input[accept*=".dng"]', [p]); };
   let pictures, old;
@@ -57,15 +57,15 @@ test('a pipeline on a RAW photo', async ({ app }) => {
   await step('from a manifest, when a pipeline can hold it', async () => {
     const { text, errors } = await edit({ develop: 2 }); assert.deepEqual(errors, []);
     await pick('new.yaml', text); await soon(async () => assert.match(await status(), /^p\.dng is open, with the pipeline from new\.yaml\. Added p\/p\.yaml and 2 more/)); await ready(4);
-    const files = await page.eval("JSON.parse(localStorage.getItem('pandora.files'))"); assert.match(files['p/lamp.yaml'], /kelvin: 3200/);
+    const files = await page.eval("JSON.parse(localStorage.getItem('diego.files'))"); assert.match(files['p/lamp.yaml'], /kelvin: 3200/);
     const [lamp, both, cold] = [await page.eval(LOOK('job-lamp')), await page.eval(LOOK('job-both')), await page.eval(LOOK('job-cold'))];
     assert.ok(cold[3] - cold[5] > lamp[3] - lamp[5] + 20, `${cold}, ${lamp}`); assert.notDeepEqual(both, cold); assert.notDeepEqual(both, lamp);
   });
 
   await step('and when it cannot, the app says so and adds nothing', async () => {
-    const { text } = await edit({ name: 'before' }), before = await page.eval("localStorage.getItem('pandora.files')");
-    await pick('old.yaml', text); await soon(async () => assert.match(await status(), /old\.yaml is from when RAW photos started with another brightness.*pandorabox reproduce old\.yaml p\.dng/));
-    assert.equal(await page.eval("localStorage.getItem('pandora.files')"), before);
+    const { text } = await edit({ name: 'before' }), before = await page.eval("localStorage.getItem('diego.files')");
+    await pick('old.yaml', text); await soon(async () => assert.match(await status(), /old\.yaml is from when RAW photos started with another brightness.*aureliano reproduce old\.yaml p\.dng/));
+    assert.equal(await page.eval("localStorage.getItem('diego.files')"), before);
   });
   await sleep(100); noErrors();
 });
