@@ -39,7 +39,7 @@ Other photos are sRGB to begin with, so there is nothing to choose. A photo that
 
 **Save manifest** writes a small text file with everything you did to the photo: sliders, curves, masks, healed spots, crop, lens fixes, and how it is exported. The photo itself is not in it.
 
-- **Get your edits back:** choose **Open** and pick the manifest, or drop it on the page. It goes on the photo it was made for. If that photo is not in your library yet, open it first, or drop both together. **Undo** takes it back.
+- **Get your edits back:** choose **Open** and pick the manifest, or drop it on the page. It goes on the photo it was made for. If that photo is not in your library yet, open it first, or drop both together. **Undo** takes it back. The manifest of a picture made by a pipeline [opens as a pipeline](/ide/pipelines#from-a-manifest-or-a-finished-photo).
 - **Make the picture in a terminal:** [Pandorabox](https://github.com/spelvia/pandorabox) makes it from the manifest and the original photo, on any computer:
 
 ```sh

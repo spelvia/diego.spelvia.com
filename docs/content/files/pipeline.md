@@ -117,6 +117,8 @@ A path such as `sky.yaml` is enough. It starts from the folder of the pipeline. 
 
 Choose **IDE**, then **New**, then **Pipeline**. Jobs are boxes and `from` is the line between them. The files it uses have to be under **Your files**. [Pipelines](/ide/pipelines) shows what you can do there.
 
+To open one from a file, choose **Open** or **Import**, or drop it on the page, together with the files it uses. What is missing is listed, with a button to choose each file. Nothing you have is replaced. [A manifest](/files/manifest) of a pipeline, or a finished photo that holds one, opens as a pipeline too.
+
 ## In the terminal
 
 ```sh

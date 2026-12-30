@@ -37,11 +37,12 @@
   import { IDE_STEPS, STEPS, tourEnded, tourStarted, wantsIdeTour, wantsTour } from './lib/tour.js';
   import { samplePhoto } from './lib/sample.js';
   import { MAX_MANIFEST, STORE, isManifest, manifestFor, manifestOf, openManifest, sha256 } from './lib/manifest.js';
+  import { fillFiles, needsOf, placeFiles } from './lib/opening.js';
   import Ide from './lib/Ide.svelte';
   import Menus from './lib/Menus.svelte';
   import Palette from './lib/Palette.svelte';
   import Values from './lib/Values.svelte';
-  import { TABS_KEY, loadWork } from './lib/workspace.js';
+  import { TABS_KEY, loadWork, storeWork } from './lib/workspace.js';
   import { EXAMPLES } from './lib/examples.js';
   import { usedExamples } from './lib/starter.js';
   import { MAX_TEXT, UNTITLED, applyFile, cleanPath, codeFor, factsOf, followMasks, followSliders, freshCode, isGeometry, isLook, isMask, isPipeline, joinMasks, loadFiles, ofFiles, refit, replaceLook, runCode, sameMasks, storeFiles } from './lib/code.js';
@@ -729,9 +730,8 @@
   const queue = []; // files waiting to be added
   let emptied = 0; // counts 'Remove all', so a file being read then is not added after it
   async function add(list) {
-    const script = [...list].find(isCode), files = [...list].filter((f) => !isCode(f));
-    if (script && !files.length && !busy) return openCode(script);
-    if (script && !busy && script.size <= MAX_MANIFEST && isManifest(await script.text())) { await add(files); return error ? undefined : openCode(script); } // a photo and its manifest together
+    const scripts = [...list].filter(isCode), files = [...list].filter((f) => !isCode(f));
+    if (scripts.length && !busy && await addCode(scripts, files)) return;
     if (!files.length || glError || busy) return;
     error = '';
     if (files.length === 1) {
@@ -1087,17 +1087,81 @@
     setCode(all);
     commit();
   }
+  /** Pandora files from outside, maybe with photos: those open first. False when only the photos are left to open. */
+  async function addCode(scripts, photos) {
+    const front = pipe, given = []; // front: the pipeline on screen, before anything opens
+    if (scripts.length > MAX_GIVEN) { error = `Open at most ${MAX_GIVEN} Pandora files at a time.`; return true; }
+    let manifest = null;
+    for (const f of scripts) {
+      const text = f.size <= (manifest ? MAX_TEXT * 4 : MAX_MANIFEST) ? await f.text() : '';
+      if (text && isManifest(text)) manifest ??= f; else given.push({ name: f.name, text, from: f });
+    }
+    const main = given.find(isPipeline), fills = front && !main && !manifest && !photos.length ? fillFiles(given, needsOf(front.text, front.file, files).missing) : {};
+    if (photos.length) {
+      if (!manifest && !main) return false;
+      await add(photos);
+      if (error) return true;
+    }
+    if (manifest) await openCode(manifest);
+    else if (main) await openPipeline([main, ...given.filter((f) => f !== main)]);
+    else if (Object.keys(fills).length) await fillPipeline(front.file, fills);
+    else for (const f of scripts) { error = ''; await openCode(f); if (error) break; }
+    return true;
+  }
+  /** Puts files with Your files. They are new: the caller looked. */
+  function keepFiles(set) {
+    const next = { ...loadFiles(localStorage), ...set }, why = storeFiles(localStorage, next);
+    if (why) { error = why; return false; }
+    files = next;
+    return true;
+  }
+  /** Shows one of your files in IDE mode, or as soon as there is a photo. */
+  async function showFile(path) {
+    setIde(true);
+    grid = false;
+    if (img) { await tick(); workbench?.open(path); return; }
+    work = { ...work, open: [...new Set([...work.open, path])], active: path };
+    storeWork(localStorage, work);
+  }
+  const some = (l) => (l.length > 4 ? `${l.slice(0, 3).join(', ')} and ${l.length - 3} more` : l.join(', '));
+  /** A pipeline from outside, first in `given`, with the files that came along, see placeFiles(). */
+  async function openPipeline(given, said = '', inFolder = false) {
+    const big = given.find((f) => !f.text || f.text.length > MAX_TEXT);
+    if (big) { error = `${big.name} is ${big.text || big.from?.size ? 'too large for a Pandora file' : 'empty'}.`; return; }
+    const stored = loadFiles(localStorage), drafts = { ...loadWork(localStorage).drafts, ...work.drafts }; // another browser tab may have added some
+    const at = placeFiles(given, stored, (p) => Object.hasOwn(drafts, p) || codeFiles.some((f) => f.file === p), inFolder);
+    if (!at) { error = `There is no place for ${given[0].name}. Give it a shorter name.`; return; }
+    const added = Object.keys(at.add);
+    if (added.length && !keepFiles(at.add)) return;
+    await showFile(at.main);
+    const { missing } = needsOf(given[0].text, at.main, files);
+    error = '';
+    notice = [said, added.length ? `Added ${added.length > 1 ? `${at.main} and ${added.length - 1} more` : at.main} to your files.` : `${at.main} is already in your files.`,
+      missing.length && `It needs ${missing.length === 1 ? 'a file' : `${missing.length} files`} you do not have here: ${some(missing)}.`, !img && 'Open a photo to see it. Any photo will do.'].filter(Boolean).join(' ');
+  }
+  async function fillPipeline(path, set) {
+    if (Object.values(set).some((t) => !t || t.length > MAX_TEXT)) { error = 'A Pandora file is text of at most 64 KB.'; return; }
+    const stored = loadFiles(localStorage), fresh = Object.fromEntries(Object.entries(set).filter(([p]) => !Object.hasOwn(stored, p)));
+    if (!keepFiles(fresh)) return;
+    await showFile(path);
+    error = '';
+    notice = `Added ${some(Object.keys(fresh)) || 'nothing new'} to your files.`;
+  }
+  /** Files chosen for a place that the pipeline in front looks in. */
+  async function fillFrom(list, to) {
+    const { file, text } = pipe, given = [];
+    for (const f of [...list].slice(0, MAX_GIVEN)) given.push({ name: f.name, text: f.size <= MAX_TEXT * 4 ? await f.text() : '' });
+    if (given.some((f) => isPipeline(f) || isManifest(f.text))) { error = 'A job uses presets, masks and geometries, not another pipeline or a manifest.'; return; }
+    const set = fillFiles(given, needsOf(text, file, files).missing, to);
+    if (Object.keys(set).length) await fillPipeline(file, set); else error = 'None of these has the name of a file that the pipeline needs. Choose them one by one.';
+  }
   /** A Pandora file from outside goes on the open photo. */
   async function openCode(from) {
     const long = from.size > MAX_TEXT * 4;
     if (from.size <= MAX_MANIFEST) { const text = await from.text(); if (isManifest(text)) return useManifest(from.name, text); }
     if (long) { error = `${from.name} is too large for a Pandora file.`; return; }
     const path = cleanPath(from.name) ?? UNTITLED, text = await from.text();
-    if (!isPipeline({ text })) { useCode(path, text); return; }
-    if (!img || text.length > MAX_TEXT) { error = img ? `${from.name} is too large for a Pandora file.` : 'Open a photo first.'; return; }
-    setIde(true);
-    await tick();
-    workbench?.add(path === UNTITLED ? 'pipeline.yaml' : path, text);
+    if (isPipeline({ text })) await openPipeline([{ name: from.name, text }]); else useCode(path, text);
   }
   /** A manifest goes on the photo it was made for: the open one, or one of the library with its name. */
   async function useManifest(name, text, inPhoto = false) {
@@ -1120,6 +1184,9 @@
       return;
     }
     if (id !== current) { await show(id); if (current !== id) return; }
+    // Only the manifest says how a RAW photo starts. A pipeline has no place for that, so it is never another picture in silence.
+    if (m.pipeline && img.bitmap.data && m.develop !== 2) { error = `${name} is from when RAW photos started with another brightness. A pipeline always starts them the new way, so its picture would not be the same. A terminal can make it again: pandorabox reproduce ${name} ${m.photo.file}`; return; }
+    if (m.pipeline) { await openPipeline(m.pipeline, `${m.photo.file} is open, with the pipeline ${inPhoto ? 'stored in' : 'from'} ${name}.`, true); return; }
     commit();
     setIde(false);
     setTab('edit');
@@ -1194,6 +1261,7 @@
     vim = on;
     try { localStorage.setItem('pandora.vim', on ? 'on' : ''); } catch { /* storage blocked */ }
   }
+  const MAX_GIVEN = 100; // as many as Your files can hold
   const isCode = (f) => /\.ya?ml$/i.test(f.name);
 
   function applyPreset(p) {
@@ -1749,7 +1817,7 @@
       {/if}
       {#if pipe && !glError}
         <Canvas text={pipe.text} file={pipe.file} shelf={files} photo={img} {facts} {narrow} bind:busy onchange={(t, how) => workbench?.change(t, how)} onfile={(p) => workbench?.open(p)}
-          onsave={(made, name) => download(made.blob, `${img.name}-${name}.${made.ext}`)} onnotice={(m) => { notice = m; error = ''; }} onerror={(m) => { notice = ''; error = m; }} />
+          onsave={(made, name) => download(made.blob, `${img.name}-${name}.${made.ext}`)} onnotice={(m) => { notice = m; error = ''; }} onerror={(m) => { notice = ''; error = m; }} onneed={fillFrom} />
       {/if}
       {#if arriving?.thumb && !grid}<div class="arriving"><img alt="" {@attach picture(arriving.thumb)} /></div>{/if}
       {#if grid}<Library grid photos={listed} total={photos.length} current={wanted} {adding} busy={busy && !opening} {filter} {sort} onfilter={(f) => (filter = f)} onsort={setSort} {selected} onselect={select} onpick={show} onremove={remove} ongrid={() => (grid = false)} canclose={!!img && !task} />{/if}
@@ -1812,7 +1880,7 @@
         <Ide bind:this={workbench} bind:palette applied={codeFiles} locked={busy} {ran} {facts} stale={stale && !shaping} {narrow} bind:files bind:work bind:bar
           {commands} {vim}
           onchange={editCode} onmove={moveCode} onvalue={setValue} oncommit={commit}
-          onimport={openCode} onuse={useCode} onknown={setKnown} onsaved={filesChanged} onfresh={() => { code = freshCode($state.snapshot(adj), masks, facts); commit(); }} onundo={() => { commit(); undo(); }} onredo={redo}
+          onimport={add} onuse={useCode} onknown={setKnown} onsaved={filesChanged} onfresh={() => { code = freshCode($state.snapshot(adj), masks, facts); commit(); }} onundo={() => { commit(); undo(); }} onredo={redo}
           onnotice={(m) => { notice = m; error = ''; }} onerror={(m) => (error = m)} />
       {:else if tab === 'presets'}
         <div class="block">

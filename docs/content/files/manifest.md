@@ -199,7 +199,7 @@ It cannot be used in a [pipeline](/files/pipeline), or on another photo. To use 
 
 - **Save manifest** in the **Export** tab writes one.
 - **Open** reads it, and puts the edits on the photo it was made for. You can also drop it on the page.
-- It does not go in IDE mode, as it is not a look for other photos.
+- One with `jobs` opens in IDE mode, as a [pipeline](/files/pipeline) with its files in a folder of their own. Any other does not go there, as it is not a look for other photos.
 
 [Save what you did as a manifest](/export#save-what-you-did-as-a-manifest) has the details, also about storing it in the photo itself.
 

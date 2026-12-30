@@ -1,0 +1,103 @@
+apiVersion: pandora/v1
+kind: Edit
+metadata:
+  name: two-versions-phone
+spec:
+  engine: "0.16.0"
+  process: 2
+  photo:
+    file: "photo.jpg"
+    sha256: "a364de0ba31f776d01bd4e801a2b530691aa93db806b24e0299d1aa457645f13"
+    width: 160
+    height: 240
+    iso: 6400
+  files: # where the look came from
+    - file: "two-versions.yaml"
+      sha256: "ea3b0dd46234bc718d708350284030018e6f6de08860626c68f0392d7b0ce742"
+    - file: "night-street.yaml"
+      sha256: "eb7389933aa7da2af046bcc1fd6b16a194dfec00ffac2605365ba0a3858466e7"
+    - file: "darken-sky.yaml"
+      sha256: "eac13313b10c9fc57886d3873c59288d8d7cf8d7f09d539eb8ee0ac601ce06f6"
+    - file: "clean-raw.yaml"
+      sha256: "62b45d2874edb350bff2f98acba57850b6e6ed542bec906a7d21319e9efed3b9"
+    - file: "two-tone.yaml"
+      sha256: "28f583573d7c9931ad010e8f87c27b48d6aef9806aae2350267e293768bb87d6"
+  jobs: # each on top of the one before it
+    - name: "base"
+      look:
+        contrast: 28
+        highlights: -25
+        saturation: -7
+        noise: 50
+        grading:
+          shadows:
+            hue: 215
+            strength: 60
+          highlights:
+            hue: 35
+            strength: 36
+        curves:
+          rgb:
+            - [0, 0.036]
+            - [0.25, 0.25]
+            - [0.75, 0.78]
+            - [1, 0.97]
+      masks:
+        - name: "darken-sky"
+          linear:
+            from: [50%, 0%]
+            to: [50%, 45%]
+          look:
+            exposure: -30
+            highlights: -30
+            saturation: 10
+    - name: "Cut & turned"
+      geometry:
+        lens:
+          distortion: 12.5
+        turn: 90
+        flip:
+          vertical: true
+        crop:
+          from: [12.3456%, 0%]
+          to: [90%, 87.6543%]
+        longSide: 180
+      look: {}
+      masks:
+        - name: "Darken Sky"
+          radial:
+            at: [33.3333%, 45%]
+            size: [60%, 40.1234%]
+            turn: 12.5
+            feather: 80
+          invert: true
+          look:
+            exposure: -35
+            curves:
+              red:
+                - [0, 0.0123456]
+                - [1, 1]
+    - name: "clean"
+      look:
+        clarity: 12
+        sharpen: 10
+        noise: 48
+        noiseColour: 58
+    - name: "base"
+      look:
+        grading:
+          shadows:
+            hue: 185
+            strength: 45
+          highlights:
+            hue: 30
+            strength: 31
+  output:
+    file: "phone-print.png"
+    format: png
+    longSide: 150
+    colours: p3
+    bits: 16
+    keep: nothing
+    sha256: "1829ffa292aeeeaa0f29c969e933dee6f18d8958947d9c7afb3161860b563c47"
+    pixels: "4aa4c2de566cb77ba88bc768a842839b24e8af8c519f0ab30ddde5bba9855882"

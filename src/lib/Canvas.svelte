@@ -4,11 +4,12 @@
   import { untrack } from 'svelte';
   import { compile } from '../engine/index.js';
   import { BOX, arrange, canFollow, changeJob, createPipe, exportPipe, freeName, loadPlaces, pathFrom, readPipe, storePlaces } from './pipeline.js';
-  import { kindOf } from './code.js';
+  import { cleanPath, kindOf } from './code.js';
+  import { needsOf } from './opening.js';
   import Values from './Values.svelte';
 
-  // photo: { bitmap, meta }. onchange(text, how): as in Ide. onfile(path): show that file. onsave({ blob, ext }, name): download it.
-  let { text, file, shelf, photo, facts, narrow, busy = $bindable(), onchange, onfile, onsave, onnotice, onerror } = $props();
+  // photo: { bitmap, meta }. onchange(text, how): as in Ide. onfile(path): show that file. onsave({ blob, ext }, name): download it. onneed(files, path): files for what it lacks.
+  let { text, file, shelf, photo, facts, narrow, busy = $bindable(), onchange, onfile, onsave, onneed, onnotice, onerror } = $props();
 
   let good = $state.raw(null); // the last { text, pipeline } without mistakes
   let shown = $state.raw({}); // by name of a job, 'photo' for the photo: { size, canvas, runs, errors }
@@ -21,6 +22,8 @@
   const here = $derived(file), bitmap = $derived(photo.bitmap);
   $effect(() => { places = loadPlaces(localStorage, here); picked = 'photo'; });
   const pipeline = $derived(good?.file === file ? good.pipeline : null), stale = $derived(!read.pipeline);
+  const missing = $derived(stale ? needsOf(text, file, shelf).missing : []); // files that it uses and you do not have
+  let needInput = $state(), needed = null;
   const boxes = $derived(pipeline ? arrange(pipeline, places) : []);
   const box = $derived(boxes.find((b) => b.id === picked) ?? boxes[0]);
   const width = $derived(Math.max(0, ...boxes.map((b) => b.x + b.w)) + 16), height = $derived(Math.max(0, ...boxes.map((b) => b.y + b.h)) + 16);
@@ -164,7 +167,14 @@
 
 <div class={['pipe', { narrow }]} data-own-pointer>
   {#if broken}<p class="stale" role="alert">{broken} <button class="link" onclick={() => tries++}>Try again</button></p>
-  {:else if !pipeline}<p class="says">{read.errors[0]?.message ?? ''}</p>{/if}
+  {:else if !pipeline && !missing.length}<p class="says">{read.errors[0]?.message ?? ''}</p>{/if}
+  {#if missing.length}
+    <section class="needs" aria-label="Files it needs">
+      <p>This pipeline needs {missing.length === 1 ? 'a file that is' : `${missing.length} files that are`} not in your files. Choose {missing.length === 1 ? 'it' : 'them'}, or drop {missing.length === 1 ? 'it' : 'all of them'} here.</p>
+      <ul>{#each missing as p (p)}<li><code>{p}</code>{#if cleanPath(p) === p}<button class="pill small-pill" aria-label={`Choose ${p}`} disabled={busy} onclick={() => { needed = p; needInput.click(); }}>Choose…</button>{:else}<span class="fine">This browser cannot keep a file with this name.</span>{/if}</li>{/each}</ul>
+      <input bind:this={needInput} class="visually-hidden" type="file" multiple accept=".yaml,.yml" tabindex="-1" aria-hidden="true" onchange={(e) => { const list = [...e.currentTarget.files]; e.currentTarget.value = ''; if (list.length) onneed(list, needed); }} />
+    </section>
+  {/if}
   {#if stale && pipeline}<p class="stale" role="status">The file has a mistake. This is how it was before.</p>{/if}
 
   {#if narrow}
@@ -236,6 +246,10 @@
   p { margin: 0; }
   .says { padding: 2rem 1rem; }
   .stale .link { color: inherit; }
+  .needs { flex: none; max-height: 60%; overflow-y: auto; padding: 1rem 0.9rem; border-bottom: 1px solid var(--rule); background: var(--paper); }
+  .needs ul { margin: 0.6rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.4rem; }
+  .needs li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.7rem; }
+  .needs code { overflow-wrap: anywhere; }
   .stale { padding: 0.35rem 0.9rem; background: var(--bad); color: var(--paper); }
   .board { flex: 1; min-height: 0; overflow: auto; background-image: radial-gradient(circle at center, color-mix(in srgb, var(--ink) 22%, transparent) 1.1px, transparent 1.7px); background-size: 14px 14px; }
   .sheet { position: relative; transform-origin: 0 0; }

@@ -45,6 +45,22 @@ Everything you do here is written in the file, except where the boxes are. Undo 
 
 On a phone the jobs are a list. Tap one to open it.
 
+## Open a pipeline again
+
+Choose **Open** or **Import**, or drop the file on the page. It goes with your files, and any photo will do.
+
+- **Bring the files it uses along.** Pick or drop the pipeline together with its presets, masks and geometries, and each goes where the pipeline looks for it.
+- **If some are missing**, the pipeline view lists them. **Choose** each one, or drop them all on the page.
+- **Nothing of yours is replaced.** A pipeline with the name of another one gets a number, such as `two-sizes-2.yaml`. When it comes with a file that is different from yours, all of them go in a folder of their own.
+
+### From a manifest or a finished photo
+
+[Pandorabox](https://github.com/spelvia/pandorabox) can write a [manifest](/ide/reference#manifests) for a picture made by a pipeline, beside the picture or stored in it. Open that manifest here, or open the photo, go to **Export** and choose **Use the manifest in this photo**.
+
+You get the pipeline back in a folder of its own, with a file for every step that led to that picture. Formulas and values are gone: the files have the numbers that were used. It needs the original photo, so open that first if it is not in your library. What you did to that photo with the sliders stays.
+
+A manifest with healed spots or painted masks cannot become a pipeline, and neither can one of a RAW photo without [`develop: 2`](/ide/reference#how-a-raw-photo-starts). Pandora says so.
+
 ## Good to know
 
 - Jobs start from the original photo. What you did with the sliders in Manual, healed spots and painted masks are not in it.
