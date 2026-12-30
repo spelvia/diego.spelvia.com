@@ -25,7 +25,7 @@ jobs:
         run: |
           curl -sf --max-time 20 https://diego.spelvia.com/ | grep '<title>Diego Studio</title>'
           curl -sf --max-time 20 -o /dev/null https://docs.diego.spelvia.com/ide/reference
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: 33e25eddff16b0b6677b5762394547efeee6b6b0 # 0.12.1 with the notice, from the branch pandora-old
@@ -52,7 +52,7 @@ jobs:
       name: production
       url: https://pandora.spelvia.com
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6, main: its wrangler and old/
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6, main: its wrangler and old/
         with:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
