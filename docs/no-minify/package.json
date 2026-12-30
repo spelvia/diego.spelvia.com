@@ -1,0 +1,8 @@
+{
+  "name": "docs-no-minify",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Stands in for html-minifier-terser: the pages stay as Docusaurus writes them",
+  "main": "index.js"
+}
