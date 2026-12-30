@@ -2,7 +2,7 @@
   "name": "pandora.spelvia.com",
   "private": true,
   "license": "Apache-2.0",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "type": "module",
   "description": "Client-side photo editor. Images never leave the device.",
   "imports": {
