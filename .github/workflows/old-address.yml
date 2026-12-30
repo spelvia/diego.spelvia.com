@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          ref: 81dbc60580ddc123453fb779bcaee4af6e71ebc7 # 0.12.1 with the notice, from the branch pandora-old
+          ref: 33e25eddff16b0b6677b5762394547efeee6b6b0 # 0.12.1 with the notice, from the branch pandora-old
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: .tool-versions
