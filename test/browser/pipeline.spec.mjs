@@ -132,7 +132,9 @@ test('a canvas under load', async ({ app }) => {
     const b64 = await page.eval("(() => { const c = document.createElement('canvas'); c.width = 400; c.height = 800; const x = c.getContext('2d'); x.fillStyle = '#a05030'; x.fillRect(0, 0, 400, 800); return c.toDataURL('image/png').split(',')[1]; })()");
     writeFileSync(join(tmp, 'tall.png'), Buffer.from(b64, 'base64'));
     await app.slide('value-strength', 33); await open(join(tmp, 'tall.png'));
-    await soon(async () => { for (const id of ['photo', 'job-j0', 'job-j19']) assert.ok(Math.abs(await shape(id) - 0.5) < 0.01, id); });
+    // All twenty again, as long as they got the first time: without a graphics card that is no matter of a few seconds.
+    await page.wait("(() => { const c = document.querySelector('[data-box=\"job-j19\"] canvas'); return c && c.width < c.height; })()", 'the last job of the new photo'); await ready(21);
+    for (const id of ['photo', 'job-j0', 'job-j19']) assert.ok(Math.abs(await shape(id) - 0.5) < 0.01, id);
   });
 
   await step('the keyboard moves a box, and undo works from the canvas', async () => {
