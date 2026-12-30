@@ -80,7 +80,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: https://pandora.spelvia.com
+      url: https://diego.spelvia.com
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -94,20 +94,23 @@ jobs:
         with:
           name: app
           path: dist
-      - name: Deploy to Cloudflare (pandora.spelvia.com)
+      - name: Deploy Diego Studio to Cloudflare (diego.spelvia.com)
         run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      - name: Smoke test # a new address can take some minutes
+      - name: Smoke test
+        # The first deploy to an address makes its DNS record and certificate, which can take minutes.
+        # Asked too early, the machine's own DNS remembers for half an hour that there is none, so
+        # this asks Cloudflare's (--doh-url).
         run: |
-          for host in pandora.spelvia.com; do
-            for i in $(seq 30); do
-              code=$(curl -s -o /dev/null -w '%{http_code}' "https://$host/" || true)
-              [ "$code" = 200 ] && break; sleep 10
-            done
-            echo "$host -> $code"; [ "$code" = 200 ] || exit 1
-            curl -sI "https://$host/" | grep -i "content-security-policy: default-src 'none'" || exit 1
+          get() { curl -s --max-time 10 --doh-url https://1.1.1.1/dns-query "$@"; }
+          for _ in $(seq 60); do
+            code=$(get -o /dev/null -w '%{http_code}' https://diego.spelvia.com/ || true)
+            [ "$code" = 200 ] && break; sleep 10
           done
+          echo "diego.spelvia.com -> $code"; [ "$code" = 200 ] || exit 1
+          get https://diego.spelvia.com/ | grep '<title>Diego Studio</title>'
+          get -I https://diego.spelvia.com/ | grep -i "content-security-policy: default-src 'none'"
 
   docs:
     needs: build
@@ -115,7 +118,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: https://docs.pandora.spelvia.com
+      url: https://docs.diego.spelvia.com
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -129,19 +132,17 @@ jobs:
         with:
           name: docs
           path: docs/build
-      - name: Deploy to Cloudflare (docs.pandora.spelvia.com)
+      - name: Deploy the manual to Cloudflare (docs.diego.spelvia.com)
         run: npx wrangler deploy --config docs/wrangler.jsonc
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      - name: Smoke test # a new address can take some minutes
+      - name: Smoke test # as above
         run: |
-          for host in docs.pandora.spelvia.com; do
-            for i in $(seq 30); do
-              code=$(curl -s -o /dev/null -w '%{http_code}' "https://$host/ide/reference" || true)
-              [ "$code" = 200 ] && break; sleep 10
-            done
-            echo "$host -> $code"; [ "$code" = 200 ] || exit 1
+          for _ in $(seq 60); do
+            code=$(curl -s --max-time 10 --doh-url https://1.1.1.1/dns-query -o /dev/null -w '%{http_code}' https://docs.diego.spelvia.com/ide/reference || true)
+            [ "$code" = 200 ] && break; sleep 10
           done
+          echo "docs.diego.spelvia.com -> $code"; [ "$code" = 200 ] || exit 1
 
   release: # a new version in package.json becomes a tag and a release, once it is live
     needs: [deploy, docs]
