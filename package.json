@@ -22,7 +22,7 @@
     "test:all": "npm test && npm run test:app"
   },
   "devDependencies": {
-    "@fontsource/fira-mono": "5.3.1",
+    "@fontsource/fira-mono": "6.0.0",
     "@fontsource/instrument-serif": "5.3.1",
     "@playwright/test": "1.66.1",
     "@sveltejs/vite-plugin-svelte": "7.4.0",
