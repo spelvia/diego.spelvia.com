@@ -1,5 +1,8 @@
 // Reading a photo's pixels at a small size, for ImageBitmaps and decoded RAW alike.
 
+/** Gives back the memory of an array that nobody reads any more. Browsers that cannot do it take their time. */
+export const letGo = (px) => { if (px?.length) px.buffer.transfer?.(0); };
+
 /** Average 10-bit RAW pixels down to w×h, in the same packed format. */
 export function shrinkRaw({ width, height, data, base, space, develop }, w, h) {
   const out = new Uint32Array(w * h);

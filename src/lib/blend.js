@@ -22,15 +22,15 @@ const ROWS = 256;
  * `top` on `base`: { width, height, deep } with 16-bit RGB in the sRGB curve, as jobs hand on.
  * amount: 0 to 100, times the strength of the mask (see masks.js), if any. Resolves to
  * `out`: new pixels, or those of one of the two when nobody needs that one any more.
- * The page stays alive.
+ * The page stays alive. y, of: when the two are only some rows, the first one and how many the whole has.
  */
-export async function blend(base, top, { amount, mask }, out = new Uint16Array(base.deep.length)) {
+export async function blend(base, top, { amount, mask }, out = new Uint16Array(base.deep.length), { y: first = 0, of = base.height } = {}) {
   const { width: w, height: h } = base, wrong = sizesDiffer({ w, h }, { w: top.width, h: top.height });
   if (wrong) throw new Error(wrong);
-  const { light, from, near } = tables ??= makeTables(), a = base.deep, b = top.deep, side = Math.max(w, h), all = amount / 100;
+  const { light, from, near } = tables ??= makeTables(), a = base.deep, b = top.deep, side = Math.max(w, of), all = amount / 100;
   for (let y = 0; y < h; y++) {
     for (let x = 0, i = y * w * 3; x < w; x++, i += 3) {
-      const k = mask ? all * strength(mask, (x + 0.5) / side, (y + 0.5) / side) : all;
+      const k = mask ? all * strength(mask, (x + 0.5) / side, (first + y + 0.5) / side) : all;
       for (let c = i; c < i + 3; c++) {
         if (a[c] === b[c]) { out[c] = a[c]; continue; }
         const v = Math.min(1, light[a[c]] * (1 - k) + light[b[c]] * k);

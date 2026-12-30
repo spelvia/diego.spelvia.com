@@ -4,9 +4,11 @@
 import { applyJob, readPipeline, toName, updatePipeline } from '../engine/index.js';
 import { blend, sizesDiffer } from './blend.js';
 import { toMask } from './code.js';
-import { exportPhoto, mapOf, placed, strips } from './exporter.js';
-import { freshGeo, outputSize, readyGeo, scaleOf, smallerSize, sourceMap, toGeo } from './geometry.js';
+import { NO_ROOM, STRIP, drawStrip, exportPhoto, mapOf, placed, strips } from './exporter.js';
+import { freshGeo, isWarped, outputSize, readyGeo, scaleOf, smallerSize, sourceMap, toGeo } from './geometry.js';
+import { letGo } from './pixels.js';
 import { cleanLook, NEUTRAL_LOOK } from './presets.js';
+import { hasDetail, looksAround } from './process2.js';
 import { createRenderer } from './renderer.js';
 
 const loadFrom = (shelf) => (p) => (Object.hasOwn(shelf, p) ? shelf[p] : null);
@@ -156,84 +158,158 @@ export function createPipe({ bitmap, original }, facts, colours = 'srgb') {
 
 // ---- files ----------------------------------------------------------------------
 
-/** One job at full size, as a picture for the next one. */
-async function whole(bitmap, edits) {
-  const from = { w: bitmap.width, h: bitmap.height }, g = placed(edits.geo, from.w, from.h, edits.adj), end = sizeAfter(edits, from);
-  const canvas = document.createElement('canvas'), r = createRenderer(canvas);
-  try {
-    r.upload(bitmap, undefined, 2);
-    const deep = new Uint16Array(end.w * end.h * 3);
-    await strips(r, { map: mapOf(g, from), size: outputSize(g, from.w, from.h), adj: { ...edits.adj, masks: edits.masks, spots: [] }, colours: 'wide' }, end, (rows, y) => {
-      for (let i = 0, to = y * end.w * 3; i < rows.length; i += 4, to += 3) { deep[to] = rows[i]; deep[to + 1] = rows[i + 1]; deep[to + 2] = rows[i + 2]; }
-    });
-    return finished(deep, end.w, end.h);
-  } finally { r.destroy(); canvas.width = canvas.height = 0; }
+// A whole picture takes 6 bytes per pixel. So where it can, this works in strips: the first strip
+// of every picture, then the second one, and none of them is ever there as a whole.
+
+const looksOf = ({ adj, masks }) => [adj, ...masks.map((m) => m.adj)];
+/** Whether each pixel of a picture with `edits` comes from the one at the same place, and from nothing around it. */
+export function inPlace(edits) {
+  const { rot, fh, fv, angle, crop, lens } = edits.geo;
+  return !rot && !fh && !fv && !angle && !isWarped(edits.geo) && !lens.purple && !lens.green && !crop.x && !crop.y && crop.w === 1 && crop.h === 1
+    && !looksOf(edits).some((a) => hasDetail(a) || looksAround(a));
+}
+
+/**
+ * In which order to make pictures and files, so that few pictures are there as a whole, and not for long.
+ * all: [{ needs, strips, file }], each after those it needs. strips: strips of those are enough to make it.
+ * Returns steps: [{ make, parts, reads, free }]. make: a file, or a picture that is needed as a whole. parts: what
+ * is made along with it, in strips. reads: the whole pictures it takes. free: those of them that nobody needs after it.
+ */
+export function planOf(all) {
+  const goal = new Map(); // what each one is made for: itself, or the one step that uses it
+  for (const p of [...all].reverse()) {
+    const users = all.filter((u) => goal.has(u) && u.needs.includes(p)), goals = new Set(users.map((u) => goal.get(u)));
+    if (p.file || users.length) goal.set(p, p.file || !p.strips || goals.size > 1 || users.some((u) => !u.strips) ? p : goal.get(users[0]));
+  }
+  const left = all.filter((p) => goal.get(p) === p).map((make) => {
+    const parts = all.filter((p) => p !== make && goal.get(p) === make);
+    return { make, parts, reads: [...new Set([...parts, make].flatMap((p) => p.needs))].filter((p) => goal.get(p) === p) };
+  });
+  const steps = [], done = new Set(), ready = (s) => s.reads.every((p) => done.has(p));
+  while (left.length) {
+    const file = left.findIndex((s) => s.make.file && ready(s)), [s] = left.splice(file < 0 ? left.findIndex(ready) : file, 1);
+    done.add(s.make);
+    steps.push({ ...s, free: s.reads.filter((p) => !left.some((o) => o.reads.includes(p))) });
+  }
+  return steps;
+}
+
+/** 16-bit RGBA without its last number. */
+function toRgb(rgba, out) {
+  for (let i = 0, to = 0; i < rgba.length; i += 4, to += 3) { out[to] = rgba[i]; out[to + 1] = rgba[i + 1]; out[to + 2] = rgba[i + 2]; }
 }
 
 const KEEP = { nothing: 'strip', 'no-location': 'noloc', all: 'all' };
 /**
- * The files of a pipeline: calls take(output, { blob, ext, kept }) for each of `outputs`.
- * photo: { bitmap, meta, original }, see loadImage(). Each job is drawn once, and its
- * picture (6 bytes per pixel) is dropped as soon as nothing is left to draw on it.
+ * The files of a pipeline: calls take(output, { blob, ext, kept }) for each of `outputs`, as they are ready.
+ * photo: { bitmap, meta, original }, see loadImage(). Each job is drawn once. What has a mistake is told after the rest.
  */
 export async function exportPipe({ bitmap, meta, original }, { text, file, shelf, facts, pipeline, outputs = pipeline.outputs }, take) {
   const problem = whyNot(bitmap);
   if (problem) throw new Error(problem);
-  const own = (bitmap.space ?? 'srgb') === 'srgb' ? 'srgb' : 'p3', needed = new Set(outputs.flatMap((o) => chainOf(pipeline.jobs, o.from)));
-  const waiting = new Map(); // blends that have one of their pictures: { base, top, mix, off }
-  /**
-   * One job (null: the photo) on `at.from`, then all that comes after it. size: as in jobOn().
-   * made: `from` is the picture of the job already. done(): `from` is no longer needed here.
-   */
-  async function walk(at) {
-    const names = [at.name], after = [], bases = [], tops = []; // a job that is off is the same picture as the one before it
-    const half = (job) => waiting.get(job.name) ?? waiting.set(job.name, {}).get(job.name);
-    for (const name of names) for (const job of needed) {
-      if (job.blend?.with === name) tops.push(job);
-      if (job.from !== name) continue;
-      const { runs, errors, edits, mix } = jobOn(text, file, shelf, job, facts, at.size);
-      if (errors.length) throw new Error(`${job.name}: ${errors[0].message}`);
-      if (!runs) { names.push(job.name); if (job.blend) waiting.set(job.name, { off: true }); } else if (mix) bases.push({ job, mix }); else after.push({ name: job.name, edits, size: sizeAfter(edits, at.size) });
-    }
-    const { adj, geo, masks, longSide } = at.edits;
-    for (const o of outputs) if (names.includes(o.from)) {
-      const limits = [longSide, o.longSide].filter((n) => n > 0), code = { geometry: limits.length ? { longSide: Math.min(...limits) } : {} };
-      take(o, await exportPhoto({ bitmap: at.from, meta }, { adj, geo, masks, spots: [], code }, { format: o.format, quality: o.quality / 100, scale: 1, metaMode: KEEP[o.keep], colours: o.colours ?? own }));
-    }
-    const on = tops.filter((job) => !half(job).off);
-    if (!after.length && !bases.length && !on.length) { at.done?.(); return; }
-    let made = at.name === null || at.made ? at.from : await whole(at.from, at.edits);
-    at.from = null;
-    at.done?.();
-    const left = { n: after.length + bases.length + on.length }; // who still needs it
-    if (bases.length || on.length) {
-      // The photo itself first gets the colours that jobs have.
-      const picture = { made: made.finished ? made : await whole(made, NOTHING()), size: at.size, left };
-      for (const { job, mix } of bases) Object.assign(half(job), { base: picture, mix });
-      for (const job of on) half(job).top = picture;
-    }
-    while (after.length) {
-      const next = { ...after.shift(), from: made, done: () => left.n-- };
-      if (!after.length) made = null;
-      await walk(next);
-    }
-    made = null;
-    for (const job of new Set([...bases.map((b) => b.job), ...on])) await both(job);
+  const own = (bitmap.space ?? 'srgb') === 'srgb' ? 'srgb' : 'p3';
+
+  /** A picture to draw, from another one, or from the photo when that is null. It gets `deep`, all its pixels, or `rows`, those of one strip. */
+  function drawn(edits, from) {
+    const at = from ?? { w: bitmap.width, h: bitmap.height }, { w, h } = sizeAfter(edits, at), geo = placed(edits.geo, at.w, at.h, edits.adj), size = outputSize(geo, at.w, at.h), map = mapOf(geo, at);
+    const bakes = !map.exact && (geo.lens.purple || geo.lens.green || looksOf(edits).some(hasDetail)); // see the renderer: it needs a picture of its own
+    return { from, w, h, how: { map, size, adj: { ...edits.adj, masks: edits.masks, spots: [] }, colours: 'wide', sharp: !map.exact },
+      needs: from ? [from] : [], strips: w === size.w && h === size.h && (from ? inPlace(edits) : !bakes) }; // the photo is there as a whole
   }
-  /** A blend, when both its pictures are there. */
-  async function both(job) {
-    let { base, top, mix } = waiting.get(job.name) ?? {};
-    if (!base || !top) return;
-    waiting.delete(job.name);
-    const wrong = sizesDiffer(base.size, top.size);
-    if (wrong) throw new Error(`${job.name}: ${wrong}`);
-    base.left.n--; top.left.n--;
-    const { width, height } = base.made, free = [base, top].find((p) => !p.left.n), size = base.size; // a picture that nobody needs any more takes the result
-    const from = finished(await blend(base.made, top.made, mix, free?.made.deep), width, height);
-    base = top = null;
-    await walk({ name: job.name, from, made: true, edits: NOTHING(), size });
+  const photo = { ...drawn(NOTHING(), null), size: original ?? { w: bitmap.width, h: bitmap.height } }; // with the colours that jobs have
+  const made = new Map([[null, photo]]); // by the name of the job; one that is off is the same picture as the one before it
+  for (const job of new Set(outputs.flatMap((o) => chainOf(pipeline.jobs, o.from)))) {
+    const from = made.get(job.from), top = job.blend && made.get(job.blend.with);
+    if (from.error) { made.set(job.name, from); continue; }
+    const { runs, errors, edits, mix } = jobOn(text, file, shelf, job, facts, from.size), wrong = errors[0]?.message ?? (mix && !top.error && (sizesDiffer(from.size, top.size) || sizesDiffer(from, top)));
+    if (wrong) made.set(job.name, { error: `${job.name}: ${wrong}` });
+    else if (!runs) made.set(job.name, from);
+    else if (mix) made.set(job.name, top.error ? top : { mix, w: from.w, h: from.h, size: from.size, needs: [from, top], strips: true });
+    else made.set(job.name, { ...drawn(edits, from === photo ? null : from), edits, size: sizeAfter(edits, from.size) });
   }
-  await walk({ name: null, from: bitmap, edits: NOTHING(), size: original ?? { w: bitmap.width, h: bitmap.height } });
+  // A file is drawn from what its job starts from, or from a blend.
+  const files = outputs.map((o) => {
+    const p = made.get(o.from), edits = p.edits ?? NOTHING(), from = p === photo ? null : p.edits ? p.from : p;
+    return { file: o, error: p.error, edits, from, needs: from ? [from] : [], strips: inPlace(edits) };
+  });
+
+  /** The n rows from y on of a picture, of which at least that strip is there. */
+  const rowsOf = (p, y, n) => (p.deep ? p.deep.subarray(y * p.w * 3, (y + n) * p.w * 3) : p.rows.subarray(0, n * p.w * 3));
+  const drop = (p, next) => { if (p.deep !== next) letGo(p.deep); p.deep = null; };
+  /** A picture from all of the one before it. last: nobody else needs that one. */
+  async function whole(p, last) {
+    const canvas = document.createElement('canvas'), r = createRenderer(canvas);
+    try {
+      r.upload(p.from ? finished(p.from.deep, p.from.w, p.from.h) : bitmap, undefined, 2);
+      if (last && p.from.w * p.from.h === p.w * p.h) p.deep = p.from.deep; // that is on the graphics card now
+      if (last) drop(p.from, p.deep);
+      p.deep ??= new Uint16Array(p.w * p.h * 3);
+      await strips(r, p.how, p, (rows, y) => toRgb(rows, p.deep.subarray(y * p.w * 3)));
+    } finally { r.destroy(); canvas.width = canvas.height = 0; }
+  }
+
+  /** Calls work(strip, end): strip(y, n) makes the n rows from y on of all `parts`, and is for the first strip, then the next. end() is for after the last. */
+  async function inStrips(parts, work) {
+    const open = new Map(), spare = []; // a renderer for the photo and one for strips; memory for strips
+    const rendererOf = ({ from }) => {
+      if (!open.has(!from)) {
+        const canvas = document.createElement('canvas');
+        open.set(!from, { canvas, r: createRenderer(canvas) });
+        open.get(!from).r.upload(from ? { ...finished(null, from.w, from.h), rows: true } : bitmap, undefined, 2);
+      }
+      return open.get(!from).r;
+    };
+    let rgba = null;
+    const end = () => {
+      const full = [...open.values()].some(({ r }) => r.full());
+      for (const { r, canvas } of open.values()) { r.destroy(); canvas.width = canvas.height = 0; }
+      for (const p of parts) { letGo(p.rows); p.rows = null; }
+      [rgba, ...spare.splice(0)].forEach(letGo);
+      open.clear();
+      if (full) throw new Error(NO_ROOM);
+    };
+    try {
+      await work(async (y, n) => {
+        const users = parts.flatMap((p) => p.needs);
+        for (const p of parts) {
+          if (!p.deep) p.rows ??= spare.pop() ?? new Uint16Array(p.w * STRIP * 3);
+          if (p.mix) {
+            const [base, top] = p.needs.map((o) => ({ width: o.w, height: n, deep: rowsOf(o, y, n) }));
+            await blend(base, top, p.mix, rowsOf(p, y, n), { y, of: p.h });
+          } else {
+            const r = rendererOf(p), all = (rgba ??= new Uint16Array(p.w * STRIP * 4)).subarray(0, n * p.w * 4);
+            if (p.from) r.fill(rowsOf(p.from, y, n), y, n);
+            drawStrip(r, p.how, y, n, all);
+            toRgb(all, rowsOf(p, y, n));
+            await new Promise((res) => setTimeout(res)); // the page stays alive
+          }
+          for (const o of p.needs) { users.splice(users.indexOf(o), 1); if (o.rows && !users.includes(o)) { spare.push(o.rows); o.rows = null; } }
+        }
+      }, end);
+    } finally { end(); }
+  }
+
+  for (const { make: p, parts, free } of planOf([...new Set(made.values()), ...files].filter((o) => !o.error))) {
+    const { file: o, from, edits } = p;
+    if (o) {
+      const limits = [edits.longSide, o.longSide].filter((n) => n > 0), code = { geometry: limits.length ? { longSide: Math.min(...limits) } : {} };
+      const save = async (picture) => take(o, await exportPhoto({ bitmap: picture, meta }, { ...edits, spots: [], code }, { format: o.format, quality: o.quality / 100, scale: 1, metaMode: KEEP[o.keep], colours: o.colours ?? own }));
+      if (!from) await save(bitmap);
+      else if (p.strips) await inStrips(parts, (strip, end) => save({ ...finished(null, from.w, from.h), rows: async (y, n) => { await strip(y, n); return rowsOf(from, y, n); }, close: end }));
+      else {
+        const all = finished(from.deep, from.w, from.h);
+        if (free.length) { from.deep = null; all.close = () => drop(all); }
+        await save(all);
+      }
+    } else if (!p.strips) await whole(p, free.length > 0);
+    else {
+      p.deep = free[0]?.deep ?? new Uint16Array(p.w * p.h * 3); // each strip goes where it was read
+      await inStrips([...parts, p], async (strip) => { for (let y = 0; y < p.h; y += STRIP) await strip(y, Math.min(STRIP, p.h - y)); });
+    }
+    for (const f of free) drop(f, p.deep);
+  }
+  const wrong = files.find((f) => f.error);
+  if (wrong) throw new Error(wrong.error);
 }
 
 // ---- where the boxes go ----------------------------------------------------------

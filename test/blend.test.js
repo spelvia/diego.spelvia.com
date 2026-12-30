@@ -47,6 +47,16 @@ test('a mask says where, whatever the shape of the picture', async () => {
   assert.deepEqual([at(8), at(19)], [65535, 65535]);
 });
 
+test('strips give the same as the whole, also under a mask', async () => {
+  const { mix } = jobOn(text, 'pipe.yaml', shelf, job('both'), {}, { w: 400, h: 200 }), w = 70, h = 130;
+  const a = pic(w, h, (i) => (i * 7919) % 65536), b = pic(w, h, (i) => (i * 104729 + 11) % 65536), want = await blend(a, b, mix), got = new Uint16Array(want.length);
+  for (let y = 0; y < h; y += 50) {
+    const n = Math.min(50, h - y), part = (deep) => deep.subarray(y * w * 3, (y + n) * w * 3);
+    await blend({ width: w, height: n, deep: part(a.deep) }, { width: w, height: n, deep: part(b.deep) }, mix, part(got), { y, of: h });
+  }
+  assert.deepEqual(got, want);
+});
+
 test('pictures of two sizes are refused with both sizes', async () => {
   assert.equal(sizesDiffer({ w: 4, h: 3 }, { w: 4, h: 3 }), '');
   await assert.rejects(blend(pic(4, 3, () => 0), pic(3, 4, () => 0), { amount: 5, mask: null }), /same size, but these are 4 × 3 and 3 × 4/);
