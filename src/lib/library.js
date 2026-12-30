@@ -157,13 +157,21 @@ export const isEdited = ({ adj, geo, masks, spots, code }) =>
   !!code || !sameLook(adj, NEUTRAL_LOOK) || JSON.stringify(cleanGeo(geo)) !== JSON.stringify(cleanGeo(freshGeo())) || !!masks.length || !!spots.length;
 
 /** The edits of a photo that is new here. */
-export const newEdits = () => cleanEdits({ adj: { process: 2 } });
+export const newEdits = () => cleanEdits({ adj: { process: 2 }, develop: 2 });
+
+/**
+ * How a RAW photo starts in process 2, see light.js: 2, or 1 for edits from before there was
+ * a choice. Those say nothing, and nobody saw them any other way. With process 1 there was
+ * nothing to keep yet, so there it is 2: for when the photo is given process 2.
+ */
+export const developOf = (e) => ([1, 2].includes(e?.develop) ? e.develop : e?.adj?.process === 2 ? 1 : 2);
 
 /** Stored data is checked like any other input. */
 export function cleanEdits(e) {
   const a = e?.applied, code = cleanCode(e?.code), files = new Set(code?.files.map((f) => f.file));
   return {
     adj: cleanLook(e?.adj),
+    develop: developOf(e),
     geo: cleanGeo(e?.geo),
     masks: cleanMasks(e?.masks).filter((m) => !m.file || files.has(m.file)),
     spots: cleanSpots(e?.spots),

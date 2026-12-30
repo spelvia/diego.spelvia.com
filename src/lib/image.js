@@ -127,13 +127,14 @@ export const toJpeg = (canvas) => new Promise((resolve) => canvas.toBlob(resolve
  * all 16 bits when `deep`: twice the memory, so only for the length of an export.
  * process: the one it will be drawn with. For 2, RAW keeps every colour the camera
  * saw; bitmap.space says which colours a photo has: 'srgb', 'p3' or 'wide'.
+ * develop: how RAW starts in process 2, see light.js. bitmap.develop says it too.
  * manifest: the text of the one stored in it, or null; nothing is done with it here.
  * deepen(): the same RAW photo again, that way.
  */
-export async function loadImage(file, maxTexture, { deep = false, process = 1 } = {}) {
+export async function loadImage(file, maxTexture, { deep = false, process = 1, develop = 1 } = {}) {
   const format = await identify(file);
   const all = new Uint8Array(await file.arrayBuffer()), meta = readMetadata(all, format);
-  if (format === 'raw') return { ...await loadRaw(file, maxTexture, meta, { deep, process }), manifest: manifestIn(all) };
+  if (format === 'raw') return { ...await loadRaw(file, maxTexture, meta, { deep, process, develop }), manifest: manifestIn(all) };
 
   let bitmap;
   try {
@@ -182,22 +183,22 @@ export function outputName(name) {
 const RAW_TIMEOUT = 120_000;
 
 /** Run the RAW worker once. It is terminated afterwards, which frees its memory. */
-function decodeRaw(buffer, maxTexture, deep, wide) {
+function decodeRaw(buffer, maxTexture, deep, wide, develop) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(__RAW_WORKER__, { type: 'module' });
     const timer = setTimeout(() => finish(reject, new ImageError('Decoding this RAW file took too long.')), RAW_TIMEOUT);
     const finish = (fn, value) => { clearTimeout(timer); worker.terminate(); fn(value); };
     worker.onerror = (e) => { e.preventDefault(); finish(reject, new ImageError('The RAW decoder could not start. Reload the page and try again.')); };
     worker.onmessage = ({ data }) => {
-      if (data.ready) worker.postMessage({ buffer, maxTexture, maxPixels: pixelLimit(), deep, wide }, [buffer]);
+      if (data.ready) worker.postMessage({ buffer, maxTexture, maxPixels: pixelLimit(), deep, wide, develop }, [buffer]);
       else if (data.out) finish(resolve, data.out);
       else finish(reject, new ImageError('This RAW file could not be decoded. It may be damaged, or from a camera that is not supported.'));
     };
   });
 }
 
-async function loadRaw(file, maxTexture, meta, { deep = false, process = 1 } = {}) {
-  const wide = process === 2, out = await decodeRaw(await file.arrayBuffer(), maxTexture, deep, wide).catch(async (error) => {
+async function loadRaw(file, maxTexture, meta, { deep = false, process = 1, develop = 1 } = {}) {
+  const wide = process === 2, out = await decodeRaw(await file.arrayBuffer(), maxTexture, deep, wide, develop).catch(async (error) => {
     // Many cameras' newest formats fail before LibRaw gets to their preview.
     const found = previewOf(new Uint8Array(await file.arrayBuffer()), meta);
     if (!found) throw error;
@@ -217,8 +218,8 @@ async function loadRaw(file, maxTexture, meta, { deep = false, process = 1 } = {
   }
   const { width, height, base, original } = out;
   return {
-    bitmap: { width, height, data: out.data, deep: out.deep, base, space: wide ? 'wide' : 'srgb', close() { this.deep = null; } },
-    deepen: () => loadRaw(file, maxTexture, meta, { deep: true, process }),
+    bitmap: { width, height, data: out.data, deep: out.deep, base, space: wide ? 'wide' : 'srgb', develop: wide ? develop : 1, close() { this.deep = null; } },
+    deepen: () => loadRaw(file, maxTexture, meta, { deep: true, process, develop }),
     name: safeBaseName(file.name), format: 'raw', ext: file.name.match(/\.(\w{2,4})$/)?.[1].toLowerCase(), meta, original,
     downscaled: width * height < original.w * original.h * 0.98,
   };

@@ -8,13 +8,13 @@ const HALF_ABOVE = 40e6; // sensor pixels; above this, decode at half size where
 // 16-bit RGB, camera white balance, no auto-brightening: 65535 is where the sensor
 // clips, so highlight headroom survives.
 const SETTINGS = { outputBps: 16, noAutoBright: true, useCameraWb: true, userQual: 3 };
-// Process 2: plain light, in the colours of Rec. 2020 (8), which hold all a camera sees.
-const LIGHT = { gamm: [1, 1, 0, 0, 0, 0], outputColor: 8 }; // all six, or LibRaw ignores it
-// Process 1: in sRGB's colours and with LibRaw's own curve, that of video (BT.709). It
-// was meant to be light too, but what process 1 does was fitted to this.
-const VIDEO = { outputColor: 1 };
+// The colours of process 2 are those of Rec. 2020 (8), which hold all a camera sees; those of 1 are sRGB's.
+const WIDE = { outputColor: 8 }, SRGB = { outputColor: 1 };
+// Plain light, for process 2 with develop 2. Everything else gets LibRaw's own curve, that of
+// video (BT.709). It was meant to be light too, but what those edits do was fitted to this.
+const LIGHT = { gamm: [1, 1, 0, 0, 0, 0] }; // all six, or LibRaw ignores it
 
-/** Area-averaged downscale of LibRaw's numbers: for process 2 that is light. Returns Uint16 RGB. */
+/** Area-averaged downscale of LibRaw's numbers: with develop 2 that is light. Returns Uint16 RGB. */
 function shrink(src, w, h, dw, dh) {
   const out = new Uint16Array(dw * dh * 3);
   const sx = w / dw, sy = h / dh;
@@ -40,7 +40,7 @@ function shrink(src, w, h, dw, dh) {
   return out;
 }
 
-/** The default exposure. In process 1 it brightens until 1% of the pixels reach white. */
+/** The default exposure. Without plain light it brightens until 1% of the pixels reach white. */
 function gain(hist, n, light) {
   let v = 1023;
   for (let left = n * 0.01; v > 1 && left > 0; v--) left -= hist[v];
@@ -77,13 +77,13 @@ function deepen(rgb, n, light) {
   return { deep: rgb.byteLength === rgb.buffer.byteLength && rgb.length === n * 3 ? rgb : rgb.slice(0, n * 3), base: gain(hist, n, light) };
 }
 
-async function decode({ buffer, maxPixels, maxTexture, deep, wide }, small = maxPixels < HALF_ABOVE) {
+async function decode({ buffer, maxPixels, maxTexture, deep, wide, develop }, small = maxPixels < HALF_ABOVE) {
   const lib = await createLibRaw({ print() {}, printErr() {} });
   const raw = new lib.LibRaw();
   const bytes = new Uint8Array(buffer);
   let preview = null, large = false;
   try {
-    const settings = { ...SETTINGS, ...(wide ? LIGHT : VIDEO) };
+    const light = wide && develop === 2, settings = { ...SETTINGS, ...(wide ? WIDE : SRGB), ...(light && LIGHT) };
     raw.open(bytes, settings);
     const meta = raw.metadata(true); // the full set includes the sensor pattern
     const original = { w: meta.width, h: meta.height };
@@ -114,9 +114,9 @@ async function decode({ buffer, maxPixels, maxTexture, deep, wide }, small = max
       const dw = Math.max(1, Math.floor(w * s)), dh = Math.max(1, Math.floor(h * s));
       rgb = shrink(rgb, w, h, dw, dh); w = dw; h = dh;
     }
-    return { width: w, height: h, ...(deep ? deepen : pack)(rgb, w * h, wide), original };
+    return { width: w, height: h, ...(deep ? deepen : pack)(rgb, w * h, light), original };
   } catch (err) {
-    if (large && !small) return decode({ buffer, maxPixels, maxTexture, deep, wide }, true); // out of memory, most likely
+    if (large && !small) return decode({ buffer, maxPixels, maxTexture, deep, wide, develop }, true); // out of memory, most likely
     if (preview) return { preview };
     throw err;
   }

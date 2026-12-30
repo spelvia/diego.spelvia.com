@@ -2,6 +2,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LIGHT_OF, keep, lightOf, startOf } from '../src/raw/light.js';
+import { withParts } from '../src/lib/batch.js';
+import { cleanEdits, newEdits } from '../src/lib/library.js';
+import { cleanLook } from '../src/lib/presets.js';
 import { neutralise2 } from '../src/lib/process2.js';
 
 const near = (a, b, by) => assert.ok(Math.abs(a - b) <= by, `${a}, not ${b}`);
@@ -30,8 +33,33 @@ test('a RAW photo that is exposed low starts brighter, up to a limit', () => {
   assert.equal(startOf(0.0001), 12); assert.equal(startOf(0), 12);
 });
 
+test('edits from before: gamma 2.2 and nothing else', () => {
+  for (const v of [0, 0.1, 0.3194830, 0.7, 1]) assert.equal(lightOf(v, 1), v ** 2.2);
+  const px = [0.42, 0.4, 0.37], old = neutralise2(px, 'wide', 1), now = neutralise2(px, 'wide', 2);
+  assert.deepEqual(old, { temperature: -32, tint: -11, limited: false }); assert.notDeepEqual(now, old);
+});
+
+test('which edits start in the new way, and which keep how they were', () => {
+  const how = (e) => cleanEdits(e).develop;
+  assert.equal(newEdits().develop, 2);
+  assert.equal(how({ adj: { process: 2 } }), 1, 'saved before there was a choice, touched or not');
+  assert.equal(how({ adj: { process: 2, exposure: 5 }, develop: 2 }), 2); assert.equal(how({ adj: { process: 2 }, develop: 1 }), 1);
+  assert.equal(how({ adj: { exposure: 5 } }), 2, 'process 1: for when it gets process 2');
+  for (const develop of [0, 3, '2', true, null, [2], {}, NaN]) assert.equal(how({ adj: { process: 2 }, develop }), 1, String(develop));
+  // Cleaned again, stored and read, it is the same.
+  for (const e of [newEdits(), cleanEdits({ adj: { process: 2 } }), cleanEdits({}), cleanEdits({ develop: 1 })]) assert.deepEqual(cleanEdits(JSON.parse(JSON.stringify(cleanEdits(e)))), e);
+});
+
+test('copied edits: each photo keeps how it starts', () => {
+  const all = { look: true, crop: true, lens: true, masks: true, spots: true }, fresh = { ...newEdits(), adj: cleanLook({ process: 2, exposure: 30 }) }, before = cleanEdits({ adj: { process: 2, contrast: 9 } }), first = cleanEdits({ adj: { contrast: 9 } });
+  let to = withParts(before, fresh, all); assert.deepEqual([to.adj.exposure, to.develop], [30, 1]);
+  to = withParts(newEdits(), before, all); assert.deepEqual([to.adj.contrast, to.develop], [9, 2]);
+  to = cleanEdits(withParts(first, fresh, all)); assert.deepEqual([to.adj.process, to.develop], [2, 2], 'it is new to process 2');
+  assert.ok(!('develop' in cleanLook({ ...fresh.adj, develop: 2 })), 'a preset or copied settings say nothing about it');
+});
+
 test('the white balance picker sees light: half as much of it is the same colour', () => {
-  const pick = (k) => neutralise2([0.4, 0.3, 0.2].map((v) => keep(v * k)), 'wide', true), a = pick(1), b = pick(0.5);
+  const pick = (k) => neutralise2([0.4, 0.3, 0.2].map((v) => keep(v * k)), 'wide', 2), a = pick(1), b = pick(0.5);
   assert.ok(a.temperature < -5 && !a.limited, JSON.stringify(a));
   near(a.temperature, b.temperature, 1); near(a.tint, b.tint, 1);
 });

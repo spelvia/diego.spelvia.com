@@ -49,7 +49,8 @@ pandorabox reproduce photo-pandora.yaml photo.jpg -o photo-pandora.jpg
 Good to know:
 
 - It needs the original file. A copy that was saved again by another program is a different file.
-- Pandorabox opens JPEG and PNG photos, not RAW yet, and saves JPEG and PNG. Pandora tells you when something is different.
+- Pandorabox opens JPEG, PNG and RAW photos, and saves JPEG and PNG. Pandora tells you when something is different.
+- For a RAW photo it has to be version 0.16 or newer. It reads RAW with another program than the browser, so fine detail and noise differ a little.
 - The browser draws with your graphics card, so a few pixels can differ by a step or two.
 - Photos drawn [the earlier way](/edit/light-and-colour#how-the-photo-is-drawn) can have only sliders and linear or radial masks in a manifest.
 - The name of your photo, and its ISO, aperture, shutter speed and focal length are in the file. The camera, date and place are not.

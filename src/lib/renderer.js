@@ -398,7 +398,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
 
   const tex = gl.createTexture();
   let texSize = [1, 1], aspect = 1;
-  let base = 1, raw = false;
+  let base = 1, raw = 0; // raw: how a RAW photo starts, 1 or 2, see light.js; 0 for other photos
   // How the photo is stored: RAW in 10 bits, or 16 for an export, anything else in 8.
   const norm16 = gl.getExtension('EXT_texture_norm16');
   const BYTES = { type: gl.UNSIGNED_BYTE, make: (n) => new Uint8Array(n * 4), top: 255 };
@@ -646,7 +646,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
     /** The colours of the photo as it is now: 'srgb', 'p3' or 'wide'. */
     get space() { return space; },
     /**
-     * An ImageBitmap, or decoded RAW: { width, height, base } with data (Uint32Array,
+     * An ImageBitmap, or decoded RAW: { width, height, base, develop } with data (Uint32Array,
      * 10-bit) or deep (Uint16Array, RGB). finished: deep is a picture that was drawn before.
      * ratio: the full photo's width / height, when this is a small copy.
      * process: the one it will be drawn with.
@@ -677,7 +677,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
       }
       base = bitmap.base ?? 1;
-      raw = store !== BYTES && !bitmap.finished; // a finished picture is no longer light as a camera sees it
+      raw = store !== BYTES && !bitmap.finished ? bitmap.develop ?? 1 : 0; // a finished picture is no longer light as a camera sees it
       healed = [];
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -724,6 +724,7 @@ export function createRenderer(canvas, { preserve = false } = {}) {
       gl.uniform1i(u('u_img'), 0);
       gl.uniform1f(u('u_base'), base);
       gl.uniform1i(u('u_raw'), raw ? 1 : 0);
+      if (process === 2) gl.uniform1i(u('u_plain'), raw === 2 ? 1 : 0);
       gl.uniform2f(u('u_origin'), map.origin[0], map.origin[1]);
       gl.uniform2f(u('u_ax'), map.ax[0], map.ax[1]);
       gl.uniform2f(u('u_ay'), map.ay[0], map.ay[1]);

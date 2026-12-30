@@ -267,6 +267,40 @@ Any of them can be missing. A comparison with `<`, `<=`, `>`, `>=` or `contains(
 is then false. Anywhere else a fallback is needed, and the checker tells you so:
 `(photo.iso ?? 100) / 100`.
 
+### RAW photos
+
+The command opens the RAW files of most cameras: DNG, CR2, CR3, NEF, ARW, RAF, RW2, ORF, PEF
+and more. `photo.raw` is true for them.
+
+- They start as they do in the app: with the white balance of the camera, and upright.
+- With `process: 2` they start from plain light. A photo that is exposed low starts
+  brighter, but not as bright as one that is exposed well. All that the sensor saw is
+  there: less `highlights` brings out more of what is nearly white.
+- With process 1 every photo starts so bright that 1% of it is white. What is brighter than
+  that is kept: less `highlights` or `exposure` brings it back.
+- Edits from before Pandora 0.11 started from light with a curve too many. Their
+  [manifests](#how-a-raw-photo-starts) still do, so they keep their look.
+- With `process: 2` they keep all 16 bits and the wide colours a camera sees.
+- The app reads RAW with another program than the command does. The colours and the light are
+  the same, but fine detail and noise differ a little from pixel to pixel.
+- When a camera packs its files in a way that is not known yet, the JPEG inside is opened
+  instead, and the command says so. `photo.raw` is false then.
+- The most is 160 million pixels and 200 MB. Above 64 million pixels a photo is made smaller.
+- It takes a few seconds and a lot of memory: for 26 million pixels about 1 GB, for 100
+  million about 3 GB.
+
+Tested with photos from Canon (CR3: R5, R6), Nikon (NEF: Z 6), Sony (ARW: A7 IV, A7R V),
+Fujifilm (RAF: X-T30 II, GFX100S), Olympus (ORF: E-M5), Panasonic (RW2: GH5S) and an iPhone (DNG).
+The other formats, like CR2 and PEF, are read by the same program, but were not tested with
+photos.
+
+A RAW file is complicated, and a photo from a stranger can be made to break the program that
+reads it. So that part runs in a sandbox. It is built as WebAssembly, and that is translated
+to Rust without `unsafe` code. It has its own memory, at most 3 GB, and no way to
+reach files, the network, or the rest of the command. What it gives back is checked. When it
+does something it may not do, or works for too long (3 minutes at most), it is stopped, and
+the command says so. The worst a bad file can do is give a wrong picture, or none.
+
 ## values
 
 ```yaml
@@ -425,6 +459,25 @@ pandorabox reproduce new.jpg photo.jpg      # the finished photo, then the origi
 The manifest of a picture from a [pipeline](#pipelines) has `jobs` in place of `geometry`,
 `look` and `masks`: a list, from the photo to the picture, with those three in each job. Jobs that were
 off are not in it.
+
+### How a RAW photo starts
+
+In the manifest of a [RAW photo](#raw-photos) with `process: 2`, `develop: 2` says that it
+starts from plain light:
+
+```
+spec:
+  process: 2
+  develop: 2
+```
+
+- Without it, the manifest is from before Pandora 0.11 and Pandorabox 0.16, when RAW photos
+  started from light with a curve too many. Its picture is made as it was then. Taking the
+  line away or adding it changes the picture.
+- The command writes it for every new picture of a RAW photo with process 2, from `apply` and
+  from `run`. Presets and pipelines are for any photo, so they do not have it.
+- `2` is the only value. It says nothing about photos that are not RAW, or about process 1.
+- Pandorabox before 0.16 refuses a manifest that has it, and does not draw it wrong.
 
 ### Healed spots
 

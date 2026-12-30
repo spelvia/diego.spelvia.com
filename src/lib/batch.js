@@ -8,7 +8,7 @@ import { inspect, loadImage, outputName, safeBaseName } from './image.js';
 import { createProxy } from './proxy.js';
 import { createZips } from './zip.js';
 
-/** `to` with the chosen parts of `from`: what = { look, crop, lens, masks, spots }. */
+/** `to` with the chosen parts of `from`: what = { look, crop, lens, masks, spots }. How a RAW photo starts (develop) stays that of `to`. */
 export const withParts = (to, from, what) => ({
   ...to,
   ...(what.look && { adj: from.adj, applied: from.applied }),
@@ -21,7 +21,7 @@ export const withParts = (to, from, what) => ({
 /** A small picture of a photo with edits, from its small unedited picture when there is one. */
 export async function thumbWith(base, file, edits, maxTex) {
   const small = base ?? (await inspect(file)).thumb;
-  const bitmap = small ? await createImageBitmap(small) : (await loadImage(file, maxTex, { process: edits.adj.process })).bitmap;
+  const bitmap = small ? await createImageBitmap(small) : (await loadImage(file, maxTex, { process: edits.adj.process, develop: edits.develop })).bitmap;
   let proxy;
   try {
     proxy = await createProxy(bitmap);
@@ -46,7 +46,7 @@ export async function exportEach(photos, { get, keep, settings, maxTex, onprogre
     try {
       const saved = await get(p);
       if (!saved) throw new Error('It is no longer in this browser\'s storage.');
-      loaded = await loadImage(saved.file, maxTex, { deep: FORMATS[settings.format]?.deep, process: saved.edits.adj.process });
+      loaded = await loadImage(saved.file, maxTex, { deep: FORMATS[settings.format]?.deep, process: saved.edits.adj.process, develop: saved.edits.develop });
       if (stopped()) break;
       const stem = outputName(saved.edits.outName) || `${safeBaseName(p.name)}-pandora`;
       const manifest = settings.store ? (await manifestFor(saved.file, p.name, loaded, await factsOf(saved.file, { loaded }), saved.edits, settings, stem)).text : undefined;

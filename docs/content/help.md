@@ -15,6 +15,10 @@ Only Safari can read HEIC. In another browser, convert the photo to JPEG first.
 
 The camera shows its own finished JPEG. A RAW file is the plain data, so it often looks flatter. Start with a little contrast and vibrance.
 
+## Two RAW photos with the same settings look different
+
+Since version 0.11, exposure and highlights work better on RAW photos. A photo that was already in your library before that keeps the look it had. **Reset all** starts it again in the new way. A [manifest](/export#save-what-you-did-as-a-manifest) remembers which of the two it is.
+
 ## It ran out of memory
 
 Large RAW files need a lot of it. Close other tabs and try again. On phones and computers with little memory, RAW photos over 40 megapixels are opened at half size.

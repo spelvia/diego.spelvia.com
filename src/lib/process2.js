@@ -44,10 +44,10 @@ function tintOf(hue) {
   return [a * n, b * n];
 }
 
-/** White balance from a point that should be grey, rgb 0..1 as stored: { temperature, tint, limited } or null. */
-export function neutralise2(rgb, space = 'srgb', raw = false) {
+/** White balance from a point that should be grey, rgb 0..1 as stored: { temperature, tint, limited } or null. raw: 0, or how a RAW photo starts, see light.js. */
+export function neutralise2(rgb, space = 'srgb', raw = 0) {
   if (Math.max(...rgb) > 0.985 || Math.min(...rgb) < 0.02) return null; // its colour is lost
-  const e = times(CONES, times(between(space, 'wide'), rgb.map(raw ? lightOf : decode))).map(Math.log2);
+  const e = times(CONES, times(between(space, 'wide'), rgb.map(raw ? (v) => lightOf(v, raw) : decode))).map(Math.log2);
   // e + t × WARM + n × PINK is the same three times.
   const a1 = WARM[0] - WARM[1], b1 = PINK[0] - PINK[1], c1 = e[1] - e[0], a2 = WARM[2] - WARM[1], b2 = PINK[2] - PINK[1], c2 = e[1] - e[2];
   const det = a1 * b2 - a2 * b1, t = (c1 * b2 - c2 * b1) / det * 100, n = (a1 * c2 - a2 * c1) / det * 100;
@@ -122,14 +122,14 @@ export const looksAround = (a) => !!(a.highlights || a.shadows || a.texture || a
 const FLOOR = 0.001;
 const half = Math.max; // sizes and radii are at least 1
 
-/** Like local.js, but in stops. read(w, h): the photo's own numbers at that size. */
+/** Like local.js, but in stops. read(w, h): the photo's own numbers at that size. raw: as in neutralise2(). */
 export function around(w, h, read, { space, raw, base }) {
   const size = (side) => { const k = Math.min(1, side / Math.max(w, h)); return [half(1, Math.round(w * k)), half(1, Math.round(h * k))]; };
   const m = between(space, 'wide');
   const light = (W, H) => {
     const px = read(W, H), n = W * H, out = new Float32Array(n * 3);
     for (let i = 0; i < n * 3; i += 3) {
-      const [r, g, b] = [px[i], px[i + 1], px[i + 2]].map(raw ? (v) => lightOf(v) * base : decode);
+      const [r, g, b] = [px[i], px[i + 1], px[i + 2]].map(raw ? (v) => lightOf(v, raw) * base : decode);
       for (let k = 0; k < 3; k++) out[i + k] = Math.max(0, m[k][0] * r + m[k][1] * g + m[k][2] * b);
     }
     return out;
@@ -170,7 +170,7 @@ uniform highp sampler2D u_detailed; // the photo after noise, sharpness and frin
 uniform highp sampler2D u_fine, u_coarse;
 uniform highp sampler2DArray u_brush;
 uniform float u_base;
-uniform bool u_raw, u_clipping, u_edges, u_local, u_warp, u_sharp, u_ready, u_bake;
+uniform bool u_raw, u_plain, u_clipping, u_edges, u_local, u_warp, u_sharp, u_ready, u_bake;
 uniform vec2 u_origin, u_ax, u_ay, u_texel, u_size, u_side;
 uniform vec3 u_w, u_bend, u_air, u_luma;
 uniform float u_corners, u_purple, u_green, u_vignette, u_lod;
@@ -345,8 +345,12 @@ vec4 curve(int row, float v) {
 float shoulder(float v, float white) { return v > GREY ? GREY + (1.0 - GREY) * bend(min((v - GREY) / (white - GREY), 1.0), (white - GREY) / (1.0 - GREY)) : v; }
 // Light from a sensor is flat; this curve was fitted to files from seven cameras: to how
 // Pandora showed them before 0.11, and to macOS and the cameras' own JPEGs. Each colour
-// gets its own, as in a camera: that gives reds their depth.
-float develop(float v) { float g = pow(encode(clamp(v, 0.0, 1.0)), 1.33); return decode(g + 0.7 * g * (1.0 - g)) + min(v, 0.0); }
+// gets its own, as in a camera: that gives reds their depth. Not u_plain: RAW as it was
+// before 0.11, for the edits made then. None of that may change.
+float develop(float v) {
+  if (!u_plain) { float g = pow(encode(clamp(v, 0.0, 1.0)), 1.75); return decode(g + 0.35 * g * g * (1.0 - g)) + min(v, 0.0); }
+  float g = pow(encode(clamp(v, 0.0, 1.0)), 1.33); return decode(g + 0.7 * g * (1.0 - g)) + min(v, 0.0);
+}
 
 float tone(float light) {
   float g = encode(max(light, 0.0));
@@ -459,12 +463,13 @@ void main() {
   }
   c = max(c, 0.0);
   if (u_bake) { o = vec4(min(c, 1.0), 1.0); return; }
-  c = u_from * (u_raw ? vec3(lightOf(c.r), lightOf(c.g), lightOf(c.b)) * u_base : decode3(c));
+  if (u_raw) c = (u_plain ? vec3(lightOf(c.r), lightOf(c.g), lightOf(c.b)) : pow(c, vec3(2.2))) * u_base; else c = decode3(c);
+  c = u_from * c;
 
   // Light. A colour can be a little below 0 here, see toneColour().
   // head: stops between the white of a screen and the brightest there is. For RAW that is
-  // where the sensor is full, so nothing it saw is cut off.
-  float gain = exposure * 2.0, head = max(gain, 0.0) + (u_raw ? log2(u_base) : 0.0), ev = gain;
+  // where the sensor is full, so nothing it saw is cut off. Not u_plain: only a part of it.
+  float gain = exposure * 2.0, head = max(gain, 0.0) + (u_raw ? log2(u_base) * (u_plain ? 1.0 : 0.6) : 0.0), ev = gain;
   if (u_local) {
     vec2 fine = texture(u_fine, uv).rg;
     vec4 wide = texture(u_coarse, uv);

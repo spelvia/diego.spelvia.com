@@ -53,9 +53,26 @@ test('what it cannot hold is said', async () => {
   const says = async (p, s) => { const r = await manifestOf(edits(), { ...photo, ...p }, { ...how, ...s }, 'a'); return [r.left.join(' '), r.text]; };
   let [left, text] = await says({}, { format: 'tiff' }); assert.match(left, /16-bit PNG/); assert.match(text, /file: "a\.png"\n {4}format: png\n {4}colours: p3\n {4}bits: 16/);
   [left, text] = await says({}, { format: 'webp', colours: 'srgb' }); assert.match(left, /asks for a JPEG/); assert.match(text, /colours: srgb/);
-  [left] = await says({ format: 'raw' }); assert.match(left, /cannot open RAW photos yet/);
   [left] = await says({ format: 'heic' }); assert.match(left, /cannot open this kind of photo/);
   assert.doesNotMatch((await says({}, {}))[1], /geometry:|heal:|masks:/, 'nothing about what was not done');
+});
+
+test('how a RAW photo starts goes along, and only for RAW with process 2', async () => {
+  const raw = { ...photo, name: 'a.dng', format: 'raw', bytes: new TextEncoder().encode('II*\0 and light') }, make = (e, p = raw) => manifestOf(edits(e), p, how, 'a');
+  let { text, left } = await make({ develop: 2 });
+  assert.deepEqual(left, [], 'Pandorabox opens RAW'); assert.match(text, /\n {2}process: 2\n {2}develop: 2\n/);
+  assert.equal(openManifest(text, 'a.yaml').edits(W, H).develop, 2);
+  // From before, also as the app wrote it then: nothing is said, and it stays that way.
+  ({ text } = await make({ develop: 1 })); assert.doesNotMatch(text, /develop/);
+  const back = openManifest(text, 'a.yaml').edits(W, H); assert.equal(back.develop, 1);
+  assert.equal((await manifestOf(back, raw, how, 'a')).text, text);
+  // Only the JPEG in it could be opened here: Pandorabox may do better.
+  assert.match((await make({ develop: 2 }, { ...raw, format: 'jpeg' })).text, /develop: 2/);
+  assert.doesNotMatch((await make({ develop: 2 }, photo)).text, /develop/);
+  assert.doesNotMatch((await make({ develop: 2, adj: cleanLook({ exposure: 5 }) })).text, /develop/);
+  ({ text } = await make({ develop: 2 }));
+  for (const bad of ['3', '1', '"2"', 'yes', '']) assert.throws(() => openManifest(text.replace('develop: 2', `develop: ${bad}`), 'a.yaml'), /a\.yaml, line 8: "develop" is 2/, bad);
+  assert.throws(() => openManifest(text.replace('process: 2', 'process: 1'), 'a.yaml'), /needs "process: 2"/);
 });
 
 test('a manifest made to freeze the page is refused, hours of painting are not', async () => {

@@ -61,7 +61,7 @@ export async function createProxy(bitmap) {
         n++;
       }
       const rgb = sum.map((c) => c / Math.max(1, n));
-      return process === 2 ? neutralise2(rgb, from, !!small.data) : neutralise(rgb);
+      return process === 2 ? neutralise2(rgb, from, small.data ? small.develop : 0) : neutralise(rgb);
     },
     destroy() { renderer.destroy(); small.close(); },
   };
