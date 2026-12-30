@@ -1,0 +1,139 @@
+---
+title: Geometry
+description: Every part of a Pandora file of the kind Geometry, with examples.
+---
+import Try from '@site/src/components/Try';
+
+# Geometry
+
+A geometry says how the photo is turned, straightened, cropped and made smaller, and corrects the faults of the lens. It leaves light and colour alone, so it goes with any look.
+
+## The smallest example
+
+```yaml title="level.yaml"
+apiVersion: pandora/v1
+kind: Geometry
+metadata:
+  name: level
+spec:
+  straighten: 1.5
+```
+
+This turns the photo 1.5 degrees clockwise. The first lines are [the same in every file](/files#the-parts-every-file-has).
+
+`straighten` and the two of `perspective` are the sliders you can try here:
+
+<Try title="Straighten and perspective" geo={['angle', 'v', 'h']} ideas={[['straighten: 8', { geo: { angle: 8 } }], ['vertical: 50', { geo: { v: 50 } }]]} />
+
+## A fuller example
+
+The largest square from the middle of any photo, wide or tall, with a slider for its size:
+
+```yaml title="square.yaml"
+apiVersion: pandora/v1
+kind: Geometry
+metadata:
+  name: square
+  description: A square from the middle.
+spec:
+  values:
+    pixels:
+      default: 1080
+      min: 100
+      max: 8000
+      label: Size
+  crop:
+    from:
+      - "= 50 - 50 * min(1, (photo.height ?? 1) / (photo.width ?? 1))"
+      - "= 50 - 50 * min(1, (photo.width ?? 1) / (photo.height ?? 1))"
+    to:
+      - "= 50 + 50 * min(1, (photo.height ?? 1) / (photo.width ?? 1))"
+      - "= 50 + 50 * min(1, (photo.width ?? 1) / (photo.height ?? 1))"
+  longSide: = values.pixels
+```
+
+And one with a bit of everything, in plain numbers:
+
+```yaml title="old-lens.yaml"
+apiVersion: pandora/v1
+kind: Geometry
+metadata:
+  name: old-lens
+spec:
+  lens:
+    distortion: 20
+    darkCorners: 30
+    purpleFringes: 40
+  turn: 90
+  flip:
+    horizontal: true
+  straighten: -2
+  perspective:
+    vertical: 15
+  crop:
+    from: [10%, 0%]
+    to: [90%, 100%]
+  longSide: 2048
+```
+
+## Every field
+
+A name with a dot is a setting inside another one: `lens.distortion` is `distortion` inside `lens`, as in the example above. Messages write it the same way.
+
+| Field | What goes in | Default | What it does |
+| --- | --- | --- | --- |
+| `lens.distortion` | A number, -100 to 100 | 0 | Above 0, lines that bulge get straight. Below 0, lines that bend inwards do. |
+| `lens.darkCorners` | A number, -100 to 100 | 0 | Lightens corners that the lens made dark. |
+| `lens.purpleFringes` | A number, 0 to 100 | 0 | Takes away purple edges around bright things. |
+| `lens.greenFringes` | A number, 0 to 100 | 0 | The same for green ones. |
+| `turn` | 0, 90, 180 or 270. Also below 0: -270 to 270 | 0 | Turns the photo clockwise by quarters. |
+| `flip.horizontal` | `true` or `false` | `false` | Swaps left and right. |
+| `flip.vertical` | `true` or `false` | `false` | Swaps top and bottom. |
+| `straighten` | A number, -45 to 45 | 0 | Turns it a little, in degrees clockwise. |
+| `perspective.vertical` | A number, -100 to 100 | 0 | Stands leaning buildings upright. |
+| `perspective.horizontal` | A number, -100 to 100 | 0 | The same sideways. |
+| `crop.from` | Two numbers, 0% to 100% | `[0%, 0%]` | The top left corner of what stays: across, down. |
+| `crop.to` | Two numbers, 0% to 100% | `[100%, 100%]` | The bottom right corner. |
+| `emptyEdges` | `true` or `false` | `false` | `true` keeps the empty corners that straightening leaves. Else the crop shrinks until they are gone. |
+| `longSide` | Pixels, 0 to 65535 | 0 | Makes the finished picture smaller: its longer side. 0 leaves it. It is never made larger. |
+| `values` | At most 50 names of your own | None | Sliders of your own. See [values](/files/preset#one-of-your-values). |
+| `extends` | The path of another geometry | None | Starts from that file. See [extends](/ide/reference#extends). |
+
+- They happen in the order of the table, wherever they are in the file.
+- The crop is in % of the photo once it is turned.
+- All but `values` and `extends` can be a [formula](/ide/reference#formulas), also those that are `true` or `false`: `horizontal: = photo.width > photo.height`.
+- There is no `process` here. A photo with a geometry file is always drawn with [process 2](/ide/reference#process).
+
+## With other files
+
+- **Another geometry on the same photo:** they go together part by part. The later one wins where both set the same part.
+- **[Presets](/files/preset):** the two do not touch each other. Vignette and grain belong to the picture that is left after the crop.
+- **[Masks](/files/mask):** stay on their place in the photo.
+- **A [pipeline](/files/pipeline):** put the crop in a job of its own when something has to happen after it.
+- **A [manifest](/files/manifest):** keeps the numbers that came out, under `geometry`.
+
+## In the app
+
+1. Choose **IDE**, then **New**, then **Geometry**.
+2. Choose **Apply to this photo**.
+
+You can still crop by hand in the **Crop** tab. Your crop stays until you change that part of the file. `longSide` is for the exported picture, so the photo on the screen stays sharp. There is more in [Turning and cropping](/ide/tour#turning-and-cropping), and [Crop and lens](/edit/crop-and-lens) is about doing it by hand.
+
+## In the terminal
+
+```sh
+pandorabox check square.yaml
+pandorabox apply photo.jpg square.yaml -o square.jpg --set pixels=2048
+```
+
+## Common mistakes
+
+- `"turn" is 0, 90, 180 or 270. For a little, use "straighten".` `turn` is for quarter turns only.
+- `"straighten" goes from -45 to 45.` For more, use `turn` first.
+- `"from" is in %, like 10%.` The % is missing. A crop is not in pixels.
+- `A crop goes from its top left corner to its bottom right one.` The two corners are the wrong way round, or almost the same.
+- `"flip.horizontal" is true or false, or a formula that says so, like = photo.width > photo.height.` You wrote something else, such as `yes`.
+- `The spec of a geometry has no "process".` Leave that line out.
+- `The spec of a geometry has no "look".` Light and colour go in a [preset](/files/preset).
+
+[Mistakes in any file](/files#mistakes-in-any-file) has the ones about names and spaces.

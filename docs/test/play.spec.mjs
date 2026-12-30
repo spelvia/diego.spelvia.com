@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from '@playwright/test';
 
-const content = new URL('../content/ide/', import.meta.url);
-const PAGES = readdirSync(content).filter((f) => f.endsWith('.mdx')).map((f) => [`/ide/${f.replace(/\.mdx$/, '')}`, readFileSync(new URL(f, content), 'utf8').split('<Play').length - 1]);
+const content = new URL('../content/', import.meta.url);
+const PAGES = readdirSync(content, { recursive: true }).filter((f) => /^(ide|files)\/.*\.mdx$/.test(f)).map((f) => [`/${f.replace(/\.mdx$/, '')}`, readFileSync(new URL(f, content), 'utf8').split('<Play').length - 1]);
+const NONE = ['/ide/pipelines', '/files/geometry']; // the player has one file for light and colour
 
 test.beforeEach(({ page }) => {
   page.bad = [];
@@ -29,7 +30,7 @@ for (const [path, count] of PAGES) for (const width of [1280, 375]) test(`${path
   await page.setViewportSize({ width, height: 900 });
   await page.goto(path);
   const all = page.locator('.play');
-  assert.equal(await all.count(), count); assert.ok(count > 0 || path === '/ide/pipelines'); // the player has one file, not a pipeline
+  assert.equal(await all.count(), count); assert.ok(count > 0 || NONE.includes(path));
   for (let i = 0; i < count; i++) {
     const d = await part(page, await all.nth(i).getAttribute('aria-label')), first = await d.code.inputValue(), plain = await picture(page, d);
     assert.match(first, /^apiVersion: pandora\/v1\nkind: /); assert.match(await d.say(), /^The photo gets \w/);

@@ -1,0 +1,190 @@
+---
+title: Preset
+description: Every part of a Pandora file of the kind Preset, with examples.
+---
+import Play from '@site/src/components/Play.jsx';
+
+# Preset
+
+A preset is a look: light, colour, curves, effects and detail. It can go on any photo, and it can adapt to each one.
+
+New to this? [Write your first preset](/ide/first-preset) goes step by step.
+
+## The smallest example
+
+```yaml title="evening.yaml"
+apiVersion: pandora/v1
+kind: Preset
+metadata:
+  name: evening
+spec:
+  look:
+    temperature: 15
+```
+
+The first lines are [the same in every file](/files#the-parts-every-file-has).
+
+## A fuller example
+
+This one has a slider of its own, formulas, and a rule for photos with a high ISO. Change it and the photo follows.
+
+<Play title="Blue hour" iso ideas={[['Stronger', ['default: 40', 'default: 90']], ['Green shadows', ['hue: 215', 'hue: 130']], ['Make a mistake', ['highlights: -25', 'highlights: -250']]]}>
+
+```yaml
+apiVersion: pandora/v1
+kind: Preset
+metadata:
+  name: blue-hour
+  description: Blue shadows, warm lights, and less noise at high ISO.
+spec:
+  process: 2
+  values:
+    mood:
+      default: 40
+      min: 0
+      max: 100
+      label: Mood
+  look:
+    contrast: = 10 + values.mood * 0.3
+    highlights: -25
+    noise: = if(photo.iso > 3200, 50, 10)
+    mixer:
+      orange:
+        saturation: 20
+    grading:
+      shadows:
+        hue: 215
+        strength: = values.mood
+    curves:
+      rgb:
+        - [0, 0.04]
+        - [0.5, 0.5]
+        - [1, 0.97]
+```
+
+</Play>
+
+## Every field
+
+### In spec
+
+| Field | What goes in | Default | What it does |
+| --- | --- | --- | --- |
+| `look` | The settings below | Nothing changes | The look itself. |
+| `values` | At most 50 names of your own | None | Sliders and choices for the person who uses the file. See [below](#one-of-your-values). |
+| `extends` | The path of another preset | None | Starts from that preset and changes only what is in this file. See [extends](/ide/reference#extends). |
+| `process` | `1` or `2` | `1` | Which way of drawing it was made for. Take `2` for a new file. See [process](/ide/reference#process). |
+
+### One of your values
+
+`mood: 40` is enough for a slider from 0 to 100. A formula then uses it as `values.mood`. To say more, put these inside it:
+
+| Field | What goes in | Default | What it does |
+| --- | --- | --- | --- |
+| `default` | A number, text, `true` or `false` | The first of the `options`; else required | Where it starts. |
+| `min` | A number | 0, or the default if that is lower | The left end of the slider. |
+| `max` | A number | 100, or the default if that is higher | The right end of the slider. |
+| `label` | Text, at most 60 characters | The name | What people read beside it. |
+| `options` | A list of 1 to 50 texts | None | Makes it a choice, such as `[soft, hard]`. |
+| `type` | `number`, `text`, `yes/no` or `choice` | Clear from the default | Only for when you want to say it yourself. |
+
+The name of a value starts with a small letter and has only letters and numbers.
+
+### Light, colour, effects and detail
+
+These go in `look`. Each is a number in this range or a [formula](/ide/reference#formulas), and 0 when you leave it out. The words are those of the sliders, and [Light and colour](/edit/light-and-colour) has photos to try them on.
+
+| Field | Range | What it does |
+| --- | --- | --- |
+| `exposure` | -100 to 100 | Exposure: everything lighter or darker. |
+| `brightness` | -100 to 100 | Brightness: mostly the middle tones. |
+| `contrast` | -100 to 100 | Contrast: light and dark further apart, or closer. |
+| `highlights` | -100 to 100 | Highlights: the bright parts. |
+| `shadows` | -100 to 100 | Shadows: the dark parts. |
+| `whites` | -100 to 100 | Whites: the very brightest tones. |
+| `blacks` | -100 to 100 | Blacks: the very darkest tones. |
+| `fade` | 0 to 100 | Fade: blacks become grey. |
+| `temperature` | -100 to 100 | Temperature: from blue to yellow. |
+| `tint` | -100 to 100 | Tint: from green to pink. |
+| `saturation` | -100 to 100 | Saturation: -100 is black and white. |
+| `vibrance` | -100 to 100 | Vibrance: mostly the weak colours. |
+| `hue` | -100 to 100 | Hue: every colour moves around the colour wheel. |
+| `texture` | -100 to 100 | Texture: small detail. |
+| `clarity` | -100 to 100 | Clarity: contrast in larger shapes. |
+| `dehaze` | -100 to 100 | Dehaze: less haze, or more. |
+| `vignette` | -100 to 100 | Vignette: darker corners, or lighter ones below 0. |
+| `grain` | 0 to 100 | Grain: film grain. |
+| `sharpen` | 0 to 100 | Sharpen: crisper edges. |
+| `noise` | 0 to 100 | Noise reduction: fewer speckles. |
+| `noiseColour` | 0 to 100 | Colour noise: fewer coloured speckles. |
+
+### The mixer
+
+`mixer` in `look` changes one colour and leaves the others alone. The colours are `red`, `orange`, `yellow`, `green`, `aqua`, `blue`, `purple` and `magenta`. Each can have:
+
+| Field | Range | Default | What it does |
+| --- | --- | --- | --- |
+| `hue` | -100 to 100 | 0 | Moves the colour towards the one beside it. |
+| `saturation` | -100 to 100 | 0 | Makes it stronger or weaker. |
+| `brightness` | -100 to 100 | 0 | Makes it lighter or darker. |
+
+### Grading
+
+`grading` in `look` gives the `shadows`, `midtones`, `highlights`, or `all` of the photo a colour. Each of those can have:
+
+| Field | Range | Default | What it does |
+| --- | --- | --- | --- |
+| `hue` | 0 to 360 | 0 | Which colour: 0 is red, 120 green, 240 blue. |
+| `strength` | 0 to 100 | 0 | How much of it. At 0 you see no colour. |
+| `brightness` | -100 to 100 | 0 | Makes that part lighter or darker. |
+
+Beside them there is one more:
+
+| Field | Range | Default | What it does |
+| --- | --- | --- | --- |
+| `balance` | -100 to 100 | 0 | Where shadows end and highlights begin. |
+
+### Curves
+
+`curves` in `look` has the same curves as in the app: `rgb` for everything, and `red`, `green` and `blue`. A curve is a list of 2 to 16 points from left to right. A point is `[before, after]`, where 0 is black and 1 is white. Without a curve, every tone stays where it is.
+
+[Curves, mixer and grading](/edit/curves-mixer-grading) shows what these three do to a photo.
+
+## With other files
+
+- **Another preset on the same photo:** the later one replaces the settings it has itself. Each curve is replaced as a whole.
+- **A [mask](/files/mask):** adds its settings to the preset, in its own part of the photo.
+- **A [geometry](/files/geometry):** the two do not touch each other. Any preset goes with any crop.
+- **A [pipeline](/files/pipeline):** names presets by their path, and can set their values.
+- **A [manifest](/files/manifest):** keeps the numbers that came out. The preset is not needed to make the picture again.
+
+## In the app
+
+1. Choose **IDE**, then **New**, then **Preset**.
+2. Type, and look at the photo. Your `values` are sliders under it.
+3. Press `Cmd/Ctrl + S` to keep the file for other photos. There, open it and choose **Apply to this photo**.
+
+The sliders in Manual write in the file too. [A tour of IDE mode](/ide/tour) shows all of it.
+
+## In the terminal
+
+```sh
+pandorabox check blue-hour.yaml
+pandorabox values blue-hour.yaml
+pandorabox apply photo.jpg blue-hour.yaml -o new.jpg --set mood=80
+```
+
+`values` lists the sliders. `--set` moves one. With several files, say whose it is: `--set blue-hour.mood=80`.
+
+## Common mistakes
+
+- `"highlights" goes from -100 to 100.` A plain number has to be in the range. A formula may go past it, and stops at the end.
+- `"contrast" needs a number or a formula that starts with "=".` You wrote a word, or left out the `=`.
+- `There is no values.mod. Did you mean "mood"?` The formula uses a value that is not under `values`.
+- `The photo may not say this. Add a fallback, like (photo.iso ?? 100).` Not every photo knows its ISO. `?? 100` is what to use then.
+- `"mood" goes from 0 to 100.` The default of your value is outside its own range.
+- `A curve is a list of 2 to 16 points, like [[0, 0], [1, 1]].` One point is not enough for a line.
+- `The points of a curve go from left to right, at least 0.01 apart.` The first number of each point has to be higher than the one before.
+- `Cannot find "base/film.yaml".` The path in `extends` starts from the folder of the file it is in. In the app, the other file has to be under **Your files**.
+
+[Mistakes in any file](/files#mistakes-in-any-file) has the ones about names and spaces.

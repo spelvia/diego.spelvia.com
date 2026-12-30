@@ -54,7 +54,7 @@ Good to know:
 - Photos drawn [the earlier way](/edit/light-and-colour#how-the-photo-is-drawn) can have only sliders and linear or radial masks in a manifest.
 - The name of your photo, and its ISO, aperture, shutter speed and focal length are in the file. The camera, date and place are not.
 
-What the file looks like is in the [reference](/ide/reference#manifests).
+[Edit, called a manifest](/files/manifest) shows what is in the file.
 
 ### In the photo itself
 

@@ -129,9 +129,7 @@ code { border: 0; padding: 0.1em 0.3em; }
 pre, .prism-code { border-radius: 0 !important; }
 div[class*='codeBlockContainer'] { box-shadow: none; border: 1px solid var(--rule); border-radius: 0; }
 div[class*='codeBlockTitle'] {
-  font: 500 0.72rem/1.4 var(--sans);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 0.8rem/1.4 var(--mono); /* a file name: its letters stay small */
   color: var(--muted);
   background: var(--paper);
   border-bottom: 1px solid var(--rule) !important;
@@ -165,3 +163,13 @@ div[class*='codeBlockTitle'] {
 .markdown img { display: block; border: 1px solid var(--ink); }
 .markdown img[src*='phone'] { max-width: 18rem; }
 .navbar__link:focus-visible, .menu__link:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+/* ---------- tables of fields: on a phone each field is a block of its own ---------- */
+@media (max-width: 640px) {
+  .markdown table:has(th:nth-child(4)) thead { display: none; }
+  .markdown table:has(th:nth-child(4)), .markdown table:has(th:nth-child(4)) tbody { display: block; border-top: 1px solid var(--rule); }
+  .markdown table:has(th:nth-child(4)) tr { display: block; padding: 0.7rem 0; border-bottom: 1px solid var(--rule); }
+  .markdown table:has(th:nth-child(4)) td { display: block; padding: 0.1rem 0; border: 0; }
+  .markdown table:has(th:nth-child(4)) td:nth-child(3) { color: var(--muted); }
+  .markdown table:has(th:nth-child(4)) td:nth-child(3):not(:has(strong))::before { content: 'Default: '; }
+}
