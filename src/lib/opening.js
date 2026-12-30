@@ -83,6 +83,11 @@ export function fillFiles(given, missing, to = null) {
 
 // ---- a manifest as a pipeline ----------------------------------------------------
 
+/** A name for a command line. People copy it, and names come from files of others: nothing in it may run. */
+const quoted = (n) => { const s = n.replace(/\p{C}/gu, '?'), t = /^-/.test(s) ? `./${s}` : s; return /^[\w./-]+$/.test(t) ? t : `'${t.replaceAll("'", "'\\''")}'`; };
+/** The command that makes the picture of a manifest again. */
+export const reproduce = (file, photo) => `pandorabox reproduce ${quoted(file)} ${quoted(photo)}`;
+
 /** A clean name as YAML: 12 and true would be read as something else. */
 const word = (n) => (/^(?!(?:true|false|null|yes|no|on|off|y|n)$)[a-z][a-z0-9-]*$/.test(n) ? n : JSON.stringify(n));
 const head = (kind, name) => `apiVersion: pandora/v1\nkind: ${kind}\nmetadata:\n  name: ${word(name)}\nspec:\n`;
@@ -114,7 +119,7 @@ function geometry(name, g) {
  * uses, with the same numbers. Throws an Error with what a pipeline cannot hold.
  */
 export function pipelineOf(m, file) {
-  const no = (what) => new Error(`${file} has ${what}, which the files of a pipeline cannot hold. A terminal can make the picture again: pandorabox reproduce ${file} ${m.photo.file}`);
+  const no = (what) => new Error(`${file} has ${what}, which the files of a pipeline cannot hold. A terminal can make the picture again: ${reproduce(file, m.photo.file)}`);
   if (m.heal.length) throw no('healed spots');
   if (m.jobs.some((j) => j.masks?.some((o) => o.shape.type === 'brush'))) throw no('painted masks');
   const names = new Set(), out = [];

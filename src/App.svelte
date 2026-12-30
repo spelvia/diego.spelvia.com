@@ -37,7 +37,7 @@
   import { IDE_STEPS, STEPS, tourEnded, tourStarted, wantsIdeTour, wantsTour } from './lib/tour.js';
   import { samplePhoto } from './lib/sample.js';
   import { MAX_MANIFEST, STORE, isManifest, manifestFor, manifestOf, openManifest, sha256 } from './lib/manifest.js';
-  import { fillFiles, needsOf, placeFiles } from './lib/opening.js';
+  import { fillFiles, needsOf, placeFiles, reproduce } from './lib/opening.js';
   import Ide from './lib/Ide.svelte';
   import Menus from './lib/Menus.svelte';
   import Palette from './lib/Palette.svelte';
@@ -1205,7 +1205,7 @@
     }
     if (id !== current) { await show(id); if (current !== id) return; }
     // Only the manifest says how a RAW photo starts. A pipeline has no place for that, so it is never another picture in silence.
-    if (m.pipeline && img.bitmap.data && m.develop !== 2) { error = `${name} is from when RAW photos started with another brightness. A pipeline always starts them the new way, so its picture would not be the same. A terminal can make it again: pandorabox reproduce ${name} ${m.photo.file}`; return; }
+    if (m.pipeline && img.bitmap.data && m.develop !== 2) { error = `${name} is from when RAW photos started with another brightness. A pipeline always starts them the new way, so its picture would not be the same. A terminal can make it again: ${reproduce(name, m.photo.file)}`; return; }
     if (m.pipeline) { await openPipeline(m.pipeline, `${m.photo.file} is open, with the pipeline ${inPhoto ? 'stored in' : 'from'} ${name}.`, true); return; }
     commit();
     setIde(false);
