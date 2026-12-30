@@ -1,0 +1,9 @@
+apiVersion: pandora/v1
+kind: Preset
+metadata:
+  name: lamp
+spec:
+  process: 2
+  look:
+    kelvin: 3200
+    contrast: 10

@@ -12,7 +12,7 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 - Colour mixer (hue, saturation and brightness for eight colours) and colour grading (shadows, midtones, highlights, all).
 - Light, colour and detail sliders (type a value or double-click to reset), RGB and per-channel curves, crop, straighten, rotate, flip, undo.
 - Zoom up to 800% (pinch, Ctrl + wheel, double-click), press and hold to see the original, before/after divider.
-- Histogram with clipping warnings, white balance picker, copy and paste settings between photos.
+- Histogram with clipping warnings, white balance picker, white balance in Kelvin, copy and paste settings between photos.
 - Presets with an amount slider, each previewed on your photo. Your own are kept in this browser (`localStorage`) and can be exported and imported as JSON. Lightroom `.xmp` presets import too: basic sliders, curves, colour mixer, colour grading, texture, clarity, dehaze, noise reduction, grain and vignette map across; camera calibration and perspective do not, and the app says so.
 - Camera RAW (LibRaw): decoded at 16 bits, edited at 10 bits per channel with the sensor's highlight headroom. On phones and computers with little memory, sensors over 40 MP are decoded at half size. Unsupported formats open the JPEG preview inside the file.
 - Export as JPEG, PNG or WebP with your own file name, or on computers as TIFF with 16 bits per colour. For that, RAW files are decoded again at full depth, so opening a photo needs no more memory than before.

@@ -1,0 +1,13 @@
+apiVersion: pandora/v1
+kind: Mask
+metadata:
+  name: lamplight
+spec:
+  process: 2
+  radial:
+    at: [40%, 45%]
+    size: 60%
+    feather: 80
+  look:
+    kelvin: 4500
+    exposure: 10

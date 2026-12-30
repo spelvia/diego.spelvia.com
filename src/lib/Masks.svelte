@@ -5,6 +5,7 @@
   import Slider from './Slider.svelte';
   import { MASK_NAMES, MASK_SLIDERS, isFlat, mostMasks, noAdj } from './masks.js';
   import { ADJUSTMENTS } from './renderer.js';
+  import { KELVIN, withKelvin } from './kelvin.js';
   // brush: { size, soft, erase }, how the next stroke is painted.
   // process: how the photo is drawn. With 2 a mask can have a whole look of its own.
   let { masks, process, selected, brush = $bindable(), show = $bindable(), onadd, onselect, onpatch, onremove, oncommit } = $props();
@@ -17,7 +18,7 @@
   const OTHERS = ADJUSTMENTS.filter((g) => g.group !== 'Mixer' && g.group !== 'Grading').flatMap((g) => g.items).filter(([k]) => !usual.has(k) && k !== 'vignette');
   const PARTS = {
     Curves: (a) => !!a.curves, Mixer: (a) => Object.keys(a).some((k) => /^(hue|sat|lum)[A-Z]/.test(k) && a[k]),
-    Grading: (a) => Object.keys(a).some((k) => k.startsWith('grade') && a[k]), 'More sliders': (a) => OTHERS.some(([k]) => a[k]),
+    Grading: (a) => Object.keys(a).some((k) => k.startsWith('grade') && a[k]), 'More sliders': (a) => !!a.kelvin || OTHERS.some(([k]) => a[k]),
   };
   let part = $state(null); // which of them is open
   const whole = $derived(process === 2 && (!mask?.file || mask.adj.process === 2));
@@ -91,6 +92,7 @@
         {:else if part === 'Grading'}<Grading {adj} {oncommit} />
         {:else if part}
           <div class="sliders">
+            <Slider id="mask-kelvin" label="Kelvin" min={KELVIN.min} max={KELVIN.max} step={50} zero={KELVIN.rest} bind:value={() => mask.adj.kelvin ?? KELVIN.rest, (v) => onpatch({ adj: withKelvin(mask.adj, v) })} {oncommit} />
             {#each OTHERS as [key, label, min = -100, max = 100] (key)}
               <Slider id={`mask-${key}`} {label} {min} {max} bind:value={() => mask.adj[key] ?? 0, (v) => onpatch({ adj: { ...mask.adj, [key]: v } })} {oncommit} />
             {/each}

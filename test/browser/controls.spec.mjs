@@ -33,6 +33,7 @@ test('controls', async ({ app }) => {
     ['blacks', 80, up(G)], ['blacks', -80, down(G + 1)],
     ['fade', 100, all(up(G), down(G + 7))],
     ['temperature', 80, (a) => a[G + 4][0] > a[G + 4][2] + 20], ['temperature', -80, (a) => a[G + 4][2] > a[G + 4][0] + 20],
+    ['kelvin', 3500, (a) => a[G + 4][2] > a[G + 4][0] + 20], ['kelvin', 11000, (a) => a[G + 4][0] > a[G + 4][2] + 20],
     ['tint', 80, (a) => a[G + 4][0] > a[G + 4][1] + 8], ['tint', -80, (a) => a[G + 4][1] > a[G + 4][0] + 8],
     ['saturation', -100, (a) => a.every((p) => chroma(p) <= 3)], ['saturation', 60, (a) => chroma(a[1]) > chroma(base[1]) + 20 && chroma(a[G + 4]) <= 3],
     ['vibrance', 100, (a) => chroma(a[1]) > chroma(base[1]) + 8], ['vibrance', -100, (a) => chroma(a[1]) < chroma(base[1]) - 8],
@@ -43,7 +44,7 @@ test('controls', async ({ app }) => {
     for (const [id, v, check] of SLIDERS) {
       await slide(id, v); const after = await read(spots);
       if (!check(after)) wrong.push(`${id} ${v}: ${after.join(' ')}`);
-      await page.click('Undo'); assert.equal(await value(id), 0, id);
+      await page.click('Undo'); assert.equal(await value(id), id === 'kelvin' ? 6500 : 0, id);
     }
     assert.deepEqual(wrong, [], `untouched: ${base.join(' ')}`);
     assert.ok(same(await read(spots), base), 'back to the start');

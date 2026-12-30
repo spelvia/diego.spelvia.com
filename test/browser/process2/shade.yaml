@@ -1,0 +1,10 @@
+apiVersion: pandora/v1
+kind: Preset
+metadata:
+  name: shade
+spec:
+  process: 2
+  look:
+    kelvin: 9500
+    temperature: -10
+    saturation: 10

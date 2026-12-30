@@ -66,7 +66,7 @@ With `2`, 40 files and 32 masks fit on one photo.
 
 ## look
 
-Everything is optional. A setting you leave out is 0, or what the extended
+Everything is optional. A setting you leave out changes nothing, or is what the extended
 preset gives it.
 
 | Setting | Range |
@@ -81,6 +81,7 @@ preset gives it.
 | `fade` | 0 to 100 |
 | `temperature` | -100 to 100 |
 | `tint` | -100 to 100 |
+| `kelvin` | 2000 to 12000, 6500 when left out, see [white balance](#white-balance-in-kelvin) |
 | `saturation` | -100 to 100 |
 | `vibrance` | -100 to 100 |
 | `hue` | -100 to 100 |
@@ -114,6 +115,32 @@ look:
 ```
 
 A curve has 2 to 16 points, from left to right and at least 0.01 apart.
+
+### White balance in Kelvin
+
+`kelvin` is the colour of the light in the photo that has to become white, as on a
+camera. It works only with [process](#process) 2.
+
+```yaml
+process: 2
+look:
+  kelvin: 4000        # white under a lamp: the photo gets bluer
+```
+
+- 6500 is daylight, the white of a finished photo, and changes nothing. A lower number makes
+  the photo bluer, a higher one warmer.
+- The number is about the photo as it opens, not about the place where you took it. The
+  camera already made a white in a JPEG, and nobody can read from the picture which light
+  that was. So 4000 means: what still looks like light of 4000 K becomes white.
+- For a RAW photo it is the same: it starts with the white balance of the camera, and 6500
+  keeps that. What the camera chose is not shown as a number, because cameras store it in ways
+  that do not give one sure number of Kelvin.
+- It adds to `temperature` and `tint`, which work as before. `temperature` moves along nearly
+  the same colours: -100 is about 3650 K.
+- In a mask it adds to what the photo has, and 6500 leaves the area as it is.
+- From 5000 K it follows daylight (CIE), up to 4000 K a glowing body like a lamp, and between
+  them it goes from one to the other. The change is made to light, in the way of ICC
+  profiles (Bradford).
 
 ## Masks
 

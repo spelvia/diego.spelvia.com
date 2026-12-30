@@ -1,6 +1,7 @@
 // Looks: a full set of slider values plus curves. Presets are looks with a name.
 import { NEUTRAL, RANGES } from './renderer.js';
 import { COLOURS, ZONES, isAngle } from './colour.js';
+import { cleanKelvin, scaleKelvin } from './kelvin.js';
 import { cleanCurves, scaleCurves } from './curves.js';
 
 export const NEUTRAL_LOOK = Object.freeze({ ...NEUTRAL, curves: null });
@@ -15,21 +16,25 @@ export function cleanLook(v) {
   // A tint of no strength has no hue.
   for (const [z] of ZONES) if (!look[`grade${z}Sat`]) look[`grade${z}Hue`] = 0;
   look.curves = cleanCurves(v?.curves);
-  if (v?.process === 2) look.process = 2; // how it is drawn, see process2.js
+  if (v?.process === 2) {
+    look.process = 2; // how it is drawn, see process2.js
+    const kelvin = cleanKelvin(v.kelvin);
+    if (kelvin) look.kelvin = kelvin;
+  }
   return look;
 }
 
 /** A preset at a given strength: 0 = no effect, 1 = as designed, up to 2. */
 export function scaleLook(look, amount) {
   const out = Object.fromEntries(Object.keys(NEUTRAL).map((k) => [k, (look[k] ?? 0) * (isAngle(k) ? 1 : amount)]));
-  return cleanLook({ ...out, curves: scaleCurves(look.curves, amount) });
+  return cleanLook({ ...out, curves: scaleCurves(look.curves, amount), kelvin: scaleKelvin(look.kelvin, amount), process: look.process });
 }
 
 const settings = (v) => JSON.stringify({ ...cleanLook(v), process: undefined });
 /** Whether all settings are the same. */
 export const sameLook = (a, b) => settings(a) === settings(b);
 /** A look for a photo that is drawn with this process. */
-export const drawnWith = (process, look) => { const { process: _, ...rest } = look; return process === 2 ? { ...rest, process } : rest; };
+export const drawnWith = (process, look) => { const { process: _, kelvin, ...rest } = look; return process !== 2 ? rest : { ...rest, process, ...(kelvin && { kelvin }) }; };
 
 const rgb = (...p) => ({ rgb: p });
 const S = [[0, 0], [0.25, 0.19], [0.75, 0.82], [1, 1]];

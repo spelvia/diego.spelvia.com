@@ -9,6 +9,7 @@ export const text = (name) => readFileSync(at(`${name}.yaml`), 'utf8');
 export const CASES = [
   ['phone', 'nothing'], ['picture', 'light'], ['phone', 'light'], ['picture', 'dark'], ['phone', 'white'], ['picture', 'detail'], ['phone', 'soft'],
   ['picture', 'noise'], ['picture', 'sharp'], ['phone', 'colour'], ['picture', 'toning'], ['phone', 'grain'], ['phone', 'light', 'cold', 'spot'],
+  ['picture', 'lamp'], ['phone', 'lamp'], ['picture', 'shade'], ['phone', 'shade', 'lamplight'],
 ];
 /** The same with a geometry: whole files, as they are exported. */
 export const FILES = [

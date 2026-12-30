@@ -2,6 +2,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { dateOf, inspect, loadImage, outputName, ImageError, RAW_EXTENSIONS, SMALL_PIXELS, staySmall } from './lib/image.js';
   import { createRenderer, graphics, ADJUSTMENTS } from './lib/renderer.js';
+  import { KELVIN, cleanKelvin } from './lib/kelvin.js';
   import { NEUTRAL_LOOK, drawnWith, loadCopied, sameLook, scaleLook, storeCopied } from './lib/presets.js';
   import { describe, takenAt } from './lib/metadata.js';
   import { FULL, LENS, MAX_ANGLE, coverage, fitCrop, followFlat, scaleWith, freshGeo, limitCrop, readyGeo, sourceMap, orientedSize, outputSize, rotateCW, rotateCCW, flipH, flipV } from './lib/geometry.js';
@@ -218,7 +219,7 @@
       if (next) { code = next; masks = joinMasks(masks, next.masks); }
     }
     // Once edited by hand, the picture is no longer "that preset".
-    if (applied && !sameLook(adj, scaleLook(applied.look, applied.amount / 100))) applied = null;
+    if (applied && !sameLook(adj, mine(scaleLook(applied.look, applied.amount / 100)))) applied = null;
     const now = snapshot();
     if (now === committed) return;
     if (!joins) past = [...past.slice(-99), committed]; // else it is more of the last step
@@ -923,6 +924,7 @@
     }
   }
 
+  function setKelvin(v) { if (cleanKelvin(v)) adj.kelvin = v; else delete adj.kelvin; }
   function pickWhite(x, y) {
     if (!picking || !box || !proxy) return false;
     const u = (x - box.x) / box.w, v = (y - box.y) / box.h;
@@ -932,6 +934,7 @@
     picking = false;
     adj.temperature = wb.temperature;
     adj.tint = wb.tint;
+    setKelvin(KELVIN.rest); // the sliders do all of it
     commit();
     notice = wb.limited ? 'White balance set as far as the sliders go.' : 'White balance set.';
     return true;
@@ -1282,8 +1285,9 @@
   }
 
   const isOpen = (g) => (narrow ? section === g.group : !folded[g.group]);
-  const changedIn = (g) => (g.items ? g.items.some(([k]) => adj[k] !== 0) : g.lens ? g.lens.some(([k]) => geo.lens[k] !== 0) : !!adj.curves);
+  const changedIn = (g) => (g.items ? g.items.some(([k]) => adj[k] !== 0) || (g.group === 'Colour' && !!adj.kelvin) : g.lens ? g.lens.some(([k]) => geo.lens[k] !== 0) : !!adj.curves);
   function resetSection(g) {
+    if (g.group === 'Colour') delete adj.kelvin;
     if (g.items) for (const [k] of g.items) adj[k] = 0;
     else if (g.lens) geo.lens = freshGeo().lens;
     else adj.curves = null;
@@ -1899,6 +1903,10 @@
                     <button class={['pill', picking ? 'solid' : 'ghost']} aria-pressed={picking} onclick={() => (picking = !picking)} title="White balance picker (W)">{picking ? 'Tap something grey…' : 'Pick white balance'}</button>
                   {/if}
                   <div class="sliders">
+                    {#if g.group === 'Colour' && adj.process === 2}
+                      <Slider id="kelvin" label="Kelvin" min={KELVIN.min} max={KELVIN.max} step={50} zero={KELVIN.rest} bind:value={() => adj.kelvin ?? KELVIN.rest, setKelvin} oncommit={commit} />
+                      <p class="fine">The light to make white. {KELVIN.rest} is the photo as it opened, not a number from your camera.</p>
+                    {/if}
                     {#each g.items as [key, label, min = -100, max = 100] (key)}
                       <Slider id={key} {label} {min} {max} bind:value={adj[key]} oncommit={commit} />
                     {/each}

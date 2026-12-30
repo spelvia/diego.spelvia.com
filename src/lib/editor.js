@@ -1,6 +1,6 @@
 // What the code editor knows: colours for each line, suggestions, and keys that
 // write more than one character. No page, no state.
-import { API_VERSION, CURVES, FUNCTIONS, KINDS, MASK_SETTINGS, PHOTO, SETTINGS, SHAPES } from '../engine/index.js';
+import { API_VERSION, CURVES, FUNCTIONS, KINDS, MASK_SETTINGS, MORE_SETTINGS, PHOTO, SETTINGS, SHAPES } from '../engine/index.js';
 
 const FORMULA = /("[^"]*"?|'[^']*'?)|(\d+(?:\.\d+)?)|(\b(?:values|photo)\.\w*)|([A-Za-z_]\w*)|(\s+|.)/g;
 
@@ -52,7 +52,7 @@ const MASK = map({ extends: 'file', values: 'group', linear: 'group', radial: 'g
 const IN_MASK = new Map(MASK_SETTINGS.map((s) => [s.key, `${s.min} to ${s.max}`]));
 const parts = (type) => new Map(Object.entries(SHAPES[type]).map(([k, p]) => [k, p.one ? 'like 30%' : p.pair ? 'like [50%, 0%]' : `${p.min} to ${p.max}`]));
 const groups = new Map([['', new Map()]]);
-for (const s of SETTINGS) {
+for (const s of [...SETTINGS, ...MORE_SETTINGS]) {
   s.path.forEach((name, i) => {
     const at = s.path.slice(0, i).join('.');
     if (!groups.has(at)) groups.set(at, new Map());
