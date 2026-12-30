@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .tool-versions
           cache: npm
@@ -61,7 +61,7 @@ jobs:
           changed=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- . ':(exclude,glob)*.md' ':(exclude,glob)docs/*' ':(exclude)docs/content' ':(exclude)docs/src' ':(exclude)docs/test'; then changed=false; fi
           echo "changed=$changed" | tee -a "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: matrix.part == 1 || steps.app.outputs.changed == 'true'
         with:
           node-version-file: .tool-versions
