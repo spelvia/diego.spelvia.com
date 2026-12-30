@@ -73,6 +73,13 @@
   let spotSize = $state(20);
   let spotLive = $state(false); // one is being dragged
   let tried = []; // sources already offered for the selected spot
+  // This address stays as it is for a while: the app goes on at diego.spelvia.com.
+  let moved = $state(true);
+  try { moved = localStorage.getItem('pandora.moved') !== 'closed'; } catch { /* storage blocked */ }
+  function closeMoved() {
+    moved = false;
+    try { localStorage.setItem('pandora.moved', 'closed'); } catch { /* storage blocked: it comes back next time */ }
+  }
   let code = $state.raw(null); // the Pandora files behind the sliders, see code.js; replaced, never changed in place
   let facts = $state.raw({}); // what formulas can ask about this photo
   let files = $state.raw({}); // your Pandora files: { path: text }
@@ -1783,6 +1790,10 @@
       <button class="pill solid wide-only" onclick={() => setTab('export')} disabled={!img || busy} title="Export settings">Export</button>
     </nav>
   </header>
+  {#if moved}<div class="moved" role="note">
+    <p>Pandora is now called Diego Studio, at <a href="https://diego.spelvia.com/" target="_blank" rel="noopener noreferrer">diego.spelvia.com</a>. Photos kept here stay here, so save the ones you want.</p>
+    <button type="button" onclick={closeMoved} aria-label="Close this notice" title="Close">&times;</button>
+  </div>{/if}
   </div>
 
   <main style:--preview={`${previewW}%`}>
