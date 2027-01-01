@@ -6,6 +6,6 @@ export default {
     'export',
     { type: 'category', label: 'IDE mode', collapsed: false, items: ['ide/tour', 'ide/first-preset', 'ide/pipelines', 'ide/recipes'] },
     { type: 'category', label: 'Aureliano files', collapsed: false, items: ['files/overview', 'files/preset', 'files/mask', 'files/geometry', 'files/pipeline', 'files/manifest', { type: 'doc', id: 'ide/reference', label: 'Everything on one page' }] },
-    'settings', 'privacy', 'shortcuts', 'help',
+    'settings', 'shortcuts', 'help', 'support', 'privacy',
   ],
 };

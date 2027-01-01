@@ -51,9 +51,12 @@ Svelte 5 + Vite, WebGL 2 for rendering, served as static files from Cloudflare (
 
 ```sh
 cd docs && npm ci --ignore-scripts && npm start
+SUPPORT_EMAIL=me@example.com npm run build   # with an address for support
 npm run reference  # after updating Aureliano: copy its file reference
 npm run build && PHOTOS=photo.arw npx playwright test -c docs/scripts   # from the root: take the pictures again
 ```
+
+The address for support is in no file. The build of the manual takes it from the environment variable `SUPPORT_EMAIL`, in `docs/support-email.mjs`, and shows it on `/support` and `/privacy`. Without it a local build has the placeholder support@example.com. The deploy takes it from the repository variable of that name, and stops when it is missing or not an address. Apple links to these two pages, so they keep their addresses.
 
 ## Develop
 

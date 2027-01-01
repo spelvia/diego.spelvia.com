@@ -64,8 +64,11 @@ jobs:
           path: dist
           if-no-files-found: error
           retention-days: 3
-      - run: npm ci --ignore-scripts && npm run build # a broken link stops it
+      - run: npm ci --ignore-scripts && npm run build # a broken link stops it, and so does a missing address
         working-directory: docs
+        env:
+          SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
+          SUPPORT_EMAIL_REQUIRED: 1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs
@@ -143,6 +146,13 @@ jobs:
             [ "$code" = 200 ] && break; sleep 10
           done
           echo "docs.diego.spelvia.com -> $code"; [ "$code" = 200 ] || exit 1
+          # Apple links to these two, and both have the address for support.
+          for page in privacy support; do
+            html=$(curl -sf --max-time 10 --doh-url https://1.1.1.1/dns-query "https://docs.diego.spelvia.com/$page")
+            [[ "$html" == *"mailto:$SUPPORT_EMAIL\""* ]] || { echo "/$page does not have the address."; exit 1; }
+          done
+        env:
+          SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
 
   release: # a new version in package.json becomes a tag and a release, once it is live
     needs: [deploy, docs]

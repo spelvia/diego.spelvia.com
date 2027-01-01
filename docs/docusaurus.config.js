@@ -1,5 +1,6 @@
 // @ts-check
 import { fileURLToPath } from 'node:url';
+import { supportEmail } from './support-email.mjs';
 
 // Code in the colours of Diego Studio's own editor.
 const theme = {
@@ -21,6 +22,7 @@ export default {
   url: 'https://docs.diego.spelvia.com',
   baseUrl: '/',
   trailingSlash: false,
+  customFields: { supportEmail: supportEmail() }, // shown by src/components/SupportEmail.jsx
   onBrokenLinks: 'throw',
   onBrokenAnchors: 'throw',
   markdown: { format: 'detect', hooks: { onBrokenMarkdownLinks: 'throw', onBrokenMarkdownImages: 'throw' } },
@@ -49,7 +51,7 @@ export default {
       { href: 'https://github.com/spelvia/aureliano', label: 'Aureliano', position: 'right' },
       { href: 'https://diego.spelvia.com', label: 'Open Diego Studio', position: 'right' },
     ] },
-    footer: { style: 'light', copyright: 'Made by <a href="https://jovan.frandika.com">Jovan Frandika</a>. Sample photos: raw.pixls.us, CC0.' },
+    footer: { style: 'light', links: [{ label: 'Support', to: '/support' }, { label: 'Privacy', to: '/privacy' }], copyright: 'Made by <a href="https://jovan.frandika.com">Jovan Frandika</a>. Sample photos: raw.pixls.us, CC0.' },
     prism: { theme },
     tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 3 },
   }),

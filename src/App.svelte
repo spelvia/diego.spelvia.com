@@ -1580,7 +1580,7 @@
       ]],
       ['Help', [
         { label: 'Settings…', run: () => (options = true) }, { label: 'Shortcuts', note: '?', run: () => (help = true) }, { label: 'Show the tour', run: () => startTour(false), off: busy || !!task || !!glError }, null,
-        { label: 'How to use Diego Studio', href: 'https://docs.diego.spelvia.com/' }, { label: 'Aureliano file reference', href: 'https://docs.diego.spelvia.com/ide/reference' }, { label: 'Open-source licences', href: '/licenses.txt' },
+        { label: 'How to use Diego Studio', href: 'https://docs.diego.spelvia.com/' }, { label: 'Aureliano file reference', href: 'https://docs.diego.spelvia.com/ide/reference' }, { label: 'Support', href: 'https://docs.diego.spelvia.com/support' }, { label: 'Open-source licences', href: '/licenses.txt' },
       ]],
     ];
   });
@@ -1894,7 +1894,7 @@
             <li>Export. The new file is made here and saved to your downloads.</li>
           </ol>
           {#if offline}<p class="fine">Ready offline: this page now opens without a connection.</p>{/if}
-          <p class="fine"><a href="https://docs.diego.spelvia.com/" target="_blank" rel="noopener noreferrer">How to use Diego Studio</a></p>
+          <p class="fine"><a href="https://docs.diego.spelvia.com/" target="_blank" rel="noopener noreferrer">How to use Diego Studio</a> &middot; <a href="https://docs.diego.spelvia.com/support" target="_blank" rel="noopener noreferrer">Support</a> &middot; <a href="https://docs.diego.spelvia.com/privacy" target="_blank" rel="noopener noreferrer">Privacy</a></p>
           <p class="fine"><a href="/licenses.txt">Open-source licences</a> &middot; Diego Studio {__VERSION__}</p>
         </div>
       {:else if ide}
